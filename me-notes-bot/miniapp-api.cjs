@@ -428,13 +428,13 @@ function makeFinanceApi({db,botToken,ensure}){
     const limit=Pro.voiceLimit(paid.pro||legacy?.free_forever||admin.isAdmin(uid));
     const period=Pro.voicePeriod();
     const usage=await db.execute({sql:'SELECT used FROM mn_ai_voice_usage WHERE uid=? AND period=?',args:[uid,period]});
-    json(res,200,{ok:true,enabled:Pro.publicEnabled(),pilot:admin.isAdmin(uid)&&!!process.env.GEMINI_API_KEY,limit,left:Math.max(0,limit-Number(usage.rows[0]?.used||0))},headers);return true;
+    json(res,200,{ok:true,enabled:Pro.publicEnabled(),pilot:admin.isAdmin(uid)&&!!Pro.configured().key,provider:Pro.provider(),provider_name:Pro.providerName(),limit,left:Math.max(0,limit-Number(usage.rows[0]?.used||0))},headers);return true;
    }
    if(req.method==='POST'&&req.url==='/api/v1/voice-preview'){
-    const enabled=Pro.publicEnabled(),pilot=!enabled&&admin.isAdmin(uid)&&!!process.env.GEMINI_API_KEY;
+    const enabled=Pro.publicEnabled(),pilot=!enabled&&admin.isAdmin(uid)&&!!Pro.configured().key;
     if(!enabled&&!pilot)throw Error('Ovozli AI hozircha o‘chiq.');
     const input=await readJson(req,1300000);
-    if(input.consent!==true||!pilot&&input.adult!==true||pilot&&input.synthetic!==true)throw Error('Ovozli tahlil uchun rozilik zarur.');
+    if(input.consent!==true||input.provider!==Pro.provider()||!pilot&&input.adult!==true||pilot&&input.synthetic!==true)throw Error('Ovozli tahlil uchun rozilik zarur.');
     const w=await owned(uid,input.workspace);
     if(typeof input.request_id!=='string'||!/^[a-zA-Z0-9_-]{16,80}$/.test(input.request_id)||typeof input.audio!=='string'||input.audio.length>1280060||!/^[A-Za-z0-9+/]+={0,2}$/.test(input.audio))throw Error('Audio formati noto‘g‘ri.');
     const bytes=Buffer.from(input.audio,'base64');Pro.validateWav(bytes);
@@ -445,7 +445,7 @@ function makeFinanceApi({db,botToken,ensure}){
     const reservation=await Pro.reserve(db,{uid,updateId:rid,workspaceId:w.id,limit,period,dailyCap:100});
     if(reservation!=='reserved')throw Error(reservation==='duplicate'?'So‘rov avval yuborilgan.':'Ovozli so‘rov limiti tugagan.');
     let transcript;
-    try{transcript=await Pro.transcribeBytes({bytes,mime:'audio/wav',key:process.env.GEMINI_API_KEY,model:process.env.GEMINI_MODEL||'gemini-3.1-flash-lite'});}
+    try{transcript=await Pro.transcribeBytes({bytes,mime:'audio/wav',...Pro.configured()});}
     catch(e){await db.execute({sql:"UPDATE mn_ai_voice_requests SET state='failed',transcript=NULL WHERE uid=? AND update_id=?",args:[uid,rid]});throw Error('Ovoz tahlili bajarilmadi: '+(e.voiceCode||'UNKNOWN'));}
     await db.execute({sql:"UPDATE mn_ai_voice_requests SET state='done',transcript=NULL WHERE uid=? AND update_id=?",args:[uid,rid]});
     json(res,200,{ok:true,transcript,pilot},headers);return true;
@@ -491,11 +491,11 @@ function makeFinanceApi({db,botToken,ensure}){
     const prefs=await preferences(w);
     const report=await Coach.load(db,uid,w.id,prefs.categories.expense);
     const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid);
-    json(res,200,{ok:true,report,ai_available:Coach.aiAvailable()&&!!(paid.pro||legacy?.free_forever||admin.isAdmin(uid))},headers);return true;
+    json(res,200,{ok:true,report,provider:Pro.provider(),provider_name:Pro.providerName(),ai_available:Coach.aiAvailable()&&!!(paid.pro||legacy?.free_forever||admin.isAdmin(uid))},headers);return true;
    }
    if(req.method==='POST'&&req.url==='/api/v1/coach-ai'){
     const body=await readJson(req);
-    if(body?.consent!==true||body?.adult!==true)throw Error('Google Gemini uchun alohida rozilik zarur.');
+    if(body?.consent!==true||body?.adult!==true||body?.provider!==Pro.provider())throw Error('Tanlangan AI xizmati uchun alohida rozilik zarur.');
     const w=await owned(uid,body.workspace);
     const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid);
     if(!paid.pro&&!legacy?.free_forever&&!admin.isAdmin(uid))throw Error('AI murabbiy Pro tarifida mavjud.');

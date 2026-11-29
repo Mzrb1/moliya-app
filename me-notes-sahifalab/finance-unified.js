@@ -1005,6 +1005,10 @@ async function openCoach(){
   if(!r.current){host.append(el('p','notice','Moliyaviy murabbiy uchun yetarli ma’lumot yo‘q. Hisob-kitoblarni muntazam davom ettiring.'));return;}
   const m=r.current;host.append(el('h3','gap-top',m.from+' — '+m.to),line('Daromad',money(m.income)),line('Xarajat',money(m.expense)),line('Hisobiy farq',money(m.net)),line('Tejash ulushi',m.savingRate===null?'—':m.savingRate+'%'));
   for(const x of m.categories){const b=el('div','report-compact-row');b.append(line(x.name,money(x.amount)+' · '+x.share+'%'),reportBar(x.amount,m.expense||1,'#16865c','Xarajat'));host.append(b);}
+  if(r.topAdvice?.length){
+   host.append(el('h3','gap-top','⭐ Birinchi navbatda e’tibor bering'));
+   for(const a of r.topAdvice){const b=el('div','line');b.append(el('p','tiny',a.text));if(a.kind==='saving')b.append(line('Oyiga tejash ssenariysi',money(a.monthly)));host.append(b);}
+  }
   host.append(el('h3','gap-top','Tavsiyalar'));
   for(const a of r.advice){const b=el('div','line');b.append(el('p','tiny',a.text));if(a.kind==='saving')b.append(line('Oyiga tejash',money(a.monthly)),line('Yiliga tejash ssenariysi',money(a.annual)));host.append(b);}
   if(r.previous){
@@ -1022,13 +1026,13 @@ async function openCoach(){
    const chart=el('div');chart.setAttribute('role','img');chart.setAttribute('aria-label','12 oylik jamg‘arma ssenariysi: '+money(s*12));chart.style.cssText='display:flex;align-items:end;gap:4px;height:100px;padding-top:8px';
    for(let i=1;i<=12;i++){const col=el('div');col.style.cssText='flex:1;min-width:0;display:flex;flex-direction:column;justify-content:end;height:100%;align-items:stretch';const bar=el('div');bar.style.cssText='background:#16865c;border-radius:4px 4px 0 0;height:'+(s?i/12*80:0)+'%';bar.title=money(s*i);const lab=el('span','tiny',String(i));lab.style.textAlign='center';col.append(bar,lab);chart.append(col);}out.append(chart);};
   select.addEventListener('change',draw);range.addEventListener('input',draw);host.append(select,range,out);draw();
-  const aiButton=el('button','btn gap-top','✨ Gemini bilan chuqur tahlil'),aiOut=el('div','gap-top');aiButton.type='button';aiButton.disabled=!result.ai_available;
-  host.append(el('h3','gap-top','AI Pro murabbiy'),el('p','tiny',result.ai_available?'Google Gemini’ga umumlashtirilgan summalar yuboriladi. Ism, Telegram ID, izohlar va maxsus bo‘lim nomlari yuborilmaydi.':'AI Pro imkoniyati hozircha faol emas. Oddiy maslahatlar ishlaydi.'),aiButton,aiOut);
+  const aiButton=el('button','btn gap-top','✨ AI bilan chuqur tahlil'),aiOut=el('div','gap-top');aiButton.type='button';aiButton.disabled=!result.ai_available;
+  host.append(el('h3','gap-top','AI Pro murabbiy'),el('p','tiny',result.ai_available?''+(result.provider_name||'AI')+' xizmatiga umumlashtirilgan summalar yuboriladi. Ism, Telegram ID, izohlar va maxsus bo‘lim nomlari yuborilmaydi.':'AI Pro imkoniyati hozircha faol emas. Oddiy maslahatlar ishlaydi.'),aiButton,aiOut);
   aiButton.addEventListener('click',async()=>{
    if(state.active!==wid||seq!==coachRequest)return;
-   if(!confirm('18 yoshga to‘lganingizni va Google Gemini’ga umumlashtirilgan moliyaviy raqamlarni yuborishga roziligingizni tasdiqlaysizmi?'))return;
+   if(!confirm('18 yoshga to‘lganingizni va '+(result.provider_name||'AI')+' xizmatiga umumlashtirilgan moliyaviy raqamlarni yuborishga roziligingizni tasdiqlaysizmi?'))return;
    aiButton.disabled=true;aiOut.replaceChildren(el('p','tiny','AI tahlil qilmoqda…'));
-   try{const ans=await request('/coach-ai',{method:'POST',body:{workspace:wid,consent:true,adult:true}});if(state.active!==wid||seq!==coachRequest)return;
+   try{const ans=await request('/coach-ai',{method:'POST',body:{workspace:wid,consent:true,adult:true,provider:result.provider}});if(state.active!==wid||seq!==coachRequest)return;
     aiOut.replaceChildren(el('p','tiny',ans.advice.explanation));for(const a of ans.advice.recommended){aiOut.append(el('p','tiny',a.text));if(a.kind==='saving')aiOut.append(line('Oyiga',money(a.monthly)),line('Yiliga',money(a.annual)));}
     aiOut.append(el('p','tiny',ans.advice.notice));
    }catch(e){if(state.active===wid&&seq===coachRequest)aiOut.replaceChildren(el('p','notice',e.message||'AI javob bermadi.'));}
@@ -1063,14 +1067,14 @@ function cancelVoice(message='Ovozli yozuv bekor qilindi.'){
 function toBase64(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('Ovozni o‘qib bo‘lmadi'));r.readAsDataURL(blob);});}
 async function finishVoice(){
  const job=voiceJob;if(!job)return;voiceJob=null;voicePending=true;voiceCleanup(job);let uploadTimer=null;
- $('voice-start').disabled=true;voiceNote('🔒 Mikrofon o‘chiq. Gemini ovozni tahlil qilmoqda…');
+ $('voice-start').disabled=true;voiceNote('🔒 Mikrofon o‘chiq. AI ovozni tahlil qilmoqda…');
  try{
   if(job.wid!==state.active||job.month!==state.month||job.epoch!==voiceEpoch)throw Error('Hisob o‘zgardi. Qayta yozing.');
   const all=new Float32Array(job.count);let at=0;for(const chunk of job.chunks){all.set(chunk,at);at+=chunk.length;}
   const blob=wav16(all,job.rate);job.chunks=[];const audio=await toBase64(blob);
   if(job.epoch!==voiceEpoch||state.active!==job.wid||state.month!==job.month||document.visibilityState==='hidden'||state.views!=='home')return;
   const controller=new AbortController();voiceUpload=controller;uploadTimer=setTimeout(()=>controller.abort(),45000);
-  const result=await request('/voice-preview',{method:'POST',signal:controller.signal,body:{workspace:job.wid,request_id:job.id,audio,consent:true,adult:!job.pilot,synthetic:job.pilot}});
+  const result=await request('/voice-preview',{method:'POST',signal:controller.signal,body:{workspace:job.wid,request_id:job.id,audio,consent:true,adult:!job.pilot,synthetic:job.pilot,provider:job.provider}});
   if(job.epoch!==voiceEpoch||state.active!==job.wid||state.month!==job.month)return;
   if(result.pilot){voiceNote('✅ Sinov: '+result.transcript.replace(/\n/g,' · ')+' — hisobga saqlanmadi.');}
   else{
@@ -1080,7 +1084,7 @@ async function finishVoice(){
   }
   }catch(e){if(job.epoch===voiceEpoch){
   const msg=String(e.message||'');
-  const friendly=/AUDIO_UNCLEAR/.test(msg)?'Ovoz aniq tushunilmadi. Tinch joyda summa va sababni qayta ayting.':/GEMINI_FORMAT/.test(msg)?'Ovozdan aniq moliyaviy yozuv ajratilmadi. Masalan: 25 ming taksi.':/GEMINI_HTTP_429/.test(msg)?'AI limiti vaqtincha band. Matnli yozuvdan foydalaning.':/GEMINI_TIMEOUT/.test(msg)?'AI vaqtida javob bermadi. Keyinroq qayta urinib ko‘ring.':msg||'Ovoz tahlilida xato.';
+  const friendly=/AUDIO_UNCLEAR/.test(msg)?'Ovoz aniq tushunilmadi. Tinch joyda summa va sababni qayta ayting.':/GEMINI_FORMAT/.test(msg)?'Ovozdan aniq moliyaviy yozuv ajratilmadi. Masalan: 25 ming taksi.':/(?:GEMINI|GROQ)_HTTP_429/.test(msg)?'AI limiti vaqtincha band. Matnli yozuvdan foydalaning.':/(?:GEMINI|GROQ)_TIMEOUT/.test(msg)?'AI vaqtida javob bermadi. Keyinroq qayta urinib ko‘ring.':msg||'Ovoz tahlilida xato.';
   voiceNote(friendly);
  }} 
  finally{clearTimeout(uploadTimer);if(job.epoch===voiceEpoch){voiceUpload=null;voicePending=false;voiceReset();}}
@@ -1100,9 +1104,9 @@ async function startVoice(){
   const info=await request('/voice-status');
   if(epoch!==voiceEpoch||wid!==state.active||month!==state.month||document.visibilityState==='hidden'||state.views!=='home')throw Error('Ovozli yozuv bekor qilindi.');
   const pilot=!info.enabled&&info.pilot;
-  if(!info.enabled&&!pilot)throw Error('Ovozli AI hali yoqilmagan.');
+  if(!info.enabled&&!pilot){$('quick-text').focus();throw Error('Ovozli AI hali yoqilmagan. Klaviaturangizda mikrofon bo‘lsa, ovozdan matn yozish orqali kiritishingiz mumkin.');}
   if(!pilot&&info.left<=0)throw Error('Oylik ovozli limit tugagan. Matnli yozuv ishlaydi.');
-  const notice='ME Notes mikrofonni faqat hozirgi ovozli yozuv uchun (30 soniyagacha) ishlatadi. Yozuv tugasa yoki bekor qilinsa, mikrofon to‘xtaydi. Ovoz tahlil uchun server orqali Google Gemini’ga yuboriladi. Telegram keyingi oynada mikrofon ruxsatini so‘rashi mumkin; ruxsat avtomatik yozuv degani emas. ';
+  const notice='ME Notes mikrofonni faqat hozirgi ovozli yozuv uchun (30 soniyagacha) ishlatadi. Yozuv tugasa yoki bekor qilinsa, mikrofon to‘xtaydi. Ovoz tahlil uchun server orqali '+(info.provider_name||'AI')+' xizmatiga yuboriladi. Telegram keyingi oynada mikrofon ruxsatini so‘rashi mumkin; ruxsat avtomatik yozuv degani emas. ';
   const consent=notice+(pilot?'Faqat uydirma misolni ayting. Sinov hisobga yozilmaydi.':'18 yoshga to‘lganingizni tasdiqlang. Maxfiy ma’lumotlarni aytmang. Qolgan limit: '+info.left+'/'+info.limit+'.')+'\n\nOvoz yozishni boshlaysizmi?';
   if(!window.confirm(consent))throw Error('Ovozli yozuv bekor qilindi.');
   if(epoch!==voiceEpoch||document.visibilityState==='hidden'||state.views!=='home')throw Error('Ovozli yozuv bekor qilindi.');
@@ -1114,7 +1118,7 @@ async function startVoice(){
   if(epoch!==voiceEpoch||document.visibilityState==='hidden'||state.views!=='home')throw Error('Ovozli yozuv bekor qilindi.');
   const source=ctx.createMediaStreamSource(stream),processor=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();mute.gain.value=0;
   const id=globalThis.crypto?.randomUUID?.()||Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
-  const job={ctx,stream,source,processor,mute,rate:ctx.sampleRate,wid,month,epoch,id,pilot,chunks:[],count:0,start:Date.now(),timer:null,clock:null};
+  const job={ctx,stream,source,processor,mute,rate:ctx.sampleRate,wid,month,epoch,id,pilot,provider:info.provider,chunks:[],count:0,start:Date.now(),timer:null,clock:null};
   clearTimeout(opening.timer);voiceJob=job;voiceOpening=null;voicePending=false;
   processor.onaudioprocess=e=>{if(voiceJob!==job)return;const samples=e.inputBuffer.getChannelData(0),left=Math.max(0,Math.floor(job.rate*30)-job.count),n=Math.min(samples.length,left);if(n){job.chunks.push(new Float32Array(samples.subarray(0,n)));job.count+=n;}};
   source.connect(processor);processor.connect(mute);mute.connect(ctx.destination);
