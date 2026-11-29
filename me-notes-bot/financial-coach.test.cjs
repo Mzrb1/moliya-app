@@ -64,3 +64,24 @@ test('compact advice has at most three items and preserves full advice',()=>{
  assert.ok(r.shortAdvice.every(s=>typeof s==='string'&&s.length>0));
  assert.ok(r.shortAdvice.some(s=>s.includes('taxmin')));
 });
+
+test('calendar month includes today and matches ledger while advice uses completed days',async()=>{
+ const rows=[{day:'2026-11-14',kind:'income',category:'Maosh',amount:5500000},...Array.from({length:7},(_,i)=>({day:C.offset(today,-15+i),kind:'expense',category:'Transport',amount:i===0?4088000:50000})),{day:today,kind:'expense',category:'Transport',amount:163000}];
+ const db={batch:async(queries,mode)=>{
+  assert.equal(mode,'read');
+  assert.deepEqual(queries[3].args,['u','w','2026-11-01','2026-12-01']);
+  assert.match(queries[3].sql,/uid=\? AND workspace_id=\? AND day>=\? AND day<\?/);
+  const monthRows=rows.filter(x=>x.day>=queries[3].args[2]&&x.day<queries[3].args[3]);
+  return [{rows},{rows:[{first_day:'2026-11-14'}]},{rows:[]},{rows:[{income:monthRows.filter(x=>x.kind==='income').reduce((n,x)=>n+x.amount,0),expense:monthRows.filter(x=>x.kind==='expense').reduce((n,x)=>n+x.amount,0)}]}];
+ }};
+ const r=await C.load(db,'u','w',['Transport'],today);
+ assert.deepEqual(r.calendar,{month:'2026-11',income:5500000,expense:4551000,net:949000});
+ assert.equal(r.fortnight.expense,4388000);assert.equal(r.fortnight.net,1112000);
+ assert.equal(r.fortnight.from,'2026-11-14');assert.equal(r.fortnight.to,'2026-11-28');
+});
+test('selected month boundaries and historical analysis are explicit',()=>{
+ assert.deepEqual(C.monthScope('2026-10',today),{month:'2026-10',start:'2026-10-01',end:'2026-11-01',analysisDay:'2026-11-01',future:false});
+ assert.equal(C.monthScope('2026-12',today).future,true);
+ assert.equal(C.monthScope('2026-12',today).end,'2027-01-01');
+ assert.throws(()=>C.monthScope('bad',today),/oyi/);
+});
