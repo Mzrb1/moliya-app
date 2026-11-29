@@ -103,7 +103,7 @@ async function choose(uid,expanded=false){
  }
  return {inline_keyboard:keyboard};
 }
-const starsEnabled=()=>process.env.ME_NOTES_STARS_ENABLED==='true';
+const starsEnabled=()=>process.env.ME_NOTES_STARS_ENABLED==='true'&&aiEnabled();
 const aiEnabled=()=>process.env.ME_NOTES_AI_ENABLED==='true'&&process.env.ME_NOTES_AI_PAID_PRIVACY_CONFIRMED==='true'&&!!process.env.GEMINI_API_KEY&&!!process.env.GEMINI_MODEL;
 const help='📒 ME Notes — tezkor yozuv\n\n25 ming taksi\ntushlik 35000\n+3 mln oylik\n\n'+
  '📋 Bir nechta xarajatni har qatorda yozing (20 tagacha):\nTushlik 98000\n18 ming yo‘lga\n\n'+
@@ -220,7 +220,8 @@ async function saveTelegramList(update,uid,w,chat_id,raw){
 
 async function aiEntitlement(uid){
  const [paid,legacy]=await Promise.all([pro.status(db,uid),early.status(db,uid)]);
- return {paid,legacy:!!legacy?.free_forever,limit:pro.voiceLimit(paid.pro)};
+ const privileged=!!legacy?.free_forever||administrator.isAdmin(uid);
+ return {paid,legacy:privileged,limit:pro.voiceLimit(paid.pro||privileged)};
 }
 async function proMenu(uid,chat){
  const ent=await aiEntitlement(uid);
@@ -234,6 +235,7 @@ async function proMenu(uid,chat){
 }
 async function handleVoice(update,uid,w,chat){
  const voice=update.message.voice;
+ await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE state='ready' AND created_ms<?",args:[Date.now()-86400000]});
  if(!aiEnabled()){await send(chat,'Ovozli AI hozircha o‘chiq. Matnli yozuv ishlaydi.');return;}
  if(!await pro.hasConsent(db,uid)){await send(chat,'AI ovozingizni Google Gemini xizmatiga yuboradi. Maxfiy ma’lumotlarni aytmang. Rozilik uchun /ai_on; bekor qilish /ai_off.');return;}
  if(!Number.isFinite(voice.duration)||voice.duration<=0||voice.duration>30||Number(voice.file_size||0)>1000000){await send(chat,'30 soniyagacha ovozli xabar yuboring.');return;}
@@ -265,6 +267,8 @@ async function confirmVoice(uid,cb,cmd){
  if(!raw){await clear();return;}
  // Existing deterministic parser and durable update markers prevent duplicate writes.
  // The original voice update_id is retained for retries.
+ const closed=await db.execute({sql:'SELECT 1 FROM mn_closed_months WHERE workspace_id=? AND month=?',args:[w.id,thisMonth()]});
+ if(closed.rows.length){await send(chat,'Bu oy yopilgan. Yozuv saqlanmadi.');return;}
  if(raw.includes('\n')){
   if(!await saveTelegramList({update_id:id},uid,w,chat,raw)){await send(chat,'Ro‘yxatni matnda qayta yuboring.');return;}
  }else{
@@ -286,12 +290,12 @@ async function handleMessage(update){
  if(m.chat?.type!=='private'||m.chat.id!==m.from?.id)return;
  const uid=await ensure(m.from.id),chat_id=m.chat.id;
  await administrator.capture(db,m.from);
- if(await communityBot.handlePrivateMessage(m))return;
  if(m.successful_payment){
   const paid=await pro.recordStars(db,uid,m.successful_payment);
   if(paid.inserted)await send(chat_id,'✅ AI Pro faollashtirildi. Muddat: '+new Date(paid.expires).toISOString().slice(0,10)+' (UTC).');
   return;
  }
+ if(await communityBot.handlePrivateMessage(m))return;
  const w=await active(uid);
  if(m.voice){await handleVoice(update,uid,w,chat_id);return;}
  if(typeof m.text!=='string')return;
