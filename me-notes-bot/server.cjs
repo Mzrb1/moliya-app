@@ -87,7 +87,7 @@ async function choose(uid,expanded=false){
  const keyboard=[
   [{text:'❓ Yordam',callback_data:'help:chat'}]
  ];
- keyboard.push([{text:'⭐ AI Pro',callback_data:'aip:menu'}]);
+ if(aiEnabled()||administrator.isAdmin(uid))keyboard.push([{text:'⭐ AI Pro',callback_data:'aip:menu'}]);
  keyboard.push([{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}]);
  if(administrator.isAdmin(uid))keyboard.push([{text:'🛡 Admin boshqaruvi',callback_data:'adm:home'}]);
  if(expanded){
@@ -301,6 +301,16 @@ async function handleMessage(update){
  if(typeof m.text!=='string')return;
  const text=m.text.trim(),command=text.split(/\s+/)[0].replace(/@[\w]+$/,'').toLowerCase();
  if(await adminBot.handleMessage(uid,text))return;
+ if(command==='/ai_test'&&administrator.isAdmin(uid)){
+  const key=process.env.GEMINI_API_KEY,model=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite';
+  if(!key){await send(chat_id,'Gemini API kaliti serverda topilmadi.');return;}
+  if(!/^[a-zA-Z0-9._-]+$/.test(model)){await send(chat_id,'Gemini model nomi noto‘g‘ri.');return;}
+  try{
+   const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model,{headers:{'x-goog-api-key':key},signal:AbortSignal.timeout(10000)});
+   await send(chat_id,r.ok?'✅ Gemini kaliti va model tekshirildi. Hali ovozli AI yoqilmagan.':'Gemini model tekshiruvi: HTTP '+r.status);
+  }catch(_){await send(chat_id,'Gemini ulanishini tekshirib bo‘lmadi.');}
+  return;
+ }
  if(command==='/pro'){await proMenu(uid,chat_id);return;}
  if(command==='/paysupport'){await send(chat_id,'To‘lov muammosi bo‘lsa, /guruh orqali administrator bilan bog‘laning. Chek yoki karta ma’lumotini ommaviy guruhga yubormang.');return;}
  if(command==='/ai_on'){if(!aiEnabled()){await send(chat_id,'Ovozli AI hozircha o‘chiq.');return;}await send(chat_id,'Google Gemini ovozingizni qayta ishlaydi. Moliyaviy yozuvni faqat tasdiqdan keyin saqlaymiz. Rozimisiz?',{reply_markup:{inline_keyboard:[[{text:'Roziman',callback_data:'aip:consent'}]]}});return;}
@@ -447,6 +457,9 @@ async function main(){
  await init();
  await financeApi.init();
  await pro.init(db);
+ const cleanAi=()=>db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE state IN ('ready','pending') AND created_ms<?",args:[Date.now()-86400000]});
+ await cleanAi();
+ setInterval(()=>cleanAi().catch(()=>console.error('AI cleanup failed')),3600000).unref();
  await communityBot.init();
  communityBot.start();
  http.createServer(async(req,res)=>{
