@@ -131,6 +131,7 @@ function renderAccountAccess(){
   'Hozirgi rejim: bepul sinov. Doimiy bepul huquq ushbu akkauntga belgilanmagan.';
  const plan=info.plan,planStatus=$('pro-plan-status');
  if(planStatus)planStatus.textContent=plan?plan.name+' · '+plan.left+'/'+plan.limit+' ovozli so‘rov qoldi'+(plan.expires?' · Pro muddati: '+new Date(plan.expires).toLocaleDateString('uz-UZ'):'')+(plan.ai_enabled?'':' · AI hozircha ochilmagan'):'Tarif holati yuklanmadi.';
+ if(planStatus&&plan?.trial?.active)planStatus.textContent+=' · '+(plan.trial.plan==='pro'?'Pro':'Free')+' sinov: '+new Date(plan.trial.expires).toLocaleDateString('uz-UZ')+' gacha · rejalangan limit '+plan.trial_limit+' · to‘lovsiz';
  const pay=$('pro-chat-buy');if(pay){pay.classList.toggle('hidden',!plan?.stars_enabled||plan?.name!=='Free');}
  const items=info.backups||[];
  $('daily-backup-status').textContent=!info.backup_enabled?
@@ -1014,7 +1015,7 @@ async function openCoach(){
   }else host.append(el('p','notice',r.future?'Kelajak oy uchun maslahat hali mavjud emas.':'Maslahat uchun 7 kun va kamida 2 faol kun kerak.'));
   if(result.free_ai_available){
    const freeButton=el('button','btn gap-top','✨ Gemini Free — maslahat'),freeOut=el('div','gap-top');
-   freeButton.type='button';host.append(freeButton,el('p','tiny','Admin sinovi · kuniga bir marta · haqiqiy yozuvlar Google’ga yuborilmaydi.'),freeOut);
+   freeButton.type='button';host.append(freeButton,el('p','tiny','Yopiq sinov · kuniga bir marta · haqiqiy yozuvlar Google’ga yuborilmaydi.'),freeOut);
    freeButton.onclick=async()=>{
     if(stale()||!confirm('18 yoshga to‘lganingizni va Gemini Free umumiy maslahat sinovini tasdiqlaysizmi?'))return;
     freeButton.disabled=true;freeOut.replaceChildren(el('p','tiny','Gemini javobi yuklanmoqda…'));
