@@ -1,0 +1,40 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),C=require('./financial-coach.cjs');
+const today='2026-11-29';
+function sample(count=6){
+ const rows=[];
+ for(let p=0;p<count;p++){
+  const start=C.offset(today,-30*(p+1));
+  for(let d=0;d<12;d++){
+   rows.push({day:C.offset(start,d),kind:'expense',category:'Transport',amount:p===0?50000:30000,note:'taksi'});
+   if(d===0)rows.push({day:C.offset(start,d),kind:'income',category:'Maosh',amount:2000000,note:'oylik'});
+  }
+  for(let d=0;d<3;d++)rows.push({day:C.offset(start,d),kind:'expense',category:'Shaxsiy xarid',amount:10000,note:'kola'});
+ }
+ return rows;
+}
+test('insufficient age and activity do not unlock monthly coach',()=>{
+ assert.equal(C.coach({today,firstDay:C.offset(today,-10),rows:sample()}).current,null);
+ assert.equal(C.coach({today,firstDay:C.offset(today,-31),rows:sample().slice(0,2)}).current,null);
+});
+test('monthly arithmetic and saving scenarios, category suggestions',()=>{
+ const r=C.coach({today,firstDay:C.offset(today,-30),rows:sample(),categories:['Transport','Shaxsiy xarid','Kommunal']});
+ assert.equal(r.current.income,2000000);assert.equal(r.current.expense,630000);assert.equal(r.current.net,1370000);
+ assert.equal(r.current.savingRate,68.5);assert.equal(r.previous,null);
+ assert.equal(r.advice.find(x=>x.kind==='saving'&&x.category==='Transport').monthly,150000);
+ assert.equal(r.advice.find(x=>x.kind==='saving'&&x.category==='Transport').annual,1800000);
+ assert.ok(r.advice.some(x=>x.kind==='unused'&&x.category==='Kommunal'));
+ assert.ok(r.advice.some(x=>x.kind==='add'&&x.category==='Shirinlik va ichimlik'));
+});
+test('60/90/180 stages need actual data for each period',()=>{
+ const r=C.coach({today,firstDay:C.offset(today,-180),rows:sample(),categories:[]});
+ assert.ok(r.previous);assert.ok(r.habits);assert.ok(r.longTerm);
+ assert.ok(r.advice.some(x=>x.kind==='trend'&&x.category==='Transport'));
+ assert.equal(C.coach({today,firstDay:C.offset(today,-180),rows:sample(1)}).longTerm,null);
+});
+test('AI aggregate excludes notes, identities and custom category labels',()=>{
+ const rows=sample();rows[0].category='Private client name';rows[0].note='Secret note';
+ const r=C.coach({today,firstDay:C.offset(today,-30),rows,categories:['Private client name']});
+ const raw=JSON.stringify(C.aggregateForAI(r));
+ assert.ok(!raw.includes('Private client name'));assert.ok(!raw.includes('Secret note'));
+});
