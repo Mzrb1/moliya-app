@@ -371,14 +371,17 @@ async function handleMessage(update){
   return;
  }
  if(command==='/murabbiy'){
-  const prefs=await financeApi.preferences(w),r=await Coach.load(db,uid,w.id,prefs.categories.expense);
+  const day=F.today(),month=text.split(/\s+/)[1]||day.slice(0,7);
+  if(!F.validMonth(month)){await send(chat_id,'Oy noto‘g‘ri. Misol: /murabbiy 2026-11');return;}
+  const prefs=await financeApi.preferences(w),r=await Coach.load(db,uid,w.id,prefs.categories.expense,day,month);
   const period=r.current||r.fortnight||r.weekly;
-  let msg='💡 Moliyaviy murabbiy — '+w.name;
+  const cal=r.calendar;
+  let msg='💡 Moliyaviy murabbiy — '+w.name+'\n'+cal.month+' · Oylik hisob\nKirim: '+F.money(cal.income)+'\nChiqim: '+F.money(cal.expense)+'\nHisobiy qoldiq: '+F.money(cal.net);
   if(period){
    const n=r.current?30:r.fortnight?15:7;
-   msg+='\n'+n+' kunlik tahlil\nKirim: '+F.money(period.income)+'\nChiqim: '+F.money(period.expense)+'\nFarq: '+F.money(period.net);
+   msg+='\n\nMaslahatlar · '+n+' kun ('+period.from+' — '+period.to+')\nMaslahat faqat shu davr yozuvlariga asoslangan.';
    if(r.shortAdvice?.length)msg+='\n\n'+r.shortAdvice.map((s,i)=>(i+1)+'. '+s).join('\n');
-  }else msg+='\nHozircha yetarli yozuv yo‘q. 7 kun va kamida 2 faol kun kerak.';
+  }else msg+='\n'+(r.future?'Kelajak oy uchun maslahat hali mavjud emas.':'Maslahat uchun 7 kun va kamida 2 faol kun kerak.');
   await send(chat_id,msg.slice(0,3900)+'\nTo‘liq tahlil va kalkulyator: Mini App → Hisobot → Moliyaviy murabbiy.');return;
  }
  if(command==='/pro'){await proMenu(uid,chat_id);return;}
