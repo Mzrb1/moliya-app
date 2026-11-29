@@ -72,7 +72,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 </div>
 <div class="card entry-card">
  <p id="first-entry-hint" class="entry-help hidden">👋 Ishni boshlash uchun <strong>+4 mln oylik</strong> deb yozib saqlang. Keyin 25 ming taksi yozib ko‘ring.</p>
-<div class="entry-quick"><h2>⚡ Tezkor yozuv</h2><p class="tiny quick-helper">Misol: <strong>+4 mln oylik</strong>, 25 ming taksi yoki tushlik 35000. Bir xabarda bir nechta yozuv ham mumkin.</p>
+<div class="entry-quick"><h2>⚡ Tezkor yozuv</h2><button type="button" id="mn-home-shortcut" class="btn alt hidden">📲 Telefon ekraniga qo‘shish</button><p id="mn-shortcut-status" class="tiny" role="status"></p><p class="tiny quick-helper">Misol: <strong>+4 mln oylik</strong>, 25 ming taksi yoki tushlik 35000. Bir xabarda bir nechta yozuv ham mumkin.</p>
 <form id="quick-form"><textarea id="quick-text" maxlength="3000" placeholder="+4 mln oylik&#10;25 ming taksi&#10;Tushlik 35000" required></textarea>
 <p id="quick-month-hint" class="tiny gap-top hidden"></p>
 <div id="quick-preview" class="tiny gap-top"></div><button id="quick-save" class="btn gap-top" type="submit">Saqlash</button></form></div>
@@ -207,4 +207,14 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js"></script><script src="finance-unified.js"></script></body></html>
+<script src="finance-core.js"></script><script src="finance-unified.js"></script><script>
+(function(){
+ const app=window.Telegram&&window.Telegram.WebApp;
+ const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');
+ if(!app||!app.initData||!b||typeof app.addToHomeScreen!=='function'||!app.isVersionAtLeast('8.0'))return;
+ const show=()=>b.classList.remove('hidden');
+ try{if(typeof app.checkHomeScreenStatus==='function')app.checkHomeScreenStatus(function(status){if(status==='added'){s.textContent='Me notes telefon ekraniga qo‘shilgan.';}else if(status!=='unsupported')show();});else show();}catch(_){show();}
+ b.addEventListener('click',function(){try{app.addToHomeScreen();}catch(_){s.textContent='Telefoningizda bu imkoniyat mavjud emas. Telegram menyusidan foydalaning.';}});
+ if(typeof app.onEvent==='function')app.onEvent('homeScreenAdded',function(){b.classList.add('hidden');s.textContent='Me notes telefon ekraniga qo‘shildi.';});
+})();
+</script></body></html>

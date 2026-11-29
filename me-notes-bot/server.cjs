@@ -10,6 +10,7 @@ const {listLineUpdateId,listRangeForId}=require('./list-utils.cjs');
 const undo=require('./entry-undo.cjs');
 const {makeFinanceApi}=require('./miniapp-api.cjs');
 const early=require('./early-access.cjs');
+const pro=require('./ai-pro.cjs');
 const administrator=require('./admin-access.cjs');
 const {createAdminBot}=require('./admin-bot.cjs');
 const {createCommunityBot}=require('./community.cjs');
@@ -86,6 +87,7 @@ async function choose(uid,expanded=false){
  const keyboard=[
   [{text:'❓ Yordam',callback_data:'help:chat'}]
  ];
+ if(aiEnabled()||administrator.isAdmin(uid))keyboard.push([{text:'⭐ AI Pro',callback_data:'aip:menu'}]);
  keyboard.push([{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}]);
  if(administrator.isAdmin(uid))keyboard.push([{text:'🛡 Admin boshqaruvi',callback_data:'adm:home'}]);
  if(expanded){
@@ -101,6 +103,8 @@ async function choose(uid,expanded=false){
  }
  return {inline_keyboard:keyboard};
 }
+const starsEnabled=()=>process.env.ME_NOTES_STARS_ENABLED==='true'&&aiEnabled();
+const aiEnabled=()=>process.env.ME_NOTES_AI_ENABLED==='true'&&process.env.ME_NOTES_AI_PAID_PRIVACY_CONFIRMED==='true'&&!!process.env.GEMINI_API_KEY&&!!process.env.GEMINI_MODEL;
 const help='📒 ME Notes — tezkor yozuv\n\n25 ming taksi\ntushlik 35000\n+3 mln oylik\n\n'+
  '📋 Bir nechta xarajatni har qatorda yozing (20 tagacha):\nTushlik 98000\n18 ming yo‘lga\n\n'+
  '📁 /hisob — hisobni almashtirish\n📊 /hisobot yoki /hisobot 2026-10 — kerakli oy\n🧮 /taqsimot yoki /taqsimot 2026-10 — oylik reja\n'+
@@ -214,6 +218,69 @@ async function saveTelegramList(update,uid,w,chat_id,raw){
  return true;
 }
 
+async function aiEntitlement(uid){
+ const [paid,legacy]=await Promise.all([pro.status(db,uid),early.status(db,uid)]);
+ const privileged=!!legacy?.free_forever||administrator.isAdmin(uid);
+ return {paid,legacy:privileged,limit:pro.voiceLimit(paid.pro||privileged)};
+}
+async function proMenu(uid,chat){
+ const ent=await aiEntitlement(uid);
+ const usage=await db.execute({sql:'SELECT used FROM mn_ai_voice_usage WHERE uid=? AND period=?',args:[uid,pro.voicePeriod()]});
+ const left=Math.max(0,ent.limit-Number(usage.rows[0]?.used||0));
+ let msg='⭐ Me notes AI Pro — 120 Stars / 30 kun.\nOvozli yozuv: bu oy '+left+' / '+ent.limit+' ta qoldi.\n';
+ if(ent.legacy)msg+='Avval berilgan bepul foydalanish huquqingiz saqlanadi.\n';
+ if(ent.paid.pro)msg+='Pro muddati: '+new Date(ent.paid.expires).toISOString().slice(0,10)+' (UTC).\n';
+ msg+=aiEnabled()?'Ovozli AI uchun /ai_on orqali rozilik bering.':'Ovozli AI hozircha o‘chiq.';
+ await send(chat,msg,{reply_markup:{inline_keyboard:starsEnabled()&&!ent.legacy&&!ent.paid.pro?[[{text:'120 ⭐ — 30 kun',callback_data:'aip:buy'}]]:[]}});
+}
+async function handleVoice(update,uid,w,chat){
+ const voice=update.message.voice;
+ await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE state='ready' AND created_ms<?",args:[Date.now()-86400000]});
+ if(!aiEnabled()){await send(chat,'Ovozli AI hozircha o‘chiq. Matnli yozuv ishlaydi.');return;}
+ if(!await pro.hasConsent(db,uid)){await send(chat,'AI ovozingizni Google Gemini xizmatiga yuboradi. Maxfiy ma’lumotlarni aytmang. Rozilik uchun /ai_on; bekor qilish /ai_off.');return;}
+ if(!Number.isFinite(voice.duration)||voice.duration<=0||voice.duration>30||Number(voice.file_size||0)>1000000){await send(chat,'30 soniyagacha ovozli xabar yuboring.');return;}
+ const ent=await aiEntitlement(uid);
+ const dailyCap=Math.max(1,Math.min(10000,Number(process.env.ME_NOTES_AI_DAILY_CAP)||100));
+ const r=await pro.reserve(db,{uid,workspaceId:w.id,updateId:update.update_id,limit:ent.limit,dailyCap});
+ if(r==='duplicate')return;
+ if(r!=='reserved'){await send(chat,r==='limit'?'Bu oy ovozli limit tugadi. /pro':'AI umumiy limiti tugadi. Matnli yozuvdan foydalaning.');return;}
+ let transcript=null;
+ try{transcript=await pro.transcribe({api,token,voice,key:process.env.GEMINI_API_KEY,model:process.env.GEMINI_MODEL});}catch(_){}
+ await pro.finish(db,update.update_id,uid,transcript);
+ if(!transcript){await send(chat,'Ovozni aniq tushunmadim. Matnda yozing. AI so‘rovi limitga kirdi.');return;}
+ // Explicit review before financial data is saved.
+ await send(chat,'🎙 AI tushungan yozuvlar (hali saqlanmadi):\n'+transcript+'\n\nHisob: '+w.name,{reply_markup:{inline_keyboard:[[{text:'✅ Saqlash',callback_data:'aiv:'+update.update_id},{text:'✕ Bekor',callback_data:'aix:'+update.update_id}]]}});
+}
+async function confirmVoice(uid,cb,cmd){
+ const id=Number(cmd.slice(4));
+ if(!Number.isSafeInteger(id)||id<0)return;
+ const q=await db.execute({sql:"SELECT workspace_id,transcript,created_ms FROM mn_ai_voice_requests WHERE uid=? AND update_id=? AND state='ready'",args:[uid,id]});
+ const v=q.rows[0];
+ if(!v){await api('answerCallbackQuery',{callback_query_id:cb.id,text:'Bu yozuv mavjud emas yoki ishlatilgan.'});return;}
+ await api('answerCallbackQuery',{callback_query_id:cb.id});
+ const chat=cb.message.chat.id;
+ const clear=()=>db.execute({sql:"UPDATE mn_ai_voice_requests SET state='done',transcript=NULL WHERE uid=? AND update_id=? AND state='ready'",args:[uid,id]});
+ if(cmd.startsWith('aix:')||Date.now()-Number(v.created_ms)>86400000||!await pro.hasConsent(db,uid)){await clear();await send(chat,'AI yozuvi bekor qilindi yoki muddati tugadi.');return;}
+ const w=await active(uid);
+ if(!w||w.id!==v.workspace_id){await send(chat,'Avval dastlabki hisobni tanlang. Yozuv saqlanmadi.');return;}
+ const raw=pro.normalizeTranscript(v.transcript);
+ if(!raw){await clear();return;}
+ // Existing deterministic parser and durable update markers prevent duplicate writes.
+ // The original voice update_id is retained for retries.
+ const closed=await db.execute({sql:'SELECT 1 FROM mn_closed_months WHERE workspace_id=? AND month=?',args:[w.id,thisMonth()]});
+ if(closed.rows.length){await send(chat,'Bu oy yopilgan. Yozuv saqlanmadi.');return;}
+ if(raw.includes('\n')){
+  if(!await saveTelegramList({update_id:id},uid,w,chat,raw)){await send(chat,'Ro‘yxatni matnda qayta yuboring.');return;}
+ }else{
+  const parsed=F.parseFast(raw,w.kind);
+  if(!parsed){await send(chat,'Yozuvni matnda qayta yuboring.');return;}
+  const prefs=await financeApi.preferences(w);
+  const category=F.categoryFor({kind:w.kind,categories:prefs.categories,keywords:prefs.keywords},parsed.kind,parsed.note);
+  const savedId=await undo.saveSingle(db,{uid,workspaceId:w.id,updateId:id,kind:parsed.kind,category,amount:parsed.amount,note:parsed.note,day:today()});
+  if(savedId)await send(chat,'✅ Ovozli yozuv saqlandi\n'+category+' — '+F.money(parsed.amount),{reply_markup:undo.singleButton(savedId)});
+ }
+ await clear();
+}
 async function handleMessage(update){
  const m=update.message;
  if(!m)return;
@@ -223,11 +290,31 @@ async function handleMessage(update){
  if(m.chat?.type!=='private'||m.chat.id!==m.from?.id)return;
  const uid=await ensure(m.from.id),chat_id=m.chat.id;
  await administrator.capture(db,m.from);
+ if(m.successful_payment){
+  const paid=await pro.recordStars(db,uid,m.successful_payment);
+  if(paid.inserted)await send(chat_id,'✅ AI Pro faollashtirildi. Muddat: '+new Date(paid.expires).toISOString().slice(0,10)+' (UTC).');
+  return;
+ }
  if(await communityBot.handlePrivateMessage(m))return;
- if(typeof m.text!=='string')return;
  const w=await active(uid);
+ if(m.voice){await handleVoice(update,uid,w,chat_id);return;}
+ if(typeof m.text!=='string')return;
  const text=m.text.trim(),command=text.split(/\s+/)[0].replace(/@[\w]+$/,'').toLowerCase();
  if(await adminBot.handleMessage(uid,text))return;
+ if(command==='/ai_test'&&administrator.isAdmin(uid)){
+  const key=process.env.GEMINI_API_KEY,model=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite';
+  if(!key){await send(chat_id,'Gemini API kaliti serverda topilmadi.');return;}
+  if(!/^[a-zA-Z0-9._-]+$/.test(model)){await send(chat_id,'Gemini model nomi noto‘g‘ri.');return;}
+  try{
+   const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model,{headers:{'x-goog-api-key':key},signal:AbortSignal.timeout(10000)});
+   await send(chat_id,r.ok?'✅ Gemini kaliti va model tekshirildi. Hali ovozli AI yoqilmagan.':'Gemini model tekshiruvi: HTTP '+r.status);
+  }catch(_){await send(chat_id,'Gemini ulanishini tekshirib bo‘lmadi.');}
+  return;
+ }
+ if(command==='/pro'){await proMenu(uid,chat_id);return;}
+ if(command==='/paysupport'){await send(chat_id,'To‘lov muammosi bo‘lsa, /guruh orqali administrator bilan bog‘laning. Chek yoki karta ma’lumotini ommaviy guruhga yubormang.');return;}
+ if(command==='/ai_on'){if(!aiEnabled()){await send(chat_id,'Ovozli AI hozircha o‘chiq.');return;}await send(chat_id,'Google Gemini ovozingizni qayta ishlaydi. Moliyaviy yozuvni faqat tasdiqdan keyin saqlaymiz. Rozimisiz?',{reply_markup:{inline_keyboard:[[{text:'Roziman',callback_data:'aip:consent'}]]}});return;}
+ if(command==='/ai_off'){await pro.consent(db,uid,false);await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE uid=? AND state='ready'",args:[uid]});await send(chat_id,'AI roziligi bekor qilindi. Matnli yozuv ishlaydi.');return;}
  if(command==='/start'){
   try{await api('setChatMenuButton',{chat_id,menu_button:financeMenuButton()});}
   catch(e){console.error('ME Notes chat menu setup failed:',String(e.message).slice(0,100));}
@@ -315,6 +402,18 @@ async function handleCallback(update){
  await administrator.capture(db,cb.from);
  if(await communityBot.handleCallback(uid,cmd,cb.id))return;
  if(await adminBot.handleCallback(uid,cmd,cb.id))return;
+ if(cmd.startsWith('aiv:')||cmd.startsWith('aix:')){await confirmVoice(uid,cb,cmd);return;}
+ if(cmd.startsWith('aip:')){
+  await api('answerCallbackQuery',{callback_query_id:cb.id});
+  if(cmd==='aip:menu')await proMenu(uid,cb.message.chat.id);
+  if(cmd==='aip:consent'&&aiEnabled()){await pro.consent(db,uid,true);await send(cb.message.chat.id,'✅ Ovozli AI roziligi saqlandi. 30 soniyagacha xabar yuboring.');}
+  if(cmd==='aip:buy'&&starsEnabled()){
+   const ent=await aiEntitlement(uid);
+   if(ent.legacy||ent.paid.pro){await proMenu(uid,cb.message.chat.id);return;}
+   await pro.invoice(api,uid);
+  }
+  return;
+ }
  const cancelled=await undo.fromCallback(db,uid,cmd);
  if(cancelled){
   const successful=cancelled.status==='deleted';
@@ -357,6 +456,10 @@ async function handleCallback(update){
 async function main(){
  await init();
  await financeApi.init();
+ await pro.init(db);
+ const cleanAi=()=>db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE state IN ('ready','pending') AND created_ms<?",args:[Date.now()-86400000]});
+ await cleanAi();
+ setInterval(()=>cleanAi().catch(()=>console.error('AI cleanup failed')),3600000).unref();
  await communityBot.init();
  communityBot.start();
  http.createServer(async(req,res)=>{
@@ -369,6 +472,11 @@ async function main(){
    let body='';for await(const part of req){body+=part;if(body.length>64000){res.writeHead(413);res.end();return;}}
    const update=JSON.parse(body);
    if(!Number.isSafeInteger(update.update_id)){res.writeHead(400);res.end();return;}
+   if(update.pre_checkout_query){
+    const q=update.pre_checkout_query;
+    const ok=starsEnabled()&&pro.validPayment(q.from?.id,q);
+    await api('answerPreCheckoutQuery',{pre_checkout_query_id:q.id,ok,...(ok?{}:{error_message:'To‘lovni hozir qabul qilib bo‘lmaydi.'})});
+   }
    if(update.message)await handleMessage(update);
    if(update.callback_query)await handleCallback(update);
    res.writeHead(200);res.end('ok');
@@ -403,7 +511,7 @@ async function main(){
    }
    try{
     await api('setWebhook',{url:base.replace(/\/$/,'')+'/telegram/webhook',
-      secret_token:secret,allowed_updates:['message','callback_query'],drop_pending_updates:false});
+      secret_token:secret,allowed_updates:['message','callback_query','pre_checkout_query'],drop_pending_updates:false});
     console.log('Telegram webhook installed by explicit AUTO_SET_WEBHOOK flag');
    }catch(err){console.error('Telegram webhook setup failed:',String(err.message).slice(0,120));}
    try{
