@@ -243,16 +243,16 @@ async function adminVoiceProbe(update,uid,w,chat){
  if(!Number.isFinite(voice.duration)||voice.duration<=0||voice.duration>30||Number(voice.file_size||0)>1000000){
   await send(chat,'Sinov uchun 30 soniyagacha ovoz yuboring. /ai_voice_test');return;
  }
- const key=process.env.GEMINI_API_KEY,model=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite';
- if(!key){await send(chat,'Gemini kaliti topilmadi.');return;}
+ const config=pro.configured();
+ if(!config.key){await send(chat,'AI kaliti topilmadi.');return;}
  const period='probe:'+today();
  const r=await pro.reserve(db,{uid,workspaceId:w.id,updateId:update.update_id,limit:3,period,dailyCap:100});
  if(r==='duplicate')return;
  if(r!=='reserved'){await send(chat,'Bugungi AI sinov limiti tugadi.');return;}
  let transcript=null,diagnostic='UNKNOWN';
- try{transcript=await pro.transcribe({api,token,voice,key,model});}catch(e){diagnostic=/^[A-Z0-9_]+$/.test(e.voiceCode||'')?e.voiceCode:'UNKNOWN';console.warn('ME Notes AI voice probe:',diagnostic);}
+ try{transcript=await pro.transcribe({api,token,voice,...config});}catch(e){diagnostic=/^[A-Z0-9_]+$/.test(e.voiceCode||'')?e.voiceCode:'UNKNOWN';console.warn('ME Notes AI voice probe:',diagnostic);}
  await db.execute({sql:"UPDATE mn_ai_voice_requests SET state='done',transcript=NULL WHERE uid=? AND update_id=?",args:[uid,update.update_id]});
- await send(chat,transcript?'✅ Gemini ovozni tushundi (sinov):\n'+transcript+'\n\nHech qanday moliyaviy yozuv saqlanmadi.':'⚠️ Gemini ovozni aniqlay olmadi yoki so‘rov bajarilmadi. Hech narsa saqlanmadi. Xato kodi: '+diagnostic+'\n/ai_voice_test');
+ await send(chat,transcript?'✅ AI ovozni tushundi (sinov):\n'+transcript+'\n\nHech qanday moliyaviy yozuv saqlanmadi.':'⚠️ AI ovozni aniqlay olmadi yoki so‘rov bajarilmadi. Hech narsa saqlanmadi. Xato kodi: '+diagnostic+'\n/ai_voice_test');
 }
 async function handleVoice(update,uid,w,chat){
  if(administrator.isAdmin(uid)&&(aiVoiceProbes.get(uid)||0)>Date.now()){
@@ -262,7 +262,7 @@ async function handleVoice(update,uid,w,chat){
  const voice=update.message.voice;
  await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE state='ready' AND created_ms<?",args:[Date.now()-86400000]});
  if(!aiEnabled()){await send(chat,administrator.isAdmin(uid)?'Ovozli AI hozircha ommaga ochilmagan. Admin sinovi: /ai_voice_test yoki Mini App → Ovozli yozuv.':'Ovozli AI hozircha o‘chiq. Matnli yozuv ishlaydi.');return;}
- if(!await pro.hasConsent(db,uid)){await send(chat,'AI ovozingizni Google Gemini xizmatiga yuboradi. Maxfiy ma’lumotlarni aytmang. Rozilik uchun /ai_on; bekor qilish /ai_off.');return;}
+ if(!await pro.hasConsent(db,uid)){await send(chat,'AI ovozingizni tanlangan xizmatga yuboradi (' + pro.providerName() + '). Maxfiy ma’lumotlarni aytmang. Rozilik uchun /ai_on; bekor qilish /ai_off.');return;}
  if(!Number.isFinite(voice.duration)||voice.duration<=0||voice.duration>30||Number(voice.file_size||0)>1000000){await send(chat,'30 soniyagacha ovozli xabar yuboring.');return;}
  const ent=await aiEntitlement(uid);
  const dailyCap=Math.max(1,Math.min(10000,Number(process.env.ME_NOTES_AI_DAILY_CAP)||100));
@@ -270,7 +270,7 @@ async function handleVoice(update,uid,w,chat){
  if(r==='duplicate')return;
  if(r!=='reserved'){await send(chat,r==='limit'?'Bu oy ovozli limit tugadi. /pro':'AI umumiy limiti tugadi. Matnli yozuvdan foydalaning.');return;}
  let transcript=null;
- try{transcript=await pro.transcribe({api,token,voice,key:process.env.GEMINI_API_KEY,model:process.env.GEMINI_MODEL});}catch(_){}
+ try{transcript=await pro.transcribe({api,token,voice,...pro.configured()});}catch(_){}
  await pro.finish(db,update.update_id,uid,transcript);
  if(!transcript){await send(chat,'Ovozni aniq tushunmadim. Matnda yozing. AI so‘rovi limitga kirdi.');return;}
  // Explicit review before financial data is saved.
@@ -334,7 +334,7 @@ async function handleMessage(update){
  if(await adminBot.handleMessage(uid,text))return;
  if(command==='/ai_voice_test'&&administrator.isAdmin(uid)){
   aiVoiceProbes.set(uid,Date.now()+5*60000);
-  await send(chat_id,'🎙 Faqat sinov: 5 daqiqa ichida bitta 30 soniyagacha ovoz yuboring. Google Gemini ovozni qayta ishlaydi. Faqat uydirma misol ayting: 25 ming taksi, 100 ming bozor. Shaxsiy yoki haqiqiy moliyaviy ma’lumot yubormang. Hisobga hech narsa yozilmaydi. Kuniga 3 ta sinov.');
+  await send(chat_id,'🎙 Faqat sinov: 5 daqiqa ichida bitta 30 soniyagacha ovoz yuboring. '+pro.providerName()+' ovozni qayta ishlaydi. Faqat uydirma misol ayting: 25 ming taksi, 100 ming bozor. Shaxsiy yoki haqiqiy moliyaviy ma’lumot yubormang. Hisobga hech narsa yozilmaydi. Kuniga 3 ta sinov.');
   return;
  }
  if(command==='/ai_text_test'&&administrator.isAdmin(uid)){
@@ -385,7 +385,7 @@ async function handleMessage(update){
   await send(chat_id,'ME Notes AI Pro: 120 Stars / 30 kun. Avtomatik uzaytirilmaydi. Har kalendar oyida Free uchun 5, Pro va doimiy bepul huquqlilar uchun 300 ta ovozli so‘rov. So‘rov yuborilishi limitdan hisoblanadi. AI natijasi tekshirilishi kerak; xatolik bo‘lishi mumkin. AI xizmatlari faqat maxfiylik talablari bajarilganda ochiladi. To‘lov muammosi va qaytarish so‘rovi: /paysupport.');return;
  }
  if(command==='/privacy'){
-  await send(chat_id,'ME Notes yozuvlarni tanlangan hisobda saqlaydi. AI ovozni faqat rozilik bilan Google Gemini’ga yuboradi. Mikrofon yozuv tugagach to‘xtatiladi; ovoz fayli ME Notes bazasiga yozilmaydi. AI moliyaviy tahliliga umumlashtirilgan raqamlar yuboriladi. Maxfiy ma’lumotlarni ovozda aytmang. Hisob ma’lumotlarini o‘chirish: Mini App → Sozlamalar. To‘lov yozuvlari nizolar va qaytarish uchun saqlanadi. Yordam: /paysupport.');return;
+  await send(chat_id,'ME Notes yozuvlarni tanlangan hisobda saqlaydi. AI ovozni faqat rozilik bilan tanlangan AI xizmatiga ('+pro.providerName()+') yuboradi. Mikrofon yozuv tugagach to‘xtatiladi; ovoz fayli ME Notes bazasiga yozilmaydi. AI moliyaviy tahliliga umumlashtirilgan raqamlar yuboriladi. Maxfiy ma’lumotlarni ovozda aytmang. Hisob ma’lumotlarini o‘chirish: Mini App → Sozlamalar. To‘lov yozuvlari nizolar va qaytarish uchun saqlanadi. Yordam: /paysupport.');return;
  }
  if(command==='/paysupport'){
   const note=text.slice(text.indexOf(' ')+1).trim();
@@ -432,7 +432,7 @@ async function handleMessage(update){
   catch(e){await send(chat_id,'Qaytarish tasdiqlanmadi. To‘lov tarixini tekshiring.');}
   return;
  }
- if(command==='/ai_on'){if(!aiEnabled()){await send(chat_id,'Ovozli AI hozircha o‘chiq.');return;}await send(chat_id,'Google Gemini ovozingizni qayta ishlaydi. Moliyaviy yozuvni faqat tasdiqdan keyin saqlaymiz. Maxfiylik: /privacy. Ovozli AI faqat 18 yoshdan kattalar uchun. 18 yoshga to‘lganingizni va roziligingizni tasdiqlaysizmi?',{reply_markup:{inline_keyboard:[[{text:'18+ va roziman',callback_data:'aip:consent'}]]}});return;}
+ if(command==='/ai_on'){if(!aiEnabled()){await send(chat_id,'Ovozli AI hozircha o‘chiq.');return;}await send(chat_id,''+pro.providerName()+' ovozingizni qayta ishlaydi. Moliyaviy yozuvni faqat tasdiqdan keyin saqlaymiz. Maxfiylik: /privacy. Ovozli AI faqat 18 yoshdan kattalar uchun. 18 yoshga to‘lganingizni va roziligingizni tasdiqlaysizmi?',{reply_markup:{inline_keyboard:[[{text:'18+ va roziman',callback_data:'aip:consent:'+pro.provider()}]]}});return;}
  if(command==='/ai_off'){await pro.consent(db,uid,false);await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE uid=? AND state='ready'",args:[uid]});await send(chat_id,'AI roziligi bekor qilindi. Matnli yozuv ishlaydi.');return;}
  if(command==='/start'){
   try{await api('setChatMenuButton',{chat_id,menu_button:financeMenuButton()});}
@@ -525,7 +525,7 @@ async function handleCallback(update){
  if(cmd.startsWith('aip:')){
   await api('answerCallbackQuery',{callback_query_id:cb.id});
   if(cmd==='aip:menu')await proMenu(uid,cb.message.chat.id);
-  if(cmd==='aip:consent'&&aiEnabled()){await pro.consent(db,uid,true);await send(cb.message.chat.id,'✅ Ovozli AI roziligi saqlandi. 30 soniyagacha xabar yuboring.');}
+  if(cmd==='aip:consent:'+pro.provider()&&aiEnabled()){await pro.consent(db,uid,true);await send(cb.message.chat.id,'✅ Ovozli AI roziligi saqlandi. 30 soniyagacha xabar yuboring.');}
   if(cmd==='aip:buy'&&starsEnabled()){
    await send(cb.message.chat.id,'120 Stars / 30 kun. Avtomatik uzaytirilmaydi. 300 ovozli so‘rov har kalendar oyiga; so‘rovlar limitga kiradi. AI xato qilishi mumkin. Shartlar: /terms. To‘lov yordami va qaytarish: /paysupport. Davom etish orqali shartlarni o‘qiganingizni va roziligingizni tasdiqlaysiz.',{reply_markup:{inline_keyboard:[[{text:'Roziman — 120 Stars',callback_data:'aip:accept'},{text:'Bekor',callback_data:'aip:menu'}]]}});return;
   }
