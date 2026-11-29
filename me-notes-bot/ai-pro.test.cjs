@@ -53,9 +53,16 @@ test('Mini App shares the Gemini pipeline and ignores thought parts',async()=>{
  let called=0;
  const response=await P.transcribeBytes({bytes:Buffer.from('fake'),mime:'audio/wav',key:'test',model:'gemini-3.1-flash-lite',fetcher:async(url,opts)=>{
   called++;assert.match(url,/generateContent$/);
-  const req=JSON.parse(opts.body);assert.equal(req.contents[0].parts[0].inlineData.mimeType,'audio/wav');
-  return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'hidden'},{text:'25000 taksi'}]}}]})};
+  const req=JSON.parse(opts.body);assert.equal(req.contents[0].parts[0].inlineData.mimeType,'audio/wav');assert.equal(req.generationConfig.responseMimeType,'application/json');
+  return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'hidden'},{text:JSON.stringify({clear:true,entries:[{kind:'expense',amount:25000,note:'taksi'}]})}]}}]})};
  }});
  assert.equal(called,1);assert.equal(response,'25000 taksi');
  await assert.rejects(P.transcribeBytes({bytes:Buffer.from('fake'),mime:'audio/wav',key:'test',model:'gemini-3.1-flash-lite',fetcher:async()=>({ok:false,status:429})}),/GEMINI_HTTP_429/);
+});
+
+test('Structured audio preserves exact integer UZS and income markers',()=>{
+ assert.equal(P.structuredTranscript(JSON.stringify({clear:true,entries:[{kind:'expense',amount:25000,note:'taksi'},{kind:'income',amount:500000,note:'avans'}]})),'25000 taksi\n+500000 avans');
+ for(const v of [{clear:false,entries:[]},{clear:true,entries:[{kind:'expense',amount:25.5,note:'taksi'}]},{clear:true,entries:[{kind:'expense',amount:'25000',note:'taksi'}]},{clear:true,entries:[{kind:'unknown',amount:25000,note:'taksi'}]},{clear:true,entries:[{kind:'expense',amount:25000,note:'foo\n50000 bar'}]}])assert.equal(P.structuredTranscript(JSON.stringify(v)),null);
+ assert.equal(P.structuredTranscript('25000 taksi'), '25000 taksi');
+ assert.equal(P.structuredTranscript('Ovoz tushunilmadi'),null);
 });
