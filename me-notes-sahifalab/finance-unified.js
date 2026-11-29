@@ -584,7 +584,7 @@ async function runMonthCompare(){
  finally{if(ticket===compareTicket&&wid===state.active)$('compare-run').disabled=false;}
 }
 function renderReport(data){
- const coachHost=$('coach-result');if(coachHost&&coachHost.dataset.wid!==state.active){coachRequest++;coachHost.dataset.wid=state.active||'';coachHost.replaceChildren();if($('coach-panel')?.open)openCoach();}
+ const coachHost=$('coach-result'),coachKey=key();if(coachHost&&coachHost.dataset.coachKey!==coachKey){coachRequest++;coachHost.dataset.coachKey=coachKey;coachHost.replaceChildren();if($('coach-panel')?.open)openCoach();}
  renderComparison(data);
  const opening=cached()?.opening_balance;
  const known=typeof opening==='number'&&Number.isFinite(opening);
@@ -991,22 +991,27 @@ function importLegacy(){
 
 let coachRequest=0;
 async function openCoach(){
- const host=$('coach-result'),wid=state.active,seq=++coachRequest;if(!host||!wid)return;
+ const host=$('coach-result'),wid=state.active,month=state.month,seq=++coachRequest;if(!host||!wid)return;
+ const stale=()=>seq!==coachRequest||state.active!==wid||state.month!==month;
  host.replaceChildren(el('p','tiny','Tahlil yuklanmoqda…'));
  try{
-  const result=await request('/coach?workspace='+encodeURIComponent(wid));
-  if(seq!==coachRequest||state.active!==wid)return;
+  const result=await request('/coach?workspace='+encodeURIComponent(wid)+'&month='+encodeURIComponent(month));
+  if(stale())return;
   const r=result.report;
   const m=r.current||r.fortnight||r.weekly;
   const projected=!r.current,n=r.current?30:r.fortnight?15:7;
   host.replaceChildren(el('p','tiny','Mahalliy tahlil · AI ishlatilmagan'));
+  const cal=r.calendar;
+  if(cal?.month!==month)throw Error('Hisobot oyi mos emas.');
+  host.append(el('h3','gap-top',month+' · Oylik hisob'),line('Kirim',money(cal.income)),line('Chiqim',money(cal.expense)),line('Hisobiy qoldiq',money(cal.net)));
+  if(state.queue.some(op=>op.workspace_id===wid))host.append(el('p','tiny','Bu serverdagi tasdiqlangan hisob. Sinxronlanmagan yozuvlar bosh sahifada vaqtincha farq qilishi mumkin.'));
   if(m){
-   host.append(el('h3','gap-top',n+' kunlik tahlil'),line('Kirim',money(m.income)),line('Chiqim',money(m.expense)),line('Farq',money(m.net)));
+   host.append(el('h3','gap-top',n+' kunlik maslahatlar'),el('p','tiny',m.from+' — '+m.to+' · Faqat shu davr yozuvlari'));
    if(r.shortAdvice?.length){
     host.append(el('h3','gap-top','Asosiy maslahatlar'));
     for(const [i,s] of r.shortAdvice.entries())host.append(el('p','tiny',(i+1)+'. '+s));
    }
-  }else host.append(el('p','notice','7 kun va kamida 2 faol kun kerak.'));
+  }else host.append(el('p','notice',r.future?'Kelajak oy uchun maslahat hali mavjud emas.':'Maslahat uchun 7 kun va kamida 2 faol kun kerak.'));
   const details=el('details','report-more');details.append(el('summary','','Batafsil tahlil va bosqichlar'));host.append(details);
   const levels=el('details','report-more');levels.append(el('summary','','Bosqichlar · '+r.age+' kun'));
   levels.append(el('p','tiny',r.criteria));
@@ -1017,7 +1022,7 @@ async function openCoach(){
    for(const a of r.weeklyAdvice||[])details.append(el('p','tiny',a.text));
   }
   if(!m)return;
-  details.append(el('p','tiny',m.from+' — '+m.to),line('Tejash ulushi',m.savingRate===null?'—':m.savingRate+'%'));
+  details.append(el('h3','gap-top',n+' kunlik tahlil'),el('p','tiny',m.from+' — '+m.to),line('Kirim',money(m.income)),line('Chiqim',money(m.expense)),line('Hisobiy farq',money(m.net)),line('Tejash ulushi',m.savingRate===null?'—':m.savingRate+'%'));
   for(const x of m.categories){const b=el('div','report-compact-row');b.append(line(x.name,money(x.amount)+' · '+x.share+'%'),reportBar(x.amount,m.expense||1,'#16865c','Xarajat'));details.append(b);}
   details.append(el('h3','gap-top','Barcha tavsiyalar'));
   for(const a of r.advice){const b=el('div','line');b.append(el('p','tiny',a.text));if(a.kind==='saving')b.append(line('Oyiga tejash',money(a.monthly)),line('Yiliga tejash ssenariysi',money(a.annual)));details.append(b);}
@@ -1042,16 +1047,16 @@ async function openCoach(){
   const aiButton=el('button','btn gap-top','✨ AI bilan chuqur tahlil'),aiOut=el('div','gap-top');aiButton.type='button';aiButton.disabled=!result.ai_available;
   details.append(el('h3','gap-top','AI Pro murabbiy'),el('p','tiny',result.ai_available?''+(result.provider_name||'AI')+' xizmatiga umumlashtirilgan summalar yuboriladi. Ism, Telegram ID, izohlar va maxsus bo‘lim nomlari yuborilmaydi.':'AI Pro imkoniyati hozircha faol emas. Oddiy maslahatlar ishlaydi.'),aiButton,aiOut);
   aiButton.addEventListener('click',async()=>{
-   if(state.active!==wid||seq!==coachRequest)return;
+   if(stale())return;
    if(!confirm('18 yoshga to‘lganingizni va '+(result.provider_name||'AI')+' xizmatiga umumlashtirilgan moliyaviy raqamlarni yuborishga roziligingizni tasdiqlaysizmi?'))return;
    aiButton.disabled=true;aiOut.replaceChildren(el('p','tiny','AI tahlil qilmoqda…'));
-   try{const ans=await request('/coach-ai',{method:'POST',body:{workspace:wid,consent:true,adult:true,provider:result.provider}});if(state.active!==wid||seq!==coachRequest)return;
+   try{const ans=await request('/coach-ai',{method:'POST',body:{workspace:wid,month,consent:true,adult:true,provider:result.provider}});if(stale())return;
     aiOut.replaceChildren(el('p','tiny',ans.advice.explanation));for(const a of ans.advice.recommended){aiOut.append(el('p','tiny',a.text));if(a.kind==='saving')aiOut.append(line('Oyiga',money(a.monthly)),line('Yiliga',money(a.annual)));}
     aiOut.append(el('p','tiny',ans.advice.notice));
-   }catch(e){if(state.active===wid&&seq===coachRequest)aiOut.replaceChildren(el('p','notice',e.message||'AI javob bermadi.'));}
+   }catch(e){if(!stale())aiOut.replaceChildren(el('p','notice',e.message||'AI javob bermadi.'));}
    finally{aiButton.disabled=false;}
   });
- }catch(e){if(seq===coachRequest&&state.active===wid)host.replaceChildren(el('p','notice','Tahlil ochilmadi. Internetni tekshirib, qayta urinib ko‘ring.'));}
+ }catch(e){if(!stale())host.replaceChildren(el('p','notice','Tahlil ochilmadi. Internetni tekshirib, qayta urinib ko‘ring.'));}
 }
 // Record locally as PCM WAV. No raw audio is saved to browser storage.
 let voiceJob=null,voicePending=false,voiceEpoch=0,voiceOpening=null,voiceUpload=null;
