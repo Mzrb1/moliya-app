@@ -580,6 +580,7 @@ async function runMonthCompare(){
  finally{if(ticket===compareTicket&&wid===state.active)$('compare-run').disabled=false;}
 }
 function renderReport(data){
+ const coachHost=$('coach-result');if(coachHost&&coachHost.dataset.wid!==state.active){coachRequest++;coachHost.dataset.wid=state.active||'';coachHost.replaceChildren();if($('coach-panel')?.open)openCoach();}
  renderComparison(data);
  const opening=cached()?.opening_balance;
  const known=typeof opening==='number'&&Number.isFinite(opening);
@@ -983,12 +984,43 @@ function importLegacy(){
  }catch(e){alertMessage(e.message||'Import xatosi');}
 }
 
+let coachRequest=0;
+async function openCoach(){
+ const host=$('coach-result'),wid=state.active,seq=++coachRequest;if(!host||!wid)return;
+ host.replaceChildren(el('p','tiny','Tahlil yuklanmoqda…'));
+ try{
+  const result=await request('/coach?workspace='+encodeURIComponent(wid));
+  if(seq!==coachRequest||state.active!==wid)return;
+  const r=result.report;
+  host.replaceChildren(el('p','tiny','Faqat tasdiqlangan server yozuvlari. '+r.criteria));
+  const levels=el('details','report-more');levels.append(el('summary','','Bosqichlar · '+r.age+' kun'));
+  for(const l of r.levels)levels.append(line(l.day+'-kun · '+l.name,l.open?'Ochiq':'Hali yopiq'));
+  host.append(levels);
+  if(r.weekly){host.append(el('h3','gap-top','Haftalik tahlil'),line('Daromad',money(r.weekly.income)),line('Xarajat',money(r.weekly.expense)));}
+  if(!r.current){host.append(el('p','notice','Moliyaviy murabbiy uchun yetarli ma’lumot yo‘q. Hisob-kitoblarni muntazam davom ettiring.'));return;}
+  const m=r.current;host.append(el('h3','gap-top',m.from+' — '+m.to),line('Daromad',money(m.income)),line('Xarajat',money(m.expense)),line('Hisobiy farq',money(m.net)),line('Tejash ulushi',m.savingRate===null?'—':m.savingRate+'%'));
+  for(const x of m.categories){const b=el('div','report-compact-row');b.append(line(x.name,money(x.amount)+' · '+x.share+'%'),reportBar(x.amount,m.expense||1,'#16865c','Xarajat'));host.append(b);}
+  host.append(el('h3','gap-top','Tavsiyalar'));
+  for(const a of r.advice){const b=el('div','line');b.append(el('p','tiny',a.text));if(a.kind==='saving')b.append(line('Oyiga tejash',money(a.monthly)),line('Yiliga tejash ssenariysi',money(a.annual)));host.append(b);}
+  if(r.previous)host.append(el('h3','gap-top','Oldingi 30 kun bilan solishtirish'),line('Oldingi xarajat',money(r.previous.expense)),line('Xarajat farqi',money(m.expense-r.previous.expense)));
+  if(r.habits){host.append(el('h3','gap-top','90 kunlik odatlar'));for(const x of r.habits)host.append(line(x.category,money(x.average)+' / oy'));}
+  if(r.longTerm)host.append(el('h3','gap-top','180 kunlik rejalashtirish'),line('O‘rtacha oylik hisobiy farq',money(r.longTerm.averageNet)));
+  host.append(el('h3','gap-top','Tejash kalkulyatori'));
+  const select=el('select'),range=el('input'),out=el('div','gap-top');
+  select.setAttribute('aria-label','Xarajat bo‘limi');range.type='range';range.min='5';range.max='60';range.step='5';range.value='25';range.setAttribute('aria-label','Kamaytirish foizi');
+  for(const [i,x] of m.categories.entries()){const o=el('option','',x.name+' · '+money(x.amount));o.value=String(i);select.append(o);}
+  const draw=()=>{const x=m.categories[Number(select.value)];if(!x)return;const p=Number(range.value),s=Math.floor(x.amount*p/100);out.replaceChildren(line('Kamaytirish',p+'%'),line('Oyiga',money(s)),line('Yiliga',money(s*12)),el('p','tiny','Bu kafolat emas, bir xil xarajat va tejash davom etishi sharti bilan. Zarur xarajatlarni qisqartirmang.'));};
+  select.addEventListener('change',draw);range.addEventListener('input',draw);host.append(select,range,out);draw();
+ }catch(e){if(seq===coachRequest&&state.active===wid)host.replaceChildren(el('p','notice','Tahlil ochilmadi. Internetni tekshirib, qayta urinib ko‘ring.'));}
+}
 function setup(){
  $('daily-backup-download').onclick=downloadDailyBackup;
  $('daily-backup-restore').onclick=restoreDailyBackup;
  $('erase-my-account-button').onclick=deleteMyAccount;
  if(tg){try{tg.ready();tg.expand();}catch(e){}}
  $('month').value=state.month;
+ $('coach-refresh')?.addEventListener('click',openCoach);
+ $('coach-panel')?.addEventListener('toggle',()=>{if($('coach-panel').open)openCoach();});
  document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>chooseView(btn.dataset.view)));
  $('open-settings').onclick=()=>chooseView('settings');
  $('month').onchange=()=>changeMonth($('month').value);
