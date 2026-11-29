@@ -580,6 +580,7 @@ async function runMonthCompare(){
  finally{if(ticket===compareTicket&&wid===state.active)$('compare-run').disabled=false;}
 }
 function renderReport(data){
+ const coachHost=$('coach-result');if(coachHost&&coachHost.dataset.wid!==state.active){coachRequest++;coachHost.dataset.wid=state.active||'';coachHost.replaceChildren();if($('coach-panel')?.open)openCoach();}
  renderComparison(data);
  const opening=cached()?.opening_balance;
  const known=typeof opening==='number'&&Number.isFinite(opening);
@@ -983,12 +984,61 @@ function importLegacy(){
  }catch(e){alertMessage(e.message||'Import xatosi');}
 }
 
+let coachRequest=0;
+async function openCoach(){
+ const host=$('coach-result'),wid=state.active,seq=++coachRequest;if(!host||!wid)return;
+ host.replaceChildren(el('p','tiny','Tahlil yuklanmoqda…'));
+ try{
+  const result=await request('/coach?workspace='+encodeURIComponent(wid));
+  if(seq!==coachRequest||state.active!==wid)return;
+  const r=result.report;
+  host.replaceChildren(el('p','tiny','Faqat tasdiqlangan server yozuvlari. '+r.criteria));
+  const levels=el('details','report-more');levels.append(el('summary','','Bosqichlar · '+r.age+' kun'));
+  for(const l of r.levels)levels.append(line(l.day+'-kun · '+l.name,l.open?'Ochiq':'Hali yopiq'));
+  host.append(levels);
+  if(r.weekly){host.append(el('h3','gap-top','Haftalik tahlil'),line('Daromad',money(r.weekly.income)),line('Xarajat',money(r.weekly.expense)));}
+  if(!r.current){host.append(el('p','notice','Moliyaviy murabbiy uchun yetarli ma’lumot yo‘q. Hisob-kitoblarni muntazam davom ettiring.'));return;}
+  const m=r.current;host.append(el('h3','gap-top',m.from+' — '+m.to),line('Daromad',money(m.income)),line('Xarajat',money(m.expense)),line('Hisobiy farq',money(m.net)),line('Tejash ulushi',m.savingRate===null?'—':m.savingRate+'%'));
+  for(const x of m.categories){const b=el('div','report-compact-row');b.append(line(x.name,money(x.amount)+' · '+x.share+'%'),reportBar(x.amount,m.expense||1,'#16865c','Xarajat'));host.append(b);}
+  host.append(el('h3','gap-top','Tavsiyalar'));
+  for(const a of r.advice){const b=el('div','line');b.append(el('p','tiny',a.text));if(a.kind==='saving')b.append(line('Oyiga tejash',money(a.monthly)),line('Yiliga tejash ssenariysi',money(a.annual)));host.append(b);}
+  if(r.previous){
+   host.append(el('h3','gap-top','Oldingi 30 kun bilan solishtirish'),line('Oldingi xarajat',money(r.previous.expense)),line('Xarajat farqi',money(m.expense-r.previous.expense)));
+   const names=[...new Set([...m.categories,...r.previous.categories].map(x=>x.name))];
+   for(const name of names){const n=m.categories.find(x=>x.name===name)?.amount||0,p=r.previous.categories.find(x=>x.name===name)?.amount||0;const row=el('div','line');row.append(line(name,money(n-p)),el('p','tiny',money(p)+' → '+money(n)+(p?' · '+((n-p)/p*100).toFixed(1)+'%':'')));host.append(row);}
+  }
+  if(r.habits){host.append(el('h3','gap-top','90 kunlik odatlar'));for(const x of r.habits)host.append(line(x.category,money(x.average)+' / oy'));}
+  if(r.longTerm)host.append(el('h3','gap-top','180 kunlik rejalashtirish'),line('O‘rtacha oylik hisobiy farq',money(r.longTerm.averageNet)));
+  host.append(el('h3','gap-top','Tejash kalkulyatori'));
+  const select=el('select'),range=el('input'),out=el('div','gap-top');
+  select.setAttribute('aria-label','Xarajat bo‘limi');range.type='range';range.min='5';range.max='60';range.step='5';range.value='25';range.setAttribute('aria-label','Kamaytirish foizi');
+  for(const [i,x] of m.categories.entries()){const o=el('option','',x.name+' · '+money(x.amount));o.value=String(i);select.append(o);}
+  const draw=()=>{const x=m.categories[Number(select.value)];if(!x)return;const p=Number(range.value),s=Math.floor(x.amount*p/100);out.replaceChildren(line('Kamaytirish',p+'%'),line('Oyiga',money(s)),line('Yiliga',money(s*12)),el('p','tiny','Bu kafolat emas, bir xil xarajat va tejash davom etishi sharti bilan. Zarur xarajatlarni qisqartirmang.'));
+   const chart=el('div');chart.setAttribute('role','img');chart.setAttribute('aria-label','12 oylik jamg‘arma ssenariysi: '+money(s*12));chart.style.cssText='display:flex;align-items:end;gap:4px;height:100px;padding-top:8px';
+   for(let i=1;i<=12;i++){const col=el('div');col.style.cssText='flex:1;min-width:0;display:flex;flex-direction:column;justify-content:end;height:100%;align-items:stretch';const bar=el('div');bar.style.cssText='background:#16865c;border-radius:4px 4px 0 0;height:'+(s?i/12*80:0)+'%';bar.title=money(s*i);const lab=el('span','tiny',String(i));lab.style.textAlign='center';col.append(bar,lab);chart.append(col);}out.append(chart);};
+  select.addEventListener('change',draw);range.addEventListener('input',draw);host.append(select,range,out);draw();
+  const aiButton=el('button','btn gap-top','✨ Gemini bilan chuqur tahlil'),aiOut=el('div','gap-top');aiButton.type='button';aiButton.disabled=!result.ai_available;
+  host.append(el('h3','gap-top','AI Pro murabbiy'),el('p','tiny',result.ai_available?'Google Gemini’ga umumlashtirilgan summalar yuboriladi. Ism, Telegram ID, izohlar va maxsus bo‘lim nomlari yuborilmaydi.':'AI Pro imkoniyati hozircha faol emas. Oddiy maslahatlar ishlaydi.'),aiButton,aiOut);
+  aiButton.addEventListener('click',async()=>{
+   if(state.active!==wid||seq!==coachRequest)return;
+   if(!confirm('Google Gemini’ga anonimlashtirilgan moliyaviy jami raqamlarni yuborishga rozimisiz?'))return;
+   aiButton.disabled=true;aiOut.replaceChildren(el('p','tiny','AI tahlil qilmoqda…'));
+   try{const ans=await request('/coach-ai',{method:'POST',body:{workspace:wid,consent:true}});if(state.active!==wid||seq!==coachRequest)return;
+    aiOut.replaceChildren(el('p','tiny',ans.advice.explanation));for(const a of ans.advice.recommended){aiOut.append(el('p','tiny',a.text));if(a.kind==='saving')aiOut.append(line('Oyiga',money(a.monthly)),line('Yiliga',money(a.annual)));}
+    aiOut.append(el('p','tiny',ans.advice.notice));
+   }catch(e){if(state.active===wid&&seq===coachRequest)aiOut.replaceChildren(el('p','notice',e.message||'AI javob bermadi.'));}
+   finally{aiButton.disabled=false;}
+  });
+ }catch(e){if(seq===coachRequest&&state.active===wid)host.replaceChildren(el('p','notice','Tahlil ochilmadi. Internetni tekshirib, qayta urinib ko‘ring.'));}
+}
 function setup(){
  $('daily-backup-download').onclick=downloadDailyBackup;
  $('daily-backup-restore').onclick=restoreDailyBackup;
  $('erase-my-account-button').onclick=deleteMyAccount;
  if(tg){try{tg.ready();tg.expand();}catch(e){}}
  $('month').value=state.month;
+ $('coach-refresh')?.addEventListener('click',openCoach);
+ $('coach-panel')?.addEventListener('toggle',()=>{if($('coach-panel').open)openCoach();});
  document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>chooseView(btn.dataset.view)));
  $('open-settings').onclick=()=>chooseView('settings');
  $('month').onchange=()=>changeMonth($('month').value);

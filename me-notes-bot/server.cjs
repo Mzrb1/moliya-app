@@ -11,6 +11,7 @@ const undo=require('./entry-undo.cjs');
 const {makeFinanceApi}=require('./miniapp-api.cjs');
 const early=require('./early-access.cjs');
 const pro=require('./ai-pro.cjs');
+const Coach=require('./financial-coach.cjs');
 const administrator=require('./admin-access.cjs');
 const {createAdminBot}=require('./admin-bot.cjs');
 const {createCommunityBot}=require('./community.cjs');
@@ -88,6 +89,7 @@ async function choose(uid,expanded=false){
   [{text:'❓ Yordam',callback_data:'help:chat'}]
  ];
  if(aiEnabled()||administrator.isAdmin(uid))keyboard.push([{text:'⭐ AI Pro',callback_data:'aip:menu'}]);
+ keyboard.push([{text:'💡 Moliyaviy murabbiy',callback_data:'help:coach'}]);
  keyboard.push([{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}]);
  if(administrator.isAdmin(uid))keyboard.push([{text:'🛡 Admin boshqaruvi',callback_data:'adm:home'}]);
  if(expanded){
@@ -361,6 +363,16 @@ async function handleMessage(update){
   }catch(_){await send(chat_id,'Gemini ulanishini tekshirib bo‘lmadi.');}
   return;
  }
+ if(command==='/murabbiy'){
+  const prefs=await financeApi.preferences(w),r=await Coach.load(db,uid,w.id,prefs.categories.expense);
+  let msg='💡 Moliyaviy murabbiy — '+w.name+'\n'+r.levels.map(l=>(l.open?'✅ ':'🔒 ')+l.day+'-kun: '+l.name).join('\n');
+  if(r.weekly)msg+='\n\nHaftalik xarajat: '+F.money(r.weekly.expense);
+  if(r.current){
+   msg+='\n\n'+r.current.from+' — '+r.current.to+'\nDaromad: '+F.money(r.current.income)+'\nXarajat: '+F.money(r.current.expense)+'\nHisobiy farq: '+F.money(r.current.net)+'\nTejash ulushi: '+r.current.savingRate+'%';
+   for(const a of r.advice.slice(0,12))msg+='\n\n'+a.text+(a.kind==='saving'?' Oyiga '+F.money(a.monthly)+', yiliga '+F.money(a.annual)+'.':'');
+  }else msg+='\n\n'+r.criteria;
+  await send(chat_id,msg.slice(0,3900)+'\nTo‘liq tahlil va kalkulyator: Mini App → Hisobot → Moliyaviy murabbiy.');return;
+ }
  if(command==='/pro'){await proMenu(uid,chat_id);return;}
  if(command==='/paysupport'){await send(chat_id,'To‘lov muammosi bo‘lsa, /guruh orqali administrator bilan bog‘laning. Chek yoki karta ma’lumotini ommaviy guruhga yubormang.');return;}
  if(command==='/ai_on'){if(!aiEnabled()){await send(chat_id,'Ovozli AI hozircha o‘chiq.');return;}await send(chat_id,'Google Gemini ovozingizni qayta ishlaydi. Moliyaviy yozuvni faqat tasdiqdan keyin saqlaymiz. Rozimisiz?',{reply_markup:{inline_keyboard:[[{text:'Roziman',callback_data:'aip:consent'}]]}});return;}
@@ -485,6 +497,7 @@ async function handleCallback(update){
   return;
  }
  await api('answerCallbackQuery',{callback_query_id:cb.id});
+ if(cmd==='help:coach'){await send(cb.message.chat.id,'💡 Moliyaviy tahlil uchun /murabbiy buyrug‘ini yuboring yoki Mini App → Hisobot → Moliyaviy murabbiy.');return;}
  if(cmd==='help:chat'){await send(cb.message.chat.id,help);return;}
  if(cmd==='help:accounts'){
   await send(cb.message.chat.id,'📁 Hisoblarni almashtirish: /hisob buyrug‘ini yuboring va ro‘yxatdan tanlang.\n\n➕ Yangi hisob yaratish, nomini o‘zgartirish, yopish va tiklash: pastdagi Menyu → ⚙️ Boshqarish.\n\n✍️ Xarajat va daromadni shu chatning o‘zida yozishingiz mumkin.');

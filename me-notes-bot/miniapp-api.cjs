@@ -4,6 +4,8 @@ const F=require('../me-notes-sahifalab/finance-core.js');
 const {validateInitData}=require('./miniapp-auth.cjs');
 const {closedMonthPermitted,monthOfDay,monthRange}=require('./month-guard.cjs');
 const early=require('./early-access.cjs');
+const Coach=require('./financial-coach.cjs');
+const Pro=require('./ai-pro.cjs');
 const admin=require('./admin-access.cjs');
 const backup=require('./automatic-backup.cjs');
 const {erase}=require('./account-erasure.cjs');
@@ -69,6 +71,7 @@ function makeFinanceApi({db,botToken,ensure}){
   await early.initEarlyAccess(db);
   await backup.init(db);
   await admin.init(db);
+  await Coach.init(db);
  }
  async function owned(uid,wid){
   const r=await db.execute({sql:'SELECT id,kind,name FROM mn_workspaces WHERE uid=? AND id=? AND NOT EXISTS (SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=mn_workspaces.id)',args:[uid,wid]});
@@ -450,6 +453,24 @@ function makeFinanceApi({db,botToken,ensure}){
    }
    if(req.method==='GET'&&req.url==='/api/v1/workspaces'){
     json(res,200,{ok:true,...await workspaces(uid)},headers);return true;
+   }
+   if(req.method==='GET'&&req.url?.startsWith('/api/v1/coach?')){
+    const u=new URL(req.url,'https://localhost');
+    const w=await owned(uid,u.searchParams.get('workspace'));
+    const prefs=await preferences(w);
+    const report=await Coach.load(db,uid,w.id,prefs.categories.expense);
+    const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid);
+    json(res,200,{ok:true,report,ai_available:Coach.aiAvailable()&&!!(paid.pro||legacy?.free_forever||admin.isAdmin(uid))},headers);return true;
+   }
+   if(req.method==='POST'&&req.url==='/api/v1/coach-ai'){
+    const body=await readJson(req);
+    if(body?.consent!==true)throw Error('Google Gemini uchun alohida rozilik zarur.');
+    const w=await owned(uid,body.workspace);
+    const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid);
+    if(!paid.pro&&!legacy?.free_forever&&!admin.isAdmin(uid))throw Error('AI murabbiy Pro tarifida mavjud.');
+    const prefs=await preferences(w),report=await Coach.load(db,uid,w.id,prefs.categories.expense);
+    const advice=await Coach.aiAdvice(db,uid,report);
+    json(res,200,{ok:true,advice},headers);return true;
    }
    if(req.method==='GET'&&req.url?.startsWith('/api/v1/ledger?')){
     const u=new URL(req.url,'https://localhost');
