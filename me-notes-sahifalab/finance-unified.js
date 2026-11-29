@@ -129,6 +129,9 @@ function renderAccountAccess(){
  $('early-access-status').textContent=grant?.free_forever?
   '✅ Doimiy bepul foydalanish huquqi saqlangan ('+(grant.reason==='legacy'?'oldingi foydalanuvchi':'erta qo‘shilgan foydalanuvchi')+').':
   'Hozirgi rejim: bepul sinov. Doimiy bepul huquq ushbu akkauntga belgilanmagan.';
+ const plan=info.plan,planStatus=$('pro-plan-status');
+ if(planStatus)planStatus.textContent=plan?plan.name+' · '+plan.left+'/'+plan.limit+' ovozli so‘rov qoldi'+(plan.expires?' · Pro muddati: '+new Date(plan.expires).toLocaleDateString('uz-UZ'):'')+(plan.ai_enabled?'':' · AI hozircha ochilmagan'):'Tarif holati yuklanmadi.';
+ const pay=$('pro-chat-buy');if(pay){pay.classList.toggle('hidden',!plan?.stars_enabled||plan?.name!=='Free');}
  const items=info.backups||[];
  $('daily-backup-status').textContent=!info.backup_enabled?
   '⚠️ Serverda avtomatik zaxira hali yoqilmagan. Hozir oylik JSON eksportidan foydalaning.':
@@ -1023,9 +1026,9 @@ async function openCoach(){
   host.append(el('h3','gap-top','AI Pro murabbiy'),el('p','tiny',result.ai_available?'Google Gemini’ga umumlashtirilgan summalar yuboriladi. Ism, Telegram ID, izohlar va maxsus bo‘lim nomlari yuborilmaydi.':'AI Pro imkoniyati hozircha faol emas. Oddiy maslahatlar ishlaydi.'),aiButton,aiOut);
   aiButton.addEventListener('click',async()=>{
    if(state.active!==wid||seq!==coachRequest)return;
-   if(!confirm('Google Gemini’ga anonimlashtirilgan moliyaviy jami raqamlarni yuborishga rozimisiz?'))return;
+   if(!confirm('18 yoshga to‘lganingizni va Google Gemini’ga umumlashtirilgan moliyaviy raqamlarni yuborishga roziligingizni tasdiqlaysizmi?'))return;
    aiButton.disabled=true;aiOut.replaceChildren(el('p','tiny','AI tahlil qilmoqda…'));
-   try{const ans=await request('/coach-ai',{method:'POST',body:{workspace:wid,consent:true}});if(state.active!==wid||seq!==coachRequest)return;
+   try{const ans=await request('/coach-ai',{method:'POST',body:{workspace:wid,consent:true,adult:true}});if(state.active!==wid||seq!==coachRequest)return;
     aiOut.replaceChildren(el('p','tiny',ans.advice.explanation));for(const a of ans.advice.recommended){aiOut.append(el('p','tiny',a.text));if(a.kind==='saving')aiOut.append(line('Oyiga',money(a.monthly)),line('Yiliga',money(a.annual)));}
     aiOut.append(el('p','tiny',ans.advice.notice));
    }catch(e){if(state.active===wid&&seq===coachRequest)aiOut.replaceChildren(el('p','notice',e.message||'AI javob bermadi.'));}
@@ -1067,7 +1070,7 @@ async function finishVoice(){
   const blob=wav16(all,job.rate);job.chunks=[];const audio=await toBase64(blob);
   if(job.epoch!==voiceEpoch||state.active!==job.wid||state.month!==job.month||document.visibilityState==='hidden'||state.views!=='home')return;
   const controller=new AbortController();voiceUpload=controller;uploadTimer=setTimeout(()=>controller.abort(),45000);
-  const result=await request('/voice-preview',{method:'POST',signal:controller.signal,body:{workspace:job.wid,request_id:job.id,audio,consent:true,synthetic:job.pilot}});
+  const result=await request('/voice-preview',{method:'POST',signal:controller.signal,body:{workspace:job.wid,request_id:job.id,audio,consent:true,adult:!job.pilot,synthetic:job.pilot}});
   if(job.epoch!==voiceEpoch||state.active!==job.wid||state.month!==job.month)return;
   if(result.pilot){voiceNote('✅ Sinov: '+result.transcript.replace(/\n/g,' · ')+' — hisobga saqlanmadi.');}
   else{
@@ -1100,7 +1103,7 @@ async function startVoice(){
   if(!info.enabled&&!pilot)throw Error('Ovozli AI hali yoqilmagan.');
   if(!pilot&&info.left<=0)throw Error('Oylik ovozli limit tugagan. Matnli yozuv ishlaydi.');
   const notice='ME Notes mikrofonni faqat hozirgi ovozli yozuv uchun (30 soniyagacha) ishlatadi. Yozuv tugasa yoki bekor qilinsa, mikrofon to‘xtaydi. Ovoz tahlil uchun server orqali Google Gemini’ga yuboriladi. Telegram keyingi oynada mikrofon ruxsatini so‘rashi mumkin; ruxsat avtomatik yozuv degani emas. ';
-  const consent=notice+(pilot?'Faqat uydirma misolni ayting. Sinov hisobga yozilmaydi.':'Maxfiy ma’lumotlarni aytmang. Qolgan limit: '+info.left+'/'+info.limit+'.')+'\n\nOvoz yozishni boshlaysizmi?';
+  const consent=notice+(pilot?'Faqat uydirma misolni ayting. Sinov hisobga yozilmaydi.':'18 yoshga to‘lganingizni tasdiqlang. Maxfiy ma’lumotlarni aytmang. Qolgan limit: '+info.left+'/'+info.limit+'.')+'\n\nOvoz yozishni boshlaysizmi?';
   if(!window.confirm(consent))throw Error('Ovozli yozuv bekor qilindi.');
   if(epoch!==voiceEpoch||document.visibilityState==='hidden'||state.views!=='home')throw Error('Ovozli yozuv bekor qilindi.');
   voiceNote('Telegram ruxsatini bering. Ruxsatsiz mikrofon ochilmaydi.');
