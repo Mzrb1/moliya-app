@@ -233,7 +233,29 @@ async function proMenu(uid,chat){
  msg+=aiEnabled()?'Ovozli AI uchun /ai_on orqali rozilik bering.':'Ovozli AI hozircha o‘chiq.';
  await send(chat,msg,{reply_markup:{inline_keyboard:starsEnabled()&&!ent.legacy&&!ent.paid.pro?[[{text:'120 ⭐ — 30 kun',callback_data:'aip:buy'}]]:[]}});
 }
+// One-shot administrator-only audio probe; no financial entries are created.
+const aiVoiceProbes=new Map();
+async function adminVoiceProbe(update,uid,w,chat){
+ const voice=update.message.voice;
+ if(!Number.isFinite(voice.duration)||voice.duration<=0||voice.duration>30||Number(voice.file_size||0)>1000000){
+  await send(chat,'Sinov uchun 30 soniyagacha ovoz yuboring. /ai_voice_test');return;
+ }
+ const key=process.env.GEMINI_API_KEY,model=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite';
+ if(!key){await send(chat,'Gemini kaliti topilmadi.');return;}
+ const period='probe:'+today();
+ const r=await pro.reserve(db,{uid,workspaceId:w.id,updateId:update.update_id,limit:3,period,dailyCap:100});
+ if(r==='duplicate')return;
+ if(r!=='reserved'){await send(chat,'Bugungi AI sinov limiti tugadi.');return;}
+ let transcript=null;
+ try{transcript=await pro.transcribe({api,token,voice,key,model});}catch(_){}
+ await db.execute({sql:"UPDATE mn_ai_voice_requests SET state='done',transcript=NULL WHERE uid=? AND update_id=?",args:[uid,update.update_id]});
+ await send(chat,transcript?'✅ Gemini ovozni tushundi (sinov):\n'+transcript+'\n\nHech qanday moliyaviy yozuv saqlanmadi.':'⚠️ Gemini ovozni aniqlay olmadi yoki so‘rov bajarilmadi. Hech narsa saqlanmadi. /ai_voice_test');
+}
 async function handleVoice(update,uid,w,chat){
+ if(administrator.isAdmin(uid)&&(aiVoiceProbes.get(uid)||0)>Date.now()){
+  aiVoiceProbes.delete(uid);
+  await adminVoiceProbe(update,uid,w,chat);return;
+ }
  const voice=update.message.voice;
  await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE state='ready' AND created_ms<?",args:[Date.now()-86400000]});
  if(!aiEnabled()){await send(chat,'Ovozli AI hozircha o‘chiq. Matnli yozuv ishlaydi.');return;}
@@ -301,6 +323,11 @@ async function handleMessage(update){
  if(typeof m.text!=='string')return;
  const text=m.text.trim(),command=text.split(/\s+/)[0].replace(/@[\w]+$/,'').toLowerCase();
  if(await adminBot.handleMessage(uid,text))return;
+ if(command==='/ai_voice_test'&&administrator.isAdmin(uid)){
+  aiVoiceProbes.set(uid,Date.now()+5*60000);
+  await send(chat_id,'🎙 Faqat sinov: 5 daqiqa ichida bitta 30 soniyagacha ovoz yuboring. Google Gemini ovozni qayta ishlaydi. Faqat uydirma misol ayting: 25 ming taksi, 100 ming bozor. Shaxsiy yoki haqiqiy moliyaviy ma’lumot yubormang. Hisobga hech narsa yozilmaydi. Kuniga 3 ta sinov.');
+  return;
+ }
  if(command==='/ai_test'&&administrator.isAdmin(uid)){
   const key=process.env.GEMINI_API_KEY,model=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite';
   if(!key){await send(chat_id,'Gemini API kaliti serverda topilmadi.');return;}
