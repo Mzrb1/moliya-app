@@ -81,14 +81,26 @@ function coach({rows,categories=[],budgets={},firstDay,today=F.today()}){
  const longTerm=levels[6].open?{averageNet:Math.round(periods.reduce((n,p)=>n+p.net,0)/6),monthly:periods.map(p=>p.net).reverse()}:null;
  return {age,levels,weekly:levels[1].open?week:null,weeklyAdvice,fortnight:early?fortnight:null,current:monthly?current:null,previous:compare?previous:null,advice,topAdvice,shortAdvice,habits,longTerm,criteria:'7 kun: kamida 2 faol kun. 15 kun: kamida 8 yozuv, 5 faol kun va xarajat. 30 kun: kamida 10 yozuv, 7 faol kun, kirim va chiqim. Faqat yakunlangan kunlar; yozilmagan pul hisobga olinmaydi.'};
 }
-async function load(db,uid,wid,categories,today=F.today()){
- const [q,first,budget]=await db.batch([
- {sql:'SELECT kind,category,amount,note,day FROM mn_transactions WHERE uid=? AND workspace_id=? AND day>=? AND day<=? ORDER BY day LIMIT 20001',args:[uid,wid,offset(today,-180),today]},
- {sql:"SELECT MAX(MIN(day),MIN(date(created,'+5 hours'))) AS first_day FROM mn_transactions WHERE uid=? AND workspace_id=? AND day<=?",args:[uid,wid,today]},
- {sql:'SELECT category,limit_amount FROM mn_budgets WHERE workspace_id=? AND month=?',args:[wid,offset(today,-1).slice(0,7)]}
+// Calendar totals use exactly the same date scope as the ledger, not the rolling coaching window.
+function monthScope(month,today=F.today()){
+ if(!F.validMonth(month))throw Error('Hisobot oyi noto‘g‘ri');
+ const start=month+'-01';
+ const [y,m]=month.split('-').map(Number);
+ const end=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);
+ return {month,start,end,analysisDay:month<today.slice(0,7)?end:today,future:month>today.slice(0,7)};
+}
+async function load(db,uid,wid,categories,today=F.today(),month=today.slice(0,7)){
+ const scope=monthScope(month,today),asOf=scope.analysisDay;
+ const [q,first,budget,calendar]=await db.batch([
+ {sql:'SELECT kind,category,amount,note,day FROM mn_transactions WHERE uid=? AND workspace_id=? AND day>=? AND day<=? ORDER BY day LIMIT 20001',args:[uid,wid,offset(asOf,-180),asOf]},
+ {sql:"SELECT MAX(MIN(day),MIN(date(created,'+5 hours'))) AS first_day FROM mn_transactions WHERE uid=? AND workspace_id=? AND day<=?",args:[uid,wid,asOf]},
+ {sql:'SELECT category,limit_amount FROM mn_budgets WHERE workspace_id=? AND month=?',args:[wid,offset(asOf,-1).slice(0,7)]},
+ {sql:"SELECT COALESCE(SUM(CASE WHEN kind='income' THEN amount ELSE 0 END),0) AS income,COALESCE(SUM(CASE WHEN kind='expense' THEN amount ELSE 0 END),0) AS expense FROM mn_transactions WHERE uid=? AND workspace_id=? AND day>=? AND day<?",args:[uid,wid,scope.start,scope.end]}
  ],'read');
- if(q.rows.length>20000)throw Error('Tahlil uchun 20 000 dan ortiq yozuv bor; hisobotni bo‘laklash kerak.');
- return coach({rows:q.rows,firstDay:first.rows[0]?.first_day,today,categories,budgets:Object.fromEntries(budget.rows.map(x=>[x.category,Number(x.limit_amount)]))});
+ if(q.rows.length>20000&&!scope.future)throw Error('Tahlil uchun 20 000 dan ortiq yozuv bor; hisobotni bo‘laklash kerak.');
+ const income=Number(calendar.rows[0].income),expense=Number(calendar.rows[0].expense);
+ const report=coach({rows:scope.future?[]:q.rows,firstDay:scope.future?null:first.rows[0]?.first_day,today:asOf,categories,budgets:Object.fromEntries(budget.rows.map(x=>[x.category,Number(x.limit_amount)]))});
+ return {...report,calendar:{month,income,expense,net:income-expense},analysisDay:asOf,future:scope.future};
 }
 function aiAvailable(){return Pro.publicEnabled();}
 async function init(db){await db.execute("CREATE TABLE IF NOT EXISTS mn_coach_ai_usage(uid TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(uid,day))");}
@@ -120,4 +132,4 @@ async function aiAdvice(db,uid,report,{fetcher=fetch}={}){
  const ids=[...new Set(decoded.ids.filter(i=>Number.isInteger(i)&&i>=0&&i<data.options.length))].slice(0,5);
  return {explanation:decoded.explanation.slice(0,600),recommended:ids.map(i=>report.advice[i]),notice:'AI tavsiyasi; raqamlar dasturda hisoblangan, hech narsa avtomatik o‘zgartirilmaydi.'};
 }
-module.exports={coach,load,offset,init,aiAvailable,aggregateForAI,aiAdvice};
+module.exports={coach,load,monthScope,offset,init,aiAvailable,aggregateForAI,aiAdvice};
