@@ -1005,6 +1005,10 @@ async function openCoach(){
   if(!r.current){host.append(el('p','notice','Moliyaviy murabbiy uchun yetarli ma’lumot yo‘q. Hisob-kitoblarni muntazam davom ettiring.'));return;}
   const m=r.current;host.append(el('h3','gap-top',m.from+' — '+m.to),line('Daromad',money(m.income)),line('Xarajat',money(m.expense)),line('Hisobiy farq',money(m.net)),line('Tejash ulushi',m.savingRate===null?'—':m.savingRate+'%'));
   for(const x of m.categories){const b=el('div','report-compact-row');b.append(line(x.name,money(x.amount)+' · '+x.share+'%'),reportBar(x.amount,m.expense||1,'#16865c','Xarajat'));host.append(b);}
+  if(r.topAdvice?.length){
+   host.append(el('h3','gap-top','⭐ Birinchi navbatda e’tibor bering'));
+   for(const a of r.topAdvice){const b=el('div','line');b.append(el('p','tiny',a.text));if(a.kind==='saving')b.append(line('Oyiga tejash ssenariysi',money(a.monthly)));host.append(b);}
+  }
   host.append(el('h3','gap-top','Tavsiyalar'));
   for(const a of r.advice){const b=el('div','line');b.append(el('p','tiny',a.text));if(a.kind==='saving')b.append(line('Oyiga tejash',money(a.monthly)),line('Yiliga tejash ssenariysi',money(a.annual)));host.append(b);}
   if(r.previous){
