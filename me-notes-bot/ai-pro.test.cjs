@@ -79,3 +79,15 @@ test('Stars refund revokes only the refunded entitlement and cannot be replayed'
  assert.equal((await P.status(db,'124',now)).pro,false);
  }finally{db.close();}
 });
+
+test('Groq routes audio and structured extraction without Gemini fallback',async()=>{
+ let calls=[];
+ const parsed=await P.transcribeBytes({bytes:Buffer.from('test'),mime:'audio/wav',key:'test',model:'whisper-large-v3-turbo',engine:'groq',fetcher:async(url,opts)=>{
+  calls.push(url);assert.equal(opts.headers.authorization,'Bearer test');
+  if(url.endsWith('/transcriptions')){assert.equal(opts.body.get('language'),'uz');return {ok:true,json:async()=>({text:'25 ming taksi'})};}
+  assert.equal(JSON.parse(opts.body).response_format.type,'json_object');
+  return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({clear:true,entries:[{kind:'expense',amount:25000,note:'taksi'}]})}}]})};
+ }});
+ assert.equal(parsed,'25000 taksi');assert.equal(calls.length,2);assert.ok(calls.every(x=>x.startsWith('https://api.groq.com/')));
+ await assert.rejects(P.transcribeBytes({bytes:Buffer.from('test'),mime:'audio/wav',key:'test',model:'whisper-large-v3-turbo',engine:'groq',fetcher:async()=>({ok:false,status:429})}),/GROQ_HTTP_429/);
+});
