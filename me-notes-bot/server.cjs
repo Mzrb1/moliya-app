@@ -106,7 +106,7 @@ async function choose(uid,expanded=false){
  return {inline_keyboard:keyboard};
 }
 const starsEnabled=()=>process.env.ME_NOTES_STARS_ENABLED==='true'&&aiEnabled();
-const aiEnabled=()=>process.env.ME_NOTES_AI_ENABLED==='true'&&process.env.ME_NOTES_AI_PAID_PRIVACY_CONFIRMED==='true'&&!!process.env.GEMINI_API_KEY&&!!process.env.GEMINI_MODEL;
+const aiEnabled=pro.publicEnabled;
 const help='📒 ME Notes — tezkor yozuv\n\n25 ming taksi\ntushlik 35000\n+3 mln oylik\n\n'+
  '📋 Bir nechta xarajatni har qatorda yozing (20 tagacha):\nTushlik 98000\n18 ming yo‘lga\n\n'+
  '📁 /hisob — hisobni almashtirish\n📊 /hisobot yoki /hisobot 2026-10 — kerakli oy\n🧮 /taqsimot yoki /taqsimot 2026-10 — oylik reja\n'+
@@ -232,7 +232,8 @@ async function proMenu(uid,chat){
  let msg='⭐ Me notes AI Pro — 120 Stars / 30 kun.\nOvozli yozuv: bu oy '+left+' / '+ent.limit+' ta qoldi.\n';
  if(ent.legacy)msg+='Avval berilgan bepul foydalanish huquqingiz saqlanadi.\n';
  if(ent.paid.pro)msg+='Pro muddati: '+new Date(ent.paid.expires).toISOString().slice(0,10)+' (UTC).\n';
- msg+=aiEnabled()?'Ovozli AI uchun /ai_on orqali rozilik bering.':'Ovozli AI hozircha o‘chiq.';
+ msg+=aiEnabled()?'Ovozli AI uchun /ai_on orqali rozilik bering.':'Ovozli AI hozircha ommaga ochilmagan.';
+ if(administrator.isAdmin(uid)&&!aiEnabled())msg+='\nAdmin sinovi: /ai_voice_test yoki Mini App → Ovozli yozuv.';
  await send(chat,msg,{reply_markup:{inline_keyboard:starsEnabled()&&!ent.legacy&&!ent.paid.pro?[[{text:'120 ⭐ — 30 kun',callback_data:'aip:buy'}]]:[]}});
 }
 // One-shot administrator-only audio probe; no financial entries are created.
@@ -260,7 +261,7 @@ async function handleVoice(update,uid,w,chat){
  }
  const voice=update.message.voice;
  await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE state='ready' AND created_ms<?",args:[Date.now()-86400000]});
- if(!aiEnabled()){await send(chat,'Ovozli AI hozircha o‘chiq. Matnli yozuv ishlaydi.');return;}
+ if(!aiEnabled()){await send(chat,administrator.isAdmin(uid)?'Ovozli AI hozircha ommaga ochilmagan. Admin sinovi: /ai_voice_test yoki Mini App → Ovozli yozuv.':'Ovozli AI hozircha o‘chiq. Matnli yozuv ishlaydi.');return;}
  if(!await pro.hasConsent(db,uid)){await send(chat,'AI ovozingizni Google Gemini xizmatiga yuboradi. Maxfiy ma’lumotlarni aytmang. Rozilik uchun /ai_on; bekor qilish /ai_off.');return;}
  if(!Number.isFinite(voice.duration)||voice.duration<=0||voice.duration>30||Number(voice.file_size||0)>1000000){await send(chat,'30 soniyagacha ovozli xabar yuboring.');return;}
  const ent=await aiEntitlement(uid);
@@ -273,7 +274,9 @@ async function handleVoice(update,uid,w,chat){
  await pro.finish(db,update.update_id,uid,transcript);
  if(!transcript){await send(chat,'Ovozni aniq tushunmadim. Matnda yozing. AI so‘rovi limitga kirdi.');return;}
  // Explicit review before financial data is saved.
- await send(chat,'🎙 AI tushungan yozuvlar (hali saqlanmadi):\n'+transcript+'\n\nHisob: '+w.name,{reply_markup:{inline_keyboard:[[{text:'✅ Saqlash',callback_data:'aiv:'+update.update_id},{text:'✕ Bekor',callback_data:'aix:'+update.update_id}]]}});
+ const used=await db.execute({sql:'SELECT used FROM mn_ai_voice_usage WHERE uid=? AND period=?',args:[uid,pro.voicePeriod()]});
+ const left=Math.max(0,ent.limit-Number(used.rows[0]?.used||0));
+ await send(chat,'🎙 AI tushungan yozuvlar (hali saqlanmadi):\n'+transcript+'\n\nHisob: '+w.name+'\nOvozli limit: '+left+'/'+ent.limit+' ta qoldi. Xato bo‘lsa bekor qiling va matnli yozuv yuboring.',{reply_markup:{inline_keyboard:[[{text:'✅ Saqlash',callback_data:'aiv:'+update.update_id},{text:'✕ Bekor',callback_data:'aix:'+update.update_id}]]}});
 }
 async function confirmVoice(uid,cb,cmd){
  const id=Number(cmd.slice(4));

@@ -40,3 +40,22 @@ test('quota reserves once, enforces free cap, isolates users and checks global c
  assert.equal(await P.reserve(db,{...base,uid:'3',updateId:8}),'capacity');
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('strict WAV duration, channels and size',()=>{
+ const samples=1600,b=Buffer.alloc(44+samples*2);
+ b.write('RIFF',0);b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(samples*2,40);
+ assert.equal(P.validateWav(b),true);
+ const stereo=Buffer.from(b);stereo.writeUInt16LE(2,22);assert.throws(()=>P.validateWav(stereo),/AUDIO_FORMAT/);
+ const bad=Buffer.from(b);bad.writeUInt32LE(200,40);assert.throws(()=>P.validateWav(bad),/AUDIO_FORMAT/);
+ assert.throws(()=>P.validateWav(Buffer.alloc(960046)),/AUDIO_FORMAT/);
+});
+test('Mini App shares the Gemini pipeline and ignores thought parts',async()=>{
+ let called=0;
+ const response=await P.transcribeBytes({bytes:Buffer.from('fake'),mime:'audio/wav',key:'test',model:'gemini-3.1-flash-lite',fetcher:async(url,opts)=>{
+  called++;assert.match(url,/generateContent$/);
+  const req=JSON.parse(opts.body);assert.equal(req.contents[0].parts[0].inlineData.mimeType,'audio/wav');
+  return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'hidden'},{text:'25000 taksi'}]}}]})};
+ }});
+ assert.equal(called,1);assert.equal(response,'25000 taksi');
+ await assert.rejects(P.transcribeBytes({bytes:Buffer.from('fake'),mime:'audio/wav',key:'test',model:'gemini-3.1-flash-lite',fetcher:async()=>({ok:false,status:429})}),/GEMINI_HTTP_429/);
+});
