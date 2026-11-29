@@ -1075,7 +1075,11 @@ async function finishVoice(){
    input.value=result.transcript;showPreview();voiceNote('✅ Ovoz tushunildi. Tekshiring, kerak bo‘lsa tahrirlang va Saqlash tugmasini bosing.');
    input.scrollIntoView({block:'nearest'});
   }
- }catch(e){if(job.epoch===voiceEpoch)voiceNote(e.message||'Ovoz tahlilida xato.');}
+  }catch(e){if(job.epoch===voiceEpoch){
+  const msg=String(e.message||'');
+  const friendly=/AUDIO_UNCLEAR/.test(msg)?'Ovoz aniq tushunilmadi. Tinch joyda summa va sababni qayta ayting.':/GEMINI_FORMAT/.test(msg)?'Ovozdan aniq moliyaviy yozuv ajratilmadi. Masalan: 25 ming taksi.':/GEMINI_HTTP_429/.test(msg)?'AI limiti vaqtincha band. Matnli yozuvdan foydalaning.':/GEMINI_TIMEOUT/.test(msg)?'AI vaqtida javob bermadi. Keyinroq qayta urinib ko‘ring.':msg||'Ovoz tahlilida xato.';
+  voiceNote(friendly);
+ }} 
  finally{clearTimeout(uploadTimer);if(job.epoch===voiceEpoch){voiceUpload=null;voicePending=false;voiceReset();}}
 }
 async function startVoice(){
