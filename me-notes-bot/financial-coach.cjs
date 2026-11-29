@@ -17,12 +17,14 @@ function coach({rows,categories=[],budgets={},firstDay,today=F.today()}){
  };
  // Only completed days; rolling 30-day windows avoid comparing incomplete calendar months.
  const end=offset(today,-1),current=sum(offset(today,-30),end),previous=sum(offset(today,-60),offset(today,-31)),week=sum(offset(today,-7),end);
+ const fortnight=sum(offset(today,-15),end);
+ const early=age>=15&&fortnight.count>=8&&fortnight.activeDays>=5&&fortnight.expense>0;
  const enough=s=>s.count>=10&&s.activeDays>=7&&s.income>0&&s.expense>0;
  const monthly=age>=30&&enough(current),compare=monthly&&age>=60&&enough(previous);
- const levels=[{day:1,name:'Oddiy moliyaviy hisobot',open:valid.length>0},{day:7,name:'Haftalik xarajatlar tahlili',open:age>=7&&week.activeDays>=2},{day:30,name:'Moliyaviy murabbiy',open:monthly},{day:60,name:'Ikki oyni solishtirish',open:compare},{day:90,name:'Xarajat odatlari tahlili',open:false},{day:180,name:'Uzoq muddatli moliyaviy rejalashtirish',open:false}];
+ const levels=[{day:1,name:'Oddiy moliyaviy hisobot',open:valid.length>0},{day:7,name:'Haftalik xarajatlar tahlili',open:age>=7&&week.activeDays>=2},{day:15,name:'Dastlabki optimallashtirish va tejash',open:early},{day:30,name:'Moliyaviy murabbiy',open:monthly},{day:60,name:'Ikki oyni solishtirish',open:compare},{day:90,name:'Xarajat odatlari tahlili',open:false},{day:180,name:'Uzoq muddatli moliyaviy rejalashtirish',open:false}];
  const periods=Array.from({length:6},(_,i)=>sum(offset(today,-30*(i+1)),offset(today,-30*i-1)));
- levels[4].open=age>=90&&periods.slice(0,3).every(enough);
- levels[5].open=age>=180&&periods.every(enough);
+ levels[5].open=age>=90&&periods.slice(0,3).every(enough);
+ levels[6].open=age>=180&&periods.every(enough);
  const advice=[];
  if(monthly){
   const spend=current.categories;
@@ -40,11 +42,31 @@ function coach({rows,categories=[],budgets={},firstDay,today=F.today()}){
   const monthSpend=sum(calendarMonth+'-01',end).categories;
   for(const x of monthSpend){const limit=Number(budgets[x.name]||0);if(limit>0&&x.amount>limit)advice.push({kind:'limit',category:x.name,text:x.name+' '+calendarMonth+' oylik limiti '+F.money(x.amount-limit)+' ga oshgan.'});}
  }
- const priority={deficit:0,limit:1,trend:2,saving:3,add:4,share:5,unused:6};
+ // Early advice is calculated locally. Never treat a short window as actual monthly spending.
+ const earlyAdvice=(p,n)=>{
+  const out=[];
+  if(p.income>0&&p.net<0)out.push({kind:'deficit',text:n+' kunlik yozuvlarda xarajat daromaddan '+F.money(-p.net)+' ko‘p. Oldingi jamg‘arma va yozilmagan kirimlarni tekshiring; bu qarzdorlik degani emas.'});
+  else if(!p.income)out.push({kind:'record',text:n+' kunlik davrda kirim yozuvi yo‘q. Daromadlar to‘liq yozilganini tekshiring; hozircha tejash ulushi aniqlanmaydi.'});
+  for(const x of p.categories.slice(0,3))out.push({kind:'share',category:x.name,amount:x.amount,share:x.share,text:x.name+' '+n+' kunlik xarajatlarning '+x.share+'% ini tashkil etdi. Bu o‘z-o‘zidan ortiqcha xarajat degani emas.'});
+  if(n===15){
+   for(const x of p.categories.filter(x=>flexible.test(x.name)).slice(0,5)){
+    const projected=Math.round(x.amount*30/n),saved=Math.floor(projected*.25);
+    if(saved>0)out.push({kind:'saving',category:x.name,amount:x.amount,percent:25,monthly:saved,annual:saved*12,text:x.name+' xarajatini imkoningiz bo‘lsa 25% kamaytirish ssenariysi. 15 kunlik xarajat sur’ati davom etadi deb taxmin qilindi; zarur xarajatlarni qisqartirmang.'});
+   }
+   const recent=valid.filter(r=>r.kind==='expense'&&r.day>=p.from&&r.day<=p.to);
+   for(const [name,re] of groups){if(categories.includes(name))continue;const matches=recent.filter(r=>re.test(String(r.note||''))&&r.category!==name);
+    if(matches.length>=3&&new Set(matches.map(r=>r.day)).size>=2)out.push({kind:'add',category:name,count:matches.length,text:name+' uchun '+matches.length+' ta takroriy yozuv bor. Alohida bo‘lim ochishni ko‘rib chiqing.'});}
+  }
+  return out;
+ };
+ const weeklyAdvice=levels[1].open?earlyAdvice(week,7):[];
+ if(!monthly&&early)advice.push(...earlyAdvice(fortnight,15));
+ else if(!monthly)advice.push(...weeklyAdvice);
+ const priority={record:0,deficit:0,limit:1,trend:2,saving:3,add:4,share:5,unused:6};
  const topAdvice=[...advice].sort((a,b)=>(priority[a.kind]??99)-(priority[b.kind]??99)||(b.monthly||0)-(a.monthly||0)).slice(0,5);
- const habits=levels[4].open?periods[0].categories.filter(x=>periods.slice(1,3).every(p=>p.categories.some(c=>c.name===x.name))).map(x=>({category:x.name,average:Math.round(periods.slice(0,3).reduce((n,p)=>n+(p.categories.find(c=>c.name===x.name)?.amount||0),0)/3)})):null;
- const longTerm=levels[5].open?{averageNet:Math.round(periods.reduce((n,p)=>n+p.net,0)/6),monthly:periods.map(p=>p.net).reverse()}:null;
- return {age,levels,weekly:levels[1].open?week:null,current:monthly?current:null,previous:compare?previous:null,advice,topAdvice,habits,longTerm,criteria:'30 kun, kamida 10 yozuv, 7 faol kun, kirim va chiqim mavjud. Faqat yakunlangan kunlar; yozilmagan pul hisobga olinmaydi.'};
+ const habits=levels[5].open?periods[0].categories.filter(x=>periods.slice(1,3).every(p=>p.categories.some(c=>c.name===x.name))).map(x=>({category:x.name,average:Math.round(periods.slice(0,3).reduce((n,p)=>n+(p.categories.find(c=>c.name===x.name)?.amount||0),0)/3)})):null;
+ const longTerm=levels[6].open?{averageNet:Math.round(periods.reduce((n,p)=>n+p.net,0)/6),monthly:periods.map(p=>p.net).reverse()}:null;
+ return {age,levels,weekly:levels[1].open?week:null,weeklyAdvice,fortnight:early?fortnight:null,current:monthly?current:null,previous:compare?previous:null,advice,topAdvice,habits,longTerm,criteria:'7 kun: kamida 2 faol kun. 15 kun: kamida 8 yozuv, 5 faol kun va xarajat. 30 kun: kamida 10 yozuv, 7 faol kun, kirim va chiqim. Faqat yakunlangan kunlar; yozilmagan pul hisobga olinmaydi.'};
 }
 async function load(db,uid,wid,categories,today=F.today()){
  const [q,first,budget]=await db.batch([

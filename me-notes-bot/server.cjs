@@ -373,10 +373,15 @@ async function handleMessage(update){
  if(command==='/murabbiy'){
   const prefs=await financeApi.preferences(w),r=await Coach.load(db,uid,w.id,prefs.categories.expense);
   let msg='💡 Moliyaviy murabbiy — '+w.name+'\n'+r.levels.map(l=>(l.open?'✅ ':'🔒 ')+l.day+'-kun: '+l.name).join('\n');
-  if(r.weekly)msg+='\n\nHaftalik xarajat: '+F.money(r.weekly.expense);
-  if(r.current){
-   msg+='\n\n'+r.current.from+' — '+r.current.to+'\nDaromad: '+F.money(r.current.income)+'\nXarajat: '+F.money(r.current.expense)+'\nHisobiy farq: '+F.money(r.current.net)+'\nTejash ulushi: '+r.current.savingRate+'%';
-   for(const a of r.advice.slice(0,12))msg+='\n\n'+a.text+(a.kind==='saving'?' Oyiga '+F.money(a.monthly)+', yiliga '+F.money(a.annual)+'.':'');
+  if(r.weekly){
+   msg+='\n\n7 kunlik tahlil: '+F.money(r.weekly.income)+' kirim, '+F.money(r.weekly.expense)+' chiqim.\nHisobiy farq: '+F.money(r.weekly.net);
+   for(const a of r.weeklyAdvice||[])msg+='\n'+a.text;
+  }
+  const period=r.current||r.fortnight;
+  if(period){
+   msg+='\n\n'+(r.current?'30 kunlik':'15 kunlik dastlabki')+' tahlil: '+period.from+' — '+period.to+'\nDaromad: '+F.money(period.income)+'\nXarajat: '+F.money(period.expense)+'\nHisobiy farq: '+F.money(period.net)+'\nTejash ulushi: '+(period.savingRate===null?'—':period.savingRate+'%');
+   if(!r.current)msg+='\nTejash ssenariysi 15 kunlik sur’atdan hisoblangan taxmin, haqiqiy oylik xarajat emas.';
+   for(const a of r.topAdvice||[])msg+='\n\n'+a.text+(a.kind==='saving'?' Oyiga '+F.money(a.monthly)+', yiliga '+F.money(a.annual)+'.':'');
   }else msg+='\n\n'+r.criteria;
   await send(chat_id,msg.slice(0,3900)+'\nTo‘liq tahlil va kalkulyator: Mini App → Hisobot → Moliyaviy murabbiy.');return;
  }
