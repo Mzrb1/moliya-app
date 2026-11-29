@@ -451,13 +451,13 @@ function makeFinanceApi({db,botToken,ensure}){
     json(res,200,{ok:true,transcript,pilot},headers);return true;
    }
    if(req.method==='GET'&&req.url==='/api/v1/account-status'){
-    const membership=await early.status(db,uid);
+    const membership=await early.status(db,uid),trial=await Pro.trialStatus(db,uid);
     const copies=await backup.list(db,uid);
     const paid=await Pro.status(db,uid).catch(()=>({pro:false,expires:0}));
     const privileged=membership?.free_forever||admin.isAdmin(uid);
     const limit=Pro.voiceLimit(paid.pro||privileged);
     const usage=await db.execute({sql:"SELECT used FROM mn_ai_voice_usage WHERE uid=? AND period=?",args:[uid,Pro.voicePeriod()]}).catch(()=>({rows:[]}));
-    json(res,200,{ok:true,early_access:membership,plan:{name:privileged?'Doimiy bepul':paid.pro?'AI Pro':'Free',limit,left:Math.max(0,limit-Number(usage.rows[0]?.used||0)),expires:paid.expires,ai_enabled:Pro.publicEnabled(),stars_enabled:Pro.publicEnabled()&&process.env.ME_NOTES_STARS_ENABLED==='true'},backups:copies.slice(0,31),
+    json(res,200,{ok:true,early_access:membership,plan:{name:privileged?'Doimiy bepul':paid.pro?'AI Pro':'Free',trial,trial_limit:trial.active?Pro.voiceLimit(trial.plan==='pro'):null,limit,left:Math.max(0,limit-Number(usage.rows[0]?.used||0)),expires:paid.expires,ai_enabled:Pro.publicEnabled(),stars_enabled:Pro.publicEnabled()&&process.env.ME_NOTES_STARS_ENABLED==='true'},backups:copies.slice(0,31),
       backup_enabled:!!backup.keyFromEnv(),backup_location:'same_database',retention_days:backup.DAYS},headers);return true;
    }
    if(req.method==='GET'&&req.url?.startsWith('/api/v1/backup-export?')){
@@ -492,10 +492,10 @@ function makeFinanceApi({db,botToken,ensure}){
     const day=F.today(),month=u.searchParams.get('month')||day.slice(0,7);
     const report=await Coach.load(db,uid,w.id,prefs.categories.expense,day,month);
     const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid);
-    json(res,200,{ok:true,report,free_ai_available:admin.isAdmin(uid)&&Coach.freeAvailable()&&month===day.slice(0,7),provider:Pro.provider(),provider_name:Pro.providerName(),ai_available:month===day.slice(0,7)&&Coach.aiAvailable()&&!!(paid.pro||legacy?.free_forever||admin.isAdmin(uid))},headers);return true;
+    json(res,200,{ok:true,report,free_ai_available:(admin.isAdmin(uid)||(await Pro.trialStatus(db,uid)).active)&&Coach.freeAvailable()&&month===day.slice(0,7),provider:Pro.provider(),provider_name:Pro.providerName(),ai_available:month===day.slice(0,7)&&Coach.aiAvailable()&&!!(paid.pro||legacy?.free_forever||admin.isAdmin(uid))},headers);return true;
    }
    if(req.method==='POST'&&req.url==='/api/v1/coach-free'){
-    if(!admin.isAdmin(uid)||!Coach.freeAvailable())throw forbidden('Gemini Free faqat administrator sinovida mavjud.');
+    if(!(admin.isAdmin(uid)||(await Pro.trialStatus(db,uid)).active)||!Coach.freeAvailable())throw forbidden('Gemini Free faqat taklif qilingan sinovchilarga ochiq.');
     const body=await readJson(req);
     const w=await owned(uid,body.workspace),day=F.today();
     if(body?.consent!==true||body?.adult!==true||body.month!==day.slice(0,7))throw Error('Joriy oy va sinov roziligi kerak.');
