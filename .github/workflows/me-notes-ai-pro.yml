@@ -1,0 +1,18 @@
+name: ME Notes AI Pro checks
+on:
+  pull_request:
+    branches: [me-notes-sahifalab-diary]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ai-pro:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm --prefix me-notes-bot install --ignore-scripts
+      - run: node --check me-notes-bot/server.cjs && node --check me-notes-bot/ai-pro.cjs
+      - run: node --test me-notes-bot/ai-pro.test.cjs
