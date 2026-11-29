@@ -51,4 +51,28 @@ async function load(db,uid,wid,categories,today=F.today()){
  if(q.rows.length>20000)throw Error('Tahlil uchun 20 000 dan ortiq yozuv bor; hisobotni bo‘laklash kerak.');
  return coach({rows:q.rows,firstDay:first.rows[0]?.first_day,today,categories,budgets:Object.fromEntries(budget.rows.map(x=>[x.category,Number(x.limit_amount)]))});
 }
-module.exports={coach,load,offset};
+function aiAvailable(){return process.env.ME_NOTES_AI_ENABLED==='true'&&process.env.ME_NOTES_AI_PAID_PRIVACY_CONFIRMED==='true'&&!!process.env.GEMINI_API_KEY&&!!process.env.GEMINI_MODEL;}
+async function init(db){await db.execute("CREATE TABLE IF NOT EXISTS mn_coach_ai_usage(uid TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(uid,day))");}
+function aggregateForAI(report){
+ if(!report.current)throw Error('Avval 30 kunlik yetarli ma’lumot kerak.');
+ const names=new Map(),known=new Set(Object.values(F.BASE).flatMap(k=>k.expense));
+ const label=name=>{if(!names.has(name))names.set(name,known.has(name)?name:'Maxsus bo‘lim '+(names.size+1));return names.get(name);};
+ const pack=p=>p?{income:p.income,expense:p.expense,net:p.net,categories:p.categories.slice(0,25).map(x=>({category:label(x.name),amount:x.amount,share:x.share}))}:null;
+ return {current:pack(report.current),previous:pack(report.previous),options:report.advice.slice(0,30).map((a,i)=>({id:i,kind:a.kind,category:a.category?label(a.category):null,percent:a.percent,monthly:a.monthly,annual:a.annual,share:a.share,count:a.count}))};
+}
+async function aiAdvice(db,uid,report,{fetcher=fetch}={}){
+ if(!aiAvailable())throw Error('AI murabbiy hozircha faollashtirilmagan. Oddiy maslahatlar ishlaydi.');
+ const data=aggregateForAI(report),day=F.today();
+ const claim=await db.execute({sql:"INSERT OR IGNORE INTO mn_coach_ai_usage(uid,day) SELECT ?,? WHERE (SELECT COUNT(*) FROM mn_coach_ai_usage WHERE day=?)<100",args:[uid,day,day]});
+ if(!claim.rowsAffected)throw Error('Bugungi AI tahlil limiti tugagan.');
+ const model=process.env.GEMINI_MODEL;
+ if(!/^[a-zA-Z0-9._-]+$/.test(model))throw Error('AI modeli sozlanmagan');
+ let r;
+ try{r=await fetcher('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},signal:AbortSignal.timeout(30000),body:JSON.stringify({contents:[{parts:[{text:'You are an Uzbek budgeting coach. Given the anonymous computed aggregates and numbered options below, choose up to 5 most relevant option IDs, prioritize avoiding harm to essential needs, and provide a short Uzbek explanation without inventing amounts, facts or investment recommendations. Return JSON object with ids (array of integers) and explanation (string, max 600 chars). Never instruct automatic edits. Data: '+JSON.stringify(data)}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:700,...(/^gemini-3(?:[.-]|$)/.test(model)?{thinkingConfig:{thinkingLevel:'MINIMAL'}}:{})}})});}catch(_){throw Error('AI javobi kelmadi. Oddiy maslahatlar mavjud.');}
+ if(!r.ok)throw Error('AI hozir javob bermadi. Oddiy maslahatlar mavjud.');
+ const result=await r.json();let decoded;try{decoded=JSON.parse((result.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join(''));}catch(_){throw Error('AI javobi noto‘g‘ri. Oddiy maslahatlar mavjud.');}
+ if(!Array.isArray(decoded.ids)||typeof decoded.explanation!=='string')throw Error('AI javobi noto‘g‘ri.');
+ const ids=[...new Set(decoded.ids.filter(i=>Number.isInteger(i)&&i>=0&&i<data.options.length))].slice(0,5);
+ return {explanation:decoded.explanation.slice(0,600),recommended:ids.map(i=>report.advice[i]),notice:'AI tavsiyasi; raqamlar dasturda hisoblangan, hech narsa avtomatik o‘zgartirilmaydi.'};
+}
+module.exports={coach,load,offset,init,aiAvailable,aggregateForAI,aiAdvice};
