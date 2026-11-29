@@ -77,8 +77,17 @@ async function transcribe({api,token,voice,key,model,fetcher=fetch}){
   bytes=Buffer.from(await audio.arrayBuffer());
  }catch(e){throw e.voiceCode?e:voiceError('TG_DOWNLOAD_TIMEOUT');}
  if(!bytes.length||bytes.length>1000000)throw voiceError('AUDIO_SIZE');
- if(!/^[a-zA-Z0-9._-]+$/.test(model))throw voiceError('MODEL_CONFIG');
  const mime=bytes.subarray(0,4).toString()==='OggS'?'audio/ogg':bytes.subarray(0,4).toString()==='RIFF'?'audio/wav':bytes.subarray(0,3).toString()==='ID3'?'audio/mpeg':voice.mime_type==='audio/mpeg'?'audio/mpeg':'audio/ogg';
+ return transcribeBytes({bytes,mime,key,model,fetcher});
+}
+function publicEnabled(){return process.env.ME_NOTES_AI_ENABLED==='true'&&process.env.ME_NOTES_AI_PAID_PRIVACY_CONFIRMED==='true'&&!!process.env.GEMINI_API_KEY&&!!process.env.GEMINI_MODEL;}
+function validateWav(bytes){
+ if(!Buffer.isBuffer(bytes)||bytes.length<46||bytes.length>960044||bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,16)!=='WAVEfmt '||bytes.toString('ascii',36,40)!=='data'||bytes.readUInt32LE(4)!==bytes.length-8||bytes.readUInt32LE(16)!==16||bytes.readUInt16LE(20)!==1||bytes.readUInt16LE(22)!==1||bytes.readUInt32LE(24)!==16000||bytes.readUInt32LE(28)!==32000||bytes.readUInt16LE(32)!==2||bytes.readUInt16LE(34)!==16||bytes.readUInt32LE(40)!==bytes.length-44||(bytes.length-44)%2!==0)throw voiceError('AUDIO_FORMAT');
+ return true;
+}
+async function transcribeBytes({bytes,mime,key,model,fetcher=fetch}){
+ if(!key||!model||!/^[a-zA-Z0-9._-]+$/.test(model))throw voiceError('MODEL_CONFIG');
+ if(!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>1000000||!['audio/ogg','audio/wav','audio/mpeg'].includes(mime))throw voiceError('AUDIO_SIZE');
  const generationConfig={maxOutputTokens:1024};
  if(/^gemini-3(?:[.-]|$)/.test(model))generationConfig.thinkingConfig={thinkingLevel:'MINIMAL'};
  let r;
@@ -94,4 +103,4 @@ async function transcribe({api,token,voice,key,model,fetcher=fetch}){
  if(!parsed)throw voiceError(raw==='INVALID'?'AUDIO_UNCLEAR':'GEMINI_FORMAT');
  return parsed;
 }
-module.exports={STAR_PRICE,CARD_PRICE,DAYS,FREE_LIMIT,PRO_LIMIT,paymentPayload,validPayment,voicePeriod,voiceLimit,init,status,recordStars,invoice,consent,hasConsent,reserve,finish,normalizeTranscript,transcribe};
+module.exports={STAR_PRICE,CARD_PRICE,DAYS,FREE_LIMIT,PRO_LIMIT,paymentPayload,validPayment,voicePeriod,voiceLimit,init,status,recordStars,invoice,consent,hasConsent,reserve,finish,normalizeTranscript,transcribe,transcribeBytes,validateWav,publicEnabled};
