@@ -91,3 +91,25 @@ test('Groq routes audio and structured extraction without Gemini fallback',async
  assert.equal(parsed,'25000 taksi');assert.equal(calls.length,2);assert.ok(calls.every(x=>x.startsWith('https://api.groq.com/')));
  await assert.rejects(P.transcribeBytes({bytes:Buffer.from('test'),mime:'audio/wav',key:'test',model:'whisper-large-v3-turbo',engine:'groq',fetcher:async()=>({ok:false,status:429})}),/GROQ_HTTP_429/);
 });
+
+test('trial codes are account-bound, one-use, hashed, expire and never grant paid status',async()=>{
+ const db=createClient({url:':memory:'});const now=1000000000,day=86400000;
+ try{
+  await P.init(db);
+  const x=await P.createTrialCode(db,'123','pro',30,now);
+  assert.match(x.code,/^MN-[0-9A-F]{32}$/);
+  const stored=await db.execute('SELECT code_hash FROM mn_pro_trial_codes');
+  assert.notEqual(stored.rows[0].code_hash,x.code);
+  assert.equal((await P.redeemTrialCode(db,'124',x.code,now)).redeemed,false);
+  assert.equal((await P.redeemTrialCode(db,'123',x.code,now)).redeemed,true);
+  assert.equal((await P.redeemTrialCode(db,'123',x.code,now+1)).redeemed,false);
+  assert.deepEqual(await P.trialStatus(db,'123',now),{active:true,plan:'pro',expires:now+30*day});
+  assert.equal((await P.status(db,'123',now)).pro,false);
+  assert.equal((await P.trialStatus(db,'123',now+30*day)).active,false);
+  const y=await P.createTrialCode(db,'123','free',7,now);
+  assert.equal((await P.redeemTrialCode(db,'123',y.code,now+7*day)).redeemed,false);
+  await P.revokeTrials(db,'123',now+day);
+  assert.equal((await P.trialStatus(db,'123',now+day)).active,false);
+  await assert.rejects(P.createTrialCode(db,'123','pro',31,now),/noto‘g‘ri/);
+ }finally{db.close();}
+});
