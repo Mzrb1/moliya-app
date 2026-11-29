@@ -10,6 +10,8 @@ async function init(db){
  await db.batch([
   'CREATE TABLE IF NOT EXISTS mn_pro_star_payments (charge_id TEXT PRIMARY KEY, uid TEXT NOT NULL, payload TEXT NOT NULL, stars INTEGER NOT NULL CHECK(stars=120), paid_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS mn_pro_stars_uid ON mn_pro_star_payments(uid,expires_ms)',
+  'CREATE TABLE IF NOT EXISTS mn_pro_refunds(charge_id TEXT PRIMARY KEY,uid TEXT NOT NULL,refunded_ms INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS mn_pro_support(id INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT NOT NULL,message TEXT NOT NULL,created_ms INTEGER NOT NULL,closed_ms INTEGER)',
   'CREATE TABLE IF NOT EXISTS mn_ai_consent(uid TEXT PRIMARY KEY, accepted_ms INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS mn_ai_voice_usage(uid TEXT NOT NULL, period TEXT NOT NULL, used INTEGER NOT NULL CHECK(used>=0), PRIMARY KEY(uid,period))',
   'CREATE TABLE IF NOT EXISTS mn_ai_voice_requests(update_id INTEGER PRIMARY KEY, uid TEXT NOT NULL, period TEXT NOT NULL, state TEXT NOT NULL, workspace_id TEXT NOT NULL, transcript TEXT, created_ms INTEGER NOT NULL)',
@@ -17,8 +19,8 @@ async function init(db){
  ],'write');
 }
 async function status(db,uid,now=Date.now()){
- const q=await db.execute({sql:'SELECT MAX(expires_ms) AS expires FROM mn_pro_star_payments WHERE uid=?',args:[String(uid)]});
- const expires=Number(q.rows[0]?.expires||0);
+ const q=await db.execute({sql:'SELECT p.paid_ms FROM mn_pro_star_payments p WHERE p.uid=? AND NOT EXISTS(SELECT 1 FROM mn_pro_refunds r WHERE r.charge_id=p.charge_id) ORDER BY p.paid_ms,p.charge_id',args:[String(uid)]});
+ let expires=0;for(const row of q.rows)expires=Math.max(expires,Number(row.paid_ms))+PERIOD_MS;
  return {pro:expires>now,expires};
 }
 async function recordStars(db,uid,p,now=Date.now()){
@@ -27,8 +29,20 @@ async function recordStars(db,uid,p,now=Date.now()){
  const r=await db.execute({sql:'INSERT OR IGNORE INTO mn_pro_star_payments(charge_id,uid,payload,stars,paid_ms,expires_ms) SELECT ?,?,?,?,?,MAX(?,COALESCE(MAX(expires_ms),0))+? FROM mn_pro_star_payments WHERE uid=?',args:[p.telegram_payment_charge_id,String(uid),p.invoice_payload,STAR_PRICE,now,now,PERIOD_MS,String(uid)]});
  return {inserted:r.rowsAffected===1,...await status(db,uid,now)};
 }
+async function recordRefund(db,uid,p,now=Date.now()){
+ if(!validPayment(uid,p)||typeof p.telegram_payment_charge_id!=='string'||p.telegram_payment_charge_id.length>256)throw Error('Invalid refund');
+ const r=await db.execute({sql:'INSERT OR IGNORE INTO mn_pro_refunds(charge_id,uid,refunded_ms) VALUES(?,?,?)',args:[p.telegram_payment_charge_id,String(uid),now]});
+ return {inserted:r.rowsAffected===1,...await status(db,uid,now)};
+}
+async function refundCharge(db,api,uid,charge){
+ const q=await db.execute({sql:'SELECT payload,stars FROM mn_pro_star_payments WHERE uid=? AND charge_id=? AND NOT EXISTS(SELECT 1 FROM mn_pro_refunds WHERE charge_id=?)',args:[String(uid),charge,charge]});
+ if(!q.rows.length)throw Error('To‘lov topilmadi yoki oldin qaytarilgan');
+ const ok=await api('refundStarPayment',{user_id:Number(uid),telegram_payment_charge_id:charge});
+ if(ok!==true)throw Error('Telegram qaytarishni tasdiqlamadi');
+ return recordRefund(db,uid,{currency:'XTR',total_amount:Number(q.rows[0].stars),invoice_payload:q.rows[0].payload,telegram_payment_charge_id:charge});
+}
 async function invoice(api,uid){
- return api('sendInvoice',{chat_id:Number(uid),title:'Me notes AI Pro',description:'30 kunlik AI Pro. Ovozli yozuvlar uchun 300 ta limit; avtomatik yangilanmaydi.',payload:paymentPayload(uid),provider_token:'',currency:'XTR',prices:[{label:'AI Pro — 30 kun',amount:STAR_PRICE}],start_parameter:'me-notes-pro'});
+ return api('sendInvoice',{chat_id:Number(uid),title:'Me notes AI Pro',description:'30 kunlik AI Pro. Har kalendar oyida 300 ta ovozli so‘rov; avtomatik yangilanmaydi. /terms va /paysupport',payload:paymentPayload(uid),provider_token:'',currency:'XTR',prices:[{label:'AI Pro — 30 kun',amount:STAR_PRICE}],start_parameter:'me-notes-pro'});
 }
 async function consent(db,uid,enabled){
  if(enabled)await db.execute({sql:'INSERT INTO mn_ai_consent(uid,accepted_ms) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET accepted_ms=excluded.accepted_ms',args:[String(uid),Date.now()]});
@@ -120,4 +134,4 @@ async function transcribeBytes({bytes,mime,key,model,fetcher=fetch}){
  }
  return parsed;
 }
-module.exports={STAR_PRICE,CARD_PRICE,DAYS,FREE_LIMIT,PRO_LIMIT,paymentPayload,validPayment,voicePeriod,voiceLimit,init,status,recordStars,invoice,consent,hasConsent,reserve,finish,normalizeTranscript,structuredTranscript,transcribe,transcribeBytes,validateWav,publicEnabled};
+module.exports={STAR_PRICE,CARD_PRICE,DAYS,FREE_LIMIT,PRO_LIMIT,paymentPayload,validPayment,voicePeriod,voiceLimit,init,status,recordStars,recordRefund,refundCharge,invoice,consent,hasConsent,reserve,finish,normalizeTranscript,structuredTranscript,transcribe,transcribeBytes,validateWav,publicEnabled};

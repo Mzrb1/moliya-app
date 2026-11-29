@@ -434,7 +434,7 @@ function makeFinanceApi({db,botToken,ensure}){
     const enabled=Pro.publicEnabled(),pilot=!enabled&&admin.isAdmin(uid)&&!!process.env.GEMINI_API_KEY;
     if(!enabled&&!pilot)throw Error('Ovozli AI hozircha o‘chiq.');
     const input=await readJson(req,1300000);
-    if(input.consent!==true||pilot&&input.synthetic!==true)throw Error('Ovozli tahlil uchun rozilik zarur.');
+    if(input.consent!==true||!pilot&&input.adult!==true||pilot&&input.synthetic!==true)throw Error('Ovozli tahlil uchun rozilik zarur.');
     const w=await owned(uid,input.workspace);
     if(typeof input.request_id!=='string'||!/^[a-zA-Z0-9_-]{16,80}$/.test(input.request_id)||typeof input.audio!=='string'||input.audio.length>1280060||!/^[A-Za-z0-9+/]+={0,2}$/.test(input.audio))throw Error('Audio formati noto‘g‘ri.');
     const bytes=Buffer.from(input.audio,'base64');Pro.validateWav(bytes);
@@ -453,7 +453,11 @@ function makeFinanceApi({db,botToken,ensure}){
    if(req.method==='GET'&&req.url==='/api/v1/account-status'){
     const membership=await early.status(db,uid);
     const copies=await backup.list(db,uid);
-    json(res,200,{ok:true,early_access:membership,backups:copies.slice(0,31),
+    const paid=await Pro.status(db,uid).catch(()=>({pro:false,expires:0}));
+    const privileged=membership?.free_forever||admin.isAdmin(uid);
+    const limit=Pro.voiceLimit(paid.pro||privileged);
+    const usage=await db.execute({sql:"SELECT used FROM mn_ai_voice_usage WHERE uid=? AND period=?",args:[uid,Pro.voicePeriod()]}).catch(()=>({rows:[]}));
+    json(res,200,{ok:true,early_access:membership,plan:{name:privileged?'Doimiy bepul':paid.pro?'AI Pro':'Free',limit,left:Math.max(0,limit-Number(usage.rows[0]?.used||0)),expires:paid.expires,ai_enabled:Pro.publicEnabled(),stars_enabled:Pro.publicEnabled()&&process.env.ME_NOTES_STARS_ENABLED==='true'},backups:copies.slice(0,31),
       backup_enabled:!!backup.keyFromEnv(),backup_location:'same_database',retention_days:backup.DAYS},headers);return true;
    }
    if(req.method==='GET'&&req.url?.startsWith('/api/v1/backup-export?')){
@@ -491,7 +495,7 @@ function makeFinanceApi({db,botToken,ensure}){
    }
    if(req.method==='POST'&&req.url==='/api/v1/coach-ai'){
     const body=await readJson(req);
-    if(body?.consent!==true)throw Error('Google Gemini uchun alohida rozilik zarur.');
+    if(body?.consent!==true||body?.adult!==true)throw Error('Google Gemini uchun alohida rozilik zarur.');
     const w=await owned(uid,body.workspace);
     const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid);
     if(!paid.pro&&!legacy?.free_forever&&!admin.isAdmin(uid))throw Error('AI murabbiy Pro tarifida mavjud.');
