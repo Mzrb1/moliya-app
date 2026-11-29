@@ -15,4 +15,5 @@ jobs:
           node-version: '22'
       - run: npm --prefix me-notes-bot install --ignore-scripts
       - run: node --check me-notes-bot/server.cjs && node --check me-notes-bot/ai-pro.cjs
-      - run: node --test me-notes-bot/ai-pro.test.cjs
+      - run: node --test me-notes-bot/ai-pro.test.cjs me-notes-bot/financial-coach.test.cjs
+      - run: node --check me-notes-bot/miniapp-api.cjs && node --check me-notes-sahifalab/finance-unified.js
