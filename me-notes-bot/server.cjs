@@ -229,12 +229,12 @@ async function proMenu(uid,chat){
  const ent=await aiEntitlement(uid);
  const usage=await db.execute({sql:'SELECT used FROM mn_ai_voice_usage WHERE uid=? AND period=?',args:[uid,pro.voicePeriod()]});
  const left=Math.max(0,ent.limit-Number(usage.rows[0]?.used||0));
- let msg='⭐ Me notes AI Pro — 120 Stars / 30 kun.\nOvozli yozuv: bu oy '+left+' / '+ent.limit+' ta qoldi.\n';
+ let msg='⭐ Me notes AI Pro — 120 Stars / 30 kun.\nTarif: '+(ent.legacy?'Doimiy bepul':ent.paid.pro?'AI Pro':'Free')+'\nOvozli yozuv: bu oy '+left+' / '+ent.limit+' ta qoldi.\n';
  if(ent.legacy)msg+='Avval berilgan bepul foydalanish huquqingiz saqlanadi.\n';
  if(ent.paid.pro)msg+='Pro muddati: '+new Date(ent.paid.expires).toISOString().slice(0,10)+' (UTC).\n';
  msg+=aiEnabled()?'Ovozli AI uchun /ai_on orqali rozilik bering.':'Ovozli AI hozircha ommaga ochilmagan.';
  if(administrator.isAdmin(uid)&&!aiEnabled())msg+='\nAdmin sinovi: /ai_voice_test yoki Mini App → Ovozli yozuv.';
- await send(chat,msg,{reply_markup:{inline_keyboard:starsEnabled()&&!ent.legacy&&!ent.paid.pro?[[{text:'120 ⭐ — 30 kun',callback_data:'aip:buy'}]]:[]}});
+ await send(chat,msg+'\nShartlar: /terms · Maxfiylik: /privacy · Yordam: /paysupport',{reply_markup:{inline_keyboard:starsEnabled()&&!ent.legacy&&!ent.paid.pro?[[{text:'120 ⭐ — 30 kun',callback_data:'aip:buy'}]]:[]}});
 }
 // One-shot administrator-only audio probe; no financial entries are created.
 const aiVoiceProbes=new Map();
@@ -317,6 +317,10 @@ async function handleMessage(update){
  if(m.chat?.type!=='private'||m.chat.id!==m.from?.id)return;
  const uid=await ensure(m.from.id),chat_id=m.chat.id;
  await administrator.capture(db,m.from);
+ if(m.refunded_payment){
+  await pro.recordRefund(db,uid,m.refunded_payment);
+  return;
+ }
  if(m.successful_payment){
   const paid=await pro.recordStars(db,uid,m.successful_payment);
   if(paid.inserted)await send(chat_id,'✅ AI Pro faollashtirildi. Muddat: '+new Date(paid.expires).toISOString().slice(0,10)+' (UTC).');
@@ -377,7 +381,57 @@ async function handleMessage(update){
   await send(chat_id,msg.slice(0,3900)+'\nTo‘liq tahlil va kalkulyator: Mini App → Hisobot → Moliyaviy murabbiy.');return;
  }
  if(command==='/pro'){await proMenu(uid,chat_id);return;}
- if(command==='/paysupport'){await send(chat_id,'To‘lov muammosi bo‘lsa, /guruh orqali administrator bilan bog‘laning. Chek yoki karta ma’lumotini ommaviy guruhga yubormang.');return;}
+ if(command==='/terms'){
+  await send(chat_id,'ME Notes AI Pro: 120 Stars / 30 kun. Avtomatik uzaytirilmaydi. Har kalendar oyida Free uchun 5, Pro va doimiy bepul huquqlilar uchun 300 ta ovozli so‘rov. So‘rov yuborilishi limitdan hisoblanadi. AI natijasi tekshirilishi kerak; xatolik bo‘lishi mumkin. AI xizmatlari faqat maxfiylik talablari bajarilganda ochiladi. To‘lov muammosi va qaytarish so‘rovi: /paysupport.');return;
+ }
+ if(command==='/privacy'){
+  await send(chat_id,'ME Notes yozuvlarni tanlangan hisobda saqlaydi. AI ovozni faqat rozilik bilan Google Gemini’ga yuboradi. Mikrofon yozuv tugagach to‘xtatiladi; ovoz fayli ME Notes bazasiga yozilmaydi. AI moliyaviy tahliliga umumlashtirilgan raqamlar yuboriladi. Maxfiy ma’lumotlarni ovozda aytmang. Hisob ma’lumotlarini o‘chirish: Mini App → Sozlamalar. To‘lov yozuvlari nizolar va qaytarish uchun saqlanadi. Yordam: /paysupport.');return;
+ }
+ if(command==='/paysupport'){
+  const note=text.slice(text.indexOf(' ')+1).trim();
+  if(!text.includes(' ')||!note){await send(chat_id,'To‘lov muammosini shaxsiy chatda yuboring: /paysupport Muammo tavsifi. Xabar ME Notes administratoriga yuboriladi. Karta raqami, parol yoki chekdagi shaxsiy ma’lumotlarni kiritmang.');return;}
+  if(note.length>500){await send(chat_id,'Xabar 500 belgidan oshmasin.');return;}
+  const recent=await db.execute({sql:'SELECT COUNT(*) n FROM mn_pro_support WHERE uid=? AND created_ms>=?',args:[uid,Date.now()-86400000]});
+  if(Number(recent.rows[0].n)>=3){await send(chat_id,'Bugungi yordam so‘rovlari limiti tugadi.');return;}
+  const r=await db.execute({sql:'INSERT INTO mn_pro_support(uid,message,created_ms) VALUES(?,?,?) RETURNING id',args:[uid,note,Date.now()]});
+  const id=String(r.rows[0].id);
+  const admins=String(process.env.ME_NOTES_ADMIN_IDS||'').split(/[,\s;]+/).filter(administrator.validUid);
+  await Promise.allSettled(admins.map(target=>send(Number(target),'💬 To‘lov yordami #'+id+'\nID: '+uid+'\n'+note+'\nJavob: /payreply '+id+' Javob matni')));
+  await send(chat_id,'Yordam so‘rovi #'+id+' saqlandi. Administrator javob beradi.');return;
+ }
+ if(administrator.isAdmin(uid)&&command==='/paytickets'){
+  const r=await db.execute({sql:'SELECT id,uid,message FROM mn_pro_support WHERE closed_ms IS NULL ORDER BY id DESC LIMIT 5'});
+  await send(chat_id,r.rows.length?r.rows.map(x=>'#'+x.id+' · '+x.uid+'\n'+x.message).join('\n\n'):'Ochiq yordam so‘rovlari yo‘q.');return;
+ }
+ if(administrator.isAdmin(uid)&&command==='/payreply'){
+  const match=/^\/payreply\s+(\d+)\s+([\s\S]{1,500})$/u.exec(text);
+  if(!match){await send(chat_id,'Misol: /payreply 1 To‘lovingiz tekshirildi');return;}
+  const r=await db.execute({sql:'SELECT uid FROM mn_pro_support WHERE id=? AND closed_ms IS NULL',args:[Number(match[1])]});
+  if(!r.rows.length){await send(chat_id,'Ochiq so‘rov topilmadi.');return;}
+  await send(Number(r.rows[0].uid),'ME Notes yordam #'+match[1]+':\n'+match[2]);
+  await db.execute({sql:'UPDATE mn_pro_support SET closed_ms=? WHERE id=?',args:[Date.now(),Number(match[1])]});
+  await send(chat_id,'Javob yuborildi.');return;
+ }
+ if(administrator.isAdmin(uid)&&command==='/prostats'){
+  const [p,r,v]=await Promise.all([
+   db.execute("SELECT COUNT(*) n,COALESCE(SUM(stars),0) stars FROM mn_pro_star_payments p WHERE NOT EXISTS(SELECT 1 FROM mn_pro_refunds r WHERE r.charge_id=p.charge_id)"),
+   db.execute("SELECT COUNT(*) n FROM mn_pro_refunds"),
+   db.execute({sql:'SELECT COALESCE(SUM(used),0) n FROM mn_ai_voice_usage WHERE period=?',args:[pro.voicePeriod()]})
+  ]);
+  await send(chat_id,'AI Pro boshqaruvi\nAI: '+(aiEnabled()?'faol':'o‘chiq')+'\nStars: '+(starsEnabled()?'faol':'o‘chiq')+'\nTo‘lovlar: '+p.rows[0].n+' · '+p.rows[0].stars+' Stars\nQaytarishlar: '+r.rows[0].n+'\nBu oy ovozli so‘rovlar: '+v.rows[0].n+'\nYordam: /paytickets\nTo‘lov tarixi: /procharges ID');return;
+ }
+ if(administrator.isAdmin(uid)&&command==='/procharges'){
+  const target=text.split(/\s+/)[1];if(!administrator.validUid(target)){await send(chat_id,'Misol: /procharges 123456789');return;}
+  const r=await db.execute({sql:'SELECT p.charge_id,p.stars,p.paid_ms,r.refunded_ms FROM mn_pro_star_payments p LEFT JOIN mn_pro_refunds r ON p.charge_id=r.charge_id WHERE p.uid=? ORDER BY p.paid_ms DESC LIMIT 8',args:[target]});
+  await send(chat_id,(r.rows.length?r.rows.map(x=>x.stars+' Stars · '+new Date(Number(x.paid_ms)).toISOString().slice(0,10)+(x.refunded_ms?' · qaytarilgan':'')+'\n'+x.charge_id).join('\n\n'):'To‘lov topilmadi.')+'\n\nQaytarish: /prorefund ID CHARGE_ID TASDIQ');return;
+ }
+ if(administrator.isAdmin(uid)&&command==='/prorefund'){
+  const [,target,charge,confirm]=text.split(/\s+/);
+  if(!administrator.validUid(target)||!charge||charge.length>256||confirm!=='TASDIQ'){await send(chat_id,'Qaytarishdan oldin /procharges ID orqali tekshiring. /prorefund ID CHARGE_ID TASDIQ');return;}
+  try{await pro.refundCharge(db,api,target,charge);await send(chat_id,'✅ Stars qaytarildi va Pro muddati qayta hisoblandi.');}
+  catch(e){await send(chat_id,'Qaytarish tasdiqlanmadi. To‘lov tarixini tekshiring.');}
+  return;
+ }
  if(command==='/ai_on'){if(!aiEnabled()){await send(chat_id,'Ovozli AI hozircha o‘chiq.');return;}await send(chat_id,'Google Gemini ovozingizni qayta ishlaydi. Moliyaviy yozuvni faqat tasdiqdan keyin saqlaymiz. Rozimisiz?',{reply_markup:{inline_keyboard:[[{text:'Roziman',callback_data:'aip:consent'}]]}});return;}
  if(command==='/ai_off'){await pro.consent(db,uid,false);await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE uid=? AND state='ready'",args:[uid]});await send(chat_id,'AI roziligi bekor qilindi. Matnli yozuv ishlaydi.');return;}
  if(command==='/start'){
