@@ -56,3 +56,11 @@ test('15-day optimization requires sufficient data and labels projections',()=>{
  assert.equal(C.coach({today,firstDay:C.offset(today,-14),rows}).fortnight,null);
  assert.throws(()=>C.aggregateForAI(r),/30 kun/);
 });
+
+test('compact advice has at most three items and preserves full advice',()=>{
+ const r=C.coach({today,firstDay:C.offset(today,-30),rows:sample(),categories:['Transport','Shaxsiy xarid','Kommunal']});
+ assert.ok(r.advice.length>3);
+ assert.equal(r.shortAdvice.length,3);
+ assert.ok(r.shortAdvice.every(s=>typeof s==='string'&&s.length>0));
+ assert.ok(r.shortAdvice.some(s=>s.includes('taxmin')));
+});
