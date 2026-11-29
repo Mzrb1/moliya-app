@@ -88,7 +88,7 @@ async function choose(uid,expanded=false){
  const keyboard=[
   [{text:'❓ Yordam',callback_data:'help:chat'}]
  ];
- if(aiEnabled()||administrator.isAdmin(uid))keyboard.push([{text:'⭐ AI Pro',callback_data:'aip:menu'}]);
+ keyboard.push([{text:'⭐ AI Pro',callback_data:'aip:menu'}]);
  keyboard.push([{text:'💡 Moliyaviy murabbiy',callback_data:'help:coach'}]);
  keyboard.push([{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}]);
  if(administrator.isAdmin(uid))keyboard.push([{text:'🛡 Admin boshqaruvi',callback_data:'adm:home'}]);
@@ -432,7 +432,7 @@ async function handleMessage(update){
   catch(e){await send(chat_id,'Qaytarish tasdiqlanmadi. To‘lov tarixini tekshiring.');}
   return;
  }
- if(command==='/ai_on'){if(!aiEnabled()){await send(chat_id,'Ovozli AI hozircha o‘chiq.');return;}await send(chat_id,'Google Gemini ovozingizni qayta ishlaydi. Moliyaviy yozuvni faqat tasdiqdan keyin saqlaymiz. Rozimisiz?',{reply_markup:{inline_keyboard:[[{text:'Roziman',callback_data:'aip:consent'}]]}});return;}
+ if(command==='/ai_on'){if(!aiEnabled()){await send(chat_id,'Ovozli AI hozircha o‘chiq.');return;}await send(chat_id,'Google Gemini ovozingizni qayta ishlaydi. Moliyaviy yozuvni faqat tasdiqdan keyin saqlaymiz. Maxfiylik: /privacy. Ovozli AI faqat 18 yoshdan kattalar uchun. 18 yoshga to‘lganingizni va roziligingizni tasdiqlaysizmi?',{reply_markup:{inline_keyboard:[[{text:'18+ va roziman',callback_data:'aip:consent'}]]}});return;}
  if(command==='/ai_off'){await pro.consent(db,uid,false);await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE uid=? AND state='ready'",args:[uid]});await send(chat_id,'AI roziligi bekor qilindi. Matnli yozuv ishlaydi.');return;}
  if(command==='/start'){
   try{await api('setChatMenuButton',{chat_id,menu_button:financeMenuButton()});}
@@ -527,6 +527,9 @@ async function handleCallback(update){
   if(cmd==='aip:menu')await proMenu(uid,cb.message.chat.id);
   if(cmd==='aip:consent'&&aiEnabled()){await pro.consent(db,uid,true);await send(cb.message.chat.id,'✅ Ovozli AI roziligi saqlandi. 30 soniyagacha xabar yuboring.');}
   if(cmd==='aip:buy'&&starsEnabled()){
+   await send(cb.message.chat.id,'120 Stars / 30 kun. Avtomatik uzaytirilmaydi. 300 ovozli so‘rov har kalendar oyiga; so‘rovlar limitga kiradi. AI xato qilishi mumkin. Shartlar: /terms. To‘lov yordami va qaytarish: /paysupport. Davom etish orqali shartlarni o‘qiganingizni va roziligingizni tasdiqlaysiz.',{reply_markup:{inline_keyboard:[[{text:'Roziman — 120 Stars',callback_data:'aip:accept'},{text:'Bekor',callback_data:'aip:menu'}]]}});return;
+  }
+  if(cmd==='aip:accept'&&starsEnabled()){
    const ent=await aiEntitlement(uid);
    if(ent.legacy||ent.paid.pro){await proMenu(uid,cb.message.chat.id);return;}
    await pro.invoice(api,uid);
