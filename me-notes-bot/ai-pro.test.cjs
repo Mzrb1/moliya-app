@@ -66,3 +66,16 @@ test('Structured audio preserves exact integer UZS and income markers',()=>{
  assert.equal(P.structuredTranscript('25000 taksi'), '25000 taksi');
  assert.equal(P.structuredTranscript('Ovoz tushunilmadi'),null);
 });
+
+test('Stars refund revokes only the refunded entitlement and cannot be replayed',async()=>{
+ const db=createClient({url:':memory:'});try{
+ await P.init(db);const now=1000000000,day=86400000;
+ const p={invoice_payload:P.paymentPayload('123'),currency:'XTR',total_amount:120,telegram_payment_charge_id:'ref1'};
+ await P.recordStars(db,'123',p,now);await P.recordStars(db,'123',{...p,telegram_payment_charge_id:'ref2'},now+day);
+ const r=await P.recordRefund(db,'123',p,now+2*day);
+ assert.equal(r.inserted,true);assert.equal(r.expires,now+31*day);
+ assert.equal((await P.recordRefund(db,'123',p,now+2*day)).inserted,false);
+ await P.recordStars(db,'123',p,now+3*day);assert.equal((await P.status(db,'123',now+3*day)).expires,now+31*day);
+ assert.equal((await P.status(db,'124',now)).pro,false);
+ }finally{db.close();}
+});
