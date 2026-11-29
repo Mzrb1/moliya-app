@@ -105,7 +105,7 @@ async function request(path,options={}){
  if(!initData)throw Error('Telegram orqali ilovani oching');
  const headers={'X-Telegram-Init-Data':initData};
  if(options.body!==undefined)headers['Content-Type']='application/json';
- const res=await fetch(API+path,{method:options.method||'GET',headers,body:options.body===undefined?undefined:JSON.stringify(options.body),signal:AbortSignal.timeout((options.method||'GET')==='GET'?30000:45000),cache:'no-store'});
+ const res=await fetch(API+path,{method:options.method||'GET',headers,body:options.body===undefined?undefined:JSON.stringify(options.body),signal:options.signal||AbortSignal.timeout((options.method||'GET')==='GET'?30000:45000),cache:'no-store'});
  const obj=await res.json().catch(()=>({error:'Serverdan noto‘g‘ri javob'}));
  if(!res.ok||!obj.ok){
   const err=new Error(obj.error||('HTTP '+res.status));err.status=res.status;throw err;
@@ -298,6 +298,7 @@ async function flush({refresh=true}={}){
  }
 }
 function chooseView(name){
+ if(name!=='home'&&typeof voiceJob!=='undefined'&&(voiceJob||voicePending))cancelVoice('Sahifa o‘zgardi. Ovozli yozuv to‘xtatildi.');
  state.views=name;
  for(const view of ['home','records','budget','report','settings'])$('view-'+view).classList.toggle('hidden',view!==name);
  document.querySelectorAll('.bottom [data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===name));
@@ -804,7 +805,7 @@ function renderAccounts(){
 }
 
 function render(){
- if(voiceJob&&(voiceJob.wid!==state.active||voiceJob.month!==state.month))cancelVoice('Hisob o‘zgardi. Ovoz bekor qilindi.');
+ if((voiceJob&&(voiceJob.wid!==state.active||voiceJob.month!==state.month))||(voiceOpening&&(voiceOpening.wid!==state.active||voiceOpening.month!==state.month)))cancelVoice('Hisob o‘zgardi. Ovoz bekor qilindi.');
  const w=current(),data=compute();
  $('app').classList.toggle('hidden',!w);
  if(!w){noteStatus();return;}
@@ -1033,7 +1034,7 @@ async function openCoach(){
  }catch(e){if(seq===coachRequest&&state.active===wid)host.replaceChildren(el('p','notice','Tahlil ochilmadi. Internetni tekshirib, qayta urinib ko‘ring.'));}
 }
 // Record locally as PCM WAV. No raw audio is saved to browser storage.
-let voiceJob=null,voicePending=false,voiceEpoch=0;
+let voiceJob=null,voicePending=false,voiceEpoch=0,voiceOpening=null,voiceUpload=null;
 function voiceNote(s){const node=$('voice-status');if(node)node.textContent=s;}
 function wav16(samples,rate){
  const n=Math.min(480000,Math.floor(samples.length*16000/rate));
@@ -1054,17 +1055,19 @@ function voiceReset(){
  $('voice-cancel').classList.add('hidden');
 }
 function cancelVoice(message='Ovozli yozuv bekor qilindi.'){
- voiceEpoch++;const job=voiceJob;voiceJob=null;voicePending=false;voiceCleanup(job);voiceReset();voiceNote(message);
+ voiceEpoch++;const job=voiceJob;voiceJob=null;voicePending=false;voiceCleanup(job);if(job)job.chunks=[];voiceCleanup(voiceOpening);voiceOpening=null;voiceUpload?.abort();voiceUpload=null;voiceReset();voiceNote(message);
 }
 function toBase64(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('Ovozni o‘qib bo‘lmadi'));r.readAsDataURL(blob);});}
 async function finishVoice(){
- const job=voiceJob;if(!job)return;voiceJob=null;voicePending=true;voiceCleanup(job);
- $('voice-start').disabled=true;voiceNote('Gemini ovozni tahlil qilmoqda…');
+ const job=voiceJob;if(!job)return;voiceJob=null;voicePending=true;voiceCleanup(job);let uploadTimer=null;
+ $('voice-start').disabled=true;voiceNote('🔒 Mikrofon o‘chiq. Gemini ovozni tahlil qilmoqda…');
  try{
   if(job.wid!==state.active||job.month!==state.month||job.epoch!==voiceEpoch)throw Error('Hisob o‘zgardi. Qayta yozing.');
   const all=new Float32Array(job.count);let at=0;for(const chunk of job.chunks){all.set(chunk,at);at+=chunk.length;}
   const blob=wav16(all,job.rate);job.chunks=[];const audio=await toBase64(blob);
-  const result=await request('/voice-preview',{method:'POST',body:{workspace:job.wid,request_id:job.id,audio,consent:true,synthetic:job.pilot}});
+  if(job.epoch!==voiceEpoch||state.active!==job.wid||state.month!==job.month||document.visibilityState==='hidden'||state.views!=='home')return;
+  const controller=new AbortController();voiceUpload=controller;uploadTimer=setTimeout(()=>controller.abort(),45000);
+  const result=await request('/voice-preview',{method:'POST',signal:controller.signal,body:{workspace:job.wid,request_id:job.id,audio,consent:true,synthetic:job.pilot}});
   if(job.epoch!==voiceEpoch||state.active!==job.wid||state.month!==job.month)return;
   if(result.pilot){voiceNote('✅ Sinov: '+result.transcript.replace(/\n/g,' · ')+' — hisobga saqlanmadi.');}
   else{
@@ -1073,40 +1076,44 @@ async function finishVoice(){
    input.scrollIntoView({block:'nearest'});
   }
  }catch(e){if(job.epoch===voiceEpoch)voiceNote(e.message||'Ovoz tahlilida xato.');}
- finally{if(job.epoch===voiceEpoch){voicePending=false;voiceReset();}}
+ finally{clearTimeout(uploadTimer);if(job.epoch===voiceEpoch){voiceUpload=null;voicePending=false;voiceReset();}}
 }
 async function startVoice(){
  if(voiceJob){await finishVoice();return;}
- if(voicePending||!state.active)return;
+ if(voicePending||!state.active||document.visibilityState==='hidden'||state.views!=='home')return;
  if(state.month!==F.today().slice(0,7)||compute()?.closedAt){voiceNote('Ochiq joriy oyni tanlang.');return;}
  if($('quick-text').value.trim()){voiceNote('Avval mavjud matnli yozuvni saqlang yoki tozalang.');return;}
  const AC=window.AudioContext||window.webkitAudioContext;
  if(!AC||!navigator.mediaDevices?.getUserMedia){voiceNote('Bu qurilmada Mini App mikrofoni ishlamaydi. Telegram chatidan foydalaning.');$('voice-chat').classList.remove('hidden');return;}
  const epoch=++voiceEpoch,wid=state.active,month=state.month;
- let ctx=null,stream=null;voicePending=true;$('voice-start').disabled=true;voiceNote('AI holati tekshirilmoqda…');
+ let ctx=null,stream=null;const opening={wid,month};voiceOpening=opening;voicePending=true;$('voice-start').disabled=true;$('voice-cancel').classList.remove('hidden');voiceNote('AI holati tekshirilmoqda…');
  try{
   // Create audio context inside a user gesture for mobile WebViews.
-  ctx=new AC();ctx.resume().catch(()=>{});
+  ctx=new AC();opening.ctx=ctx;ctx.resume().catch(()=>{});
   const info=await request('/voice-status');
-  if(epoch!==voiceEpoch||wid!==state.active||month!==state.month)throw Error('Hisob o‘zgardi.');
+  if(epoch!==voiceEpoch||wid!==state.active||month!==state.month||document.visibilityState==='hidden'||state.views!=='home')throw Error('Ovozli yozuv bekor qilindi.');
   const pilot=!info.enabled&&info.pilot;
   if(!info.enabled&&!pilot)throw Error('Ovozli AI hali yoqilmagan.');
   if(!pilot&&info.left<=0)throw Error('Oylik ovozli limit tugagan. Matnli yozuv ishlaydi.');
-  const consent=pilot?'Faqat uydirma misolni ayting. Google Gemini ovozni qayta ishlaydi. Sinov yozuvi hisobga kiritilmaydi. Rozimisiz?':'Ovoz Google Gemini xizmatiga tahlil uchun yuboriladi. Karta raqami yoki boshqa shaxsiy ma’lumotlarni aytmang. Qolgan limit: '+info.left+'/'+info.limit+'. Rozimisiz?';
+  const notice='ME Notes mikrofonni faqat hozirgi ovozli yozuv uchun (30 soniyagacha) ishlatadi. Yozuv tugasa yoki bekor qilinsa, mikrofon to‘xtaydi. Ovoz tahlil uchun server orqali Google Gemini’ga yuboriladi. Telegram keyingi oynada mikrofon ruxsatini so‘rashi mumkin; ruxsat avtomatik yozuv degani emas. ';
+  const consent=notice+(pilot?'Faqat uydirma misolni ayting. Sinov hisobga yozilmaydi.':'Maxfiy ma’lumotlarni aytmang. Qolgan limit: '+info.left+'/'+info.limit+'.')+'\n\nOvoz yozishni boshlaysizmi?';
   if(!window.confirm(consent))throw Error('Ovozli yozuv bekor qilindi.');
-  voiceNote('Mikrofon ruxsatini bering…');
-  stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true},video:false});
-  if(epoch!==voiceEpoch||wid!==state.active||month!==state.month)throw Error('Hisob o‘zgardi.');
+  if(epoch!==voiceEpoch||document.visibilityState==='hidden'||state.views!=='home')throw Error('Ovozli yozuv bekor qilindi.');
+  voiceNote('Telegram ruxsatini bering. Ruxsatsiz mikrofon ochilmaydi.');
+  stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true},video:false});opening.stream=stream;
+  opening.timer=setTimeout(()=>{if(voiceOpening===opening)cancelVoice('Mikrofon avtomatik to‘xtatildi. Qayta urinib ko‘ring.');},5000);
+  if(epoch!==voiceEpoch||wid!==state.active||month!==state.month||document.visibilityState==='hidden'||state.views!=='home')throw Error('Ovozli yozuv bekor qilindi.');
   await ctx.resume();
+  if(epoch!==voiceEpoch||document.visibilityState==='hidden'||state.views!=='home')throw Error('Ovozli yozuv bekor qilindi.');
   const source=ctx.createMediaStreamSource(stream),processor=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();mute.gain.value=0;
   const id=globalThis.crypto?.randomUUID?.()||Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
   const job={ctx,stream,source,processor,mute,rate:ctx.sampleRate,wid,month,epoch,id,pilot,chunks:[],count:0,start:Date.now(),timer:null,clock:null};
-  voiceJob=job;voicePending=false;
+  clearTimeout(opening.timer);voiceJob=job;voiceOpening=null;voicePending=false;
   processor.onaudioprocess=e=>{if(voiceJob!==job)return;const samples=e.inputBuffer.getChannelData(0),left=Math.max(0,Math.floor(job.rate*30)-job.count),n=Math.min(samples.length,left);if(n){job.chunks.push(new Float32Array(samples.subarray(0,n)));job.count+=n;}};
   source.connect(processor);processor.connect(mute);mute.connect(ctx.destination);
   $('voice-start').disabled=false;$('voice-start').textContent='⏹ Tugatish va tahlil qilish';$('voice-cancel').classList.remove('hidden');
   voiceNote('🔴 Yozilmoqda · 0/30 soniya');job.clock=setInterval(()=>voiceNote('🔴 Yozilmoqda · '+Math.min(30,Math.floor((Date.now()-job.start)/1000))+'/30 soniya'),500);job.timer=setTimeout(finishVoice,30000);
- }catch(e){stream?.getTracks().forEach(t=>t.stop());ctx?.close().catch(()=>{});if(epoch===voiceEpoch){voicePending=false;voiceReset();voiceNote(e.message||'Mikrofon ishlamadi.');$('voice-chat').classList.remove('hidden');}}
+ }catch(e){clearTimeout(opening.timer);stream?.getTracks().forEach(t=>t.stop());ctx?.close().catch(()=>{});if(voiceOpening===opening)voiceOpening=null;if(epoch===voiceEpoch){voicePending=false;voiceReset();voiceNote(e.message||'Mikrofon ishlamadi.');$('voice-chat').classList.remove('hidden');}}
 }
 function setup(){
  $('daily-backup-download').onclick=downloadDailyBackup;
