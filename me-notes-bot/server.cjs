@@ -328,6 +328,29 @@ async function handleMessage(update){
   await send(chat_id,'🎙 Faqat sinov: 5 daqiqa ichida bitta 30 soniyagacha ovoz yuboring. Google Gemini ovozni qayta ishlaydi. Faqat uydirma misol ayting: 25 ming taksi, 100 ming bozor. Shaxsiy yoki haqiqiy moliyaviy ma’lumot yubormang. Hisobga hech narsa yozilmaydi. Kuniga 3 ta sinov.');
   return;
  }
+ if(command==='/ai_text_test'&&administrator.isAdmin(uid)){
+  const key=process.env.GEMINI_API_KEY,model=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite';
+  if(!key||!/^[a-zA-Z0-9._-]+$/.test(model)){await send(chat_id,'Gemini konfiguratsiyasi noto‘g‘ri.');return;}
+  const gate=await pro.reserve(db,{uid,workspaceId:w.id,updateId:update.update_id,limit:3,period:'text-probe:'+today(),dailyCap:100});
+  if(gate==='duplicate')return;
+  if(gate!=='reserved'){await send(chat_id,'Bugungi matnli sinov limiti tugadi.');return;}
+  const start=Date.now();
+  let msg='';
+  try{
+   const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'x-goog-api-key':key,'content-type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:'Reply with exactly OK.'}]}],generationConfig:{maxOutputTokens:128,...(/^gemini-3(?:[.-]|$)/.test(model)?{thinkingConfig:{thinkingLevel:'MINIMAL'}}:{})}}),signal:AbortSignal.timeout(45000)});
+   const result=await response.json().catch(()=>({}));
+   const status=String(result.error?.status||'').replace(/[^A-Z_]/g,'').slice(0,60);
+   const visible=(result.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('').trim();
+   msg=response.ok?(visible?'✅ Gemini matnli so‘rov muvaffaqiyatli.':'⚠️ Gemini HTTP 200, lekin matnli javob bo‘sh.'):'⚠️ Gemini HTTP '+response.status+' '+status;
+  }catch(e){
+   const raw=String(e.cause?.code||e.code||e.name||'UNKNOWN');
+   const code=/^[A-Za-z0-9_]+$/.test(raw)?raw:'UNKNOWN';
+   msg='⚠️ Gemini tarmoq xatosi: '+code;
+  }
+  await db.execute({sql:"UPDATE mn_ai_voice_requests SET state='done',transcript=NULL WHERE uid=? AND update_id=?",args:[uid,update.update_id]});
+  await send(chat_id,msg+' · '+Math.round((Date.now()-start)/1000)+' s. Model: '+model+'. Hisob yozuvi yaratilmadi.');
+  return;
+ }
  if(command==='/ai_test'&&administrator.isAdmin(uid)){
   const key=process.env.GEMINI_API_KEY,model=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite';
   if(!key){await send(chat_id,'Gemini API kaliti serverda topilmadi.');return;}
