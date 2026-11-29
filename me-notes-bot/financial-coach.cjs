@@ -1,5 +1,6 @@
 'use strict';
 const F=require('../me-notes-sahifalab/finance-core.js');
+const Pro=require('./ai-pro.cjs');
 const DAY=86400000;
 const offset=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*DAY).toISOString().slice(0,10);
 const days=(a,b)=>Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/DAY);
@@ -36,11 +37,14 @@ function coach({rows,categories=[],budgets={},firstDay,today=F.today()}){
   if(compare)for(const x of delta.filter(x=>x.percent!==null&&x.percent>=20).sort((a,b)=>b.percent-a.percent).slice(0,5))advice.push({kind:'trend',category:x.name,percent:x.percent,text:x.name+' xarajati oldingi 30 kunga nisbatan '+x.percent+'% oshgan. Sababini tekshiring.'});
   if(current.net<0)advice.push({kind:'deficit',text:'Yozilgan xarajat daromaddan '+F.money(-current.net)+' ko‘p. Avval majburiy to‘lovlar va yetishmayotgan yozuvlarni tekshiring.'});
   const calendarMonth=offset(today,-1).slice(0,7);
-  if(current.from.slice(0,7)===calendarMonth&&current.to.slice(0,7)===calendarMonth)for(const x of spend){const limit=Number(budgets[x.name]||0);if(limit>0&&x.amount>limit)advice.push({kind:'limit',category:x.name,text:x.name+' limiti '+F.money(x.amount-limit)+' ga oshgan.'});}
+  const monthSpend=sum(calendarMonth+'-01',end).categories;
+  for(const x of monthSpend){const limit=Number(budgets[x.name]||0);if(limit>0&&x.amount>limit)advice.push({kind:'limit',category:x.name,text:x.name+' '+calendarMonth+' oylik limiti '+F.money(x.amount-limit)+' ga oshgan.'});}
  }
+ const priority={deficit:0,limit:1,trend:2,saving:3,add:4,share:5,unused:6};
+ const topAdvice=[...advice].sort((a,b)=>(priority[a.kind]??99)-(priority[b.kind]??99)||(b.monthly||0)-(a.monthly||0)).slice(0,5);
  const habits=levels[4].open?periods[0].categories.filter(x=>periods.slice(1,3).every(p=>p.categories.some(c=>c.name===x.name))).map(x=>({category:x.name,average:Math.round(periods.slice(0,3).reduce((n,p)=>n+(p.categories.find(c=>c.name===x.name)?.amount||0),0)/3)})):null;
  const longTerm=levels[5].open?{averageNet:Math.round(periods.reduce((n,p)=>n+p.net,0)/6),monthly:periods.map(p=>p.net).reverse()}:null;
- return {age,levels,weekly:levels[1].open?week:null,current:monthly?current:null,previous:compare?previous:null,advice,habits,longTerm,criteria:'30 kun, kamida 10 yozuv, 7 faol kun, kirim va chiqim mavjud. Faqat yakunlangan kunlar; yozilmagan pul hisobga olinmaydi.'};
+ return {age,levels,weekly:levels[1].open?week:null,current:monthly?current:null,previous:compare?previous:null,advice,topAdvice,habits,longTerm,criteria:'30 kun, kamida 10 yozuv, 7 faol kun, kirim va chiqim mavjud. Faqat yakunlangan kunlar; yozilmagan pul hisobga olinmaydi.'};
 }
 async function load(db,uid,wid,categories,today=F.today()){
  const [q,first,budget]=await db.batch([
@@ -51,7 +55,7 @@ async function load(db,uid,wid,categories,today=F.today()){
  if(q.rows.length>20000)throw Error('Tahlil uchun 20 000 dan ortiq yozuv bor; hisobotni bo‘laklash kerak.');
  return coach({rows:q.rows,firstDay:first.rows[0]?.first_day,today,categories,budgets:Object.fromEntries(budget.rows.map(x=>[x.category,Number(x.limit_amount)]))});
 }
-function aiAvailable(){return process.env.ME_NOTES_AI_ENABLED==='true'&&process.env.ME_NOTES_AI_PAID_PRIVACY_CONFIRMED==='true'&&!!process.env.GEMINI_API_KEY&&!!process.env.GEMINI_MODEL;}
+function aiAvailable(){return Pro.publicEnabled();}
 async function init(db){await db.execute("CREATE TABLE IF NOT EXISTS mn_coach_ai_usage(uid TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(uid,day))");}
 function aggregateForAI(report){
  if(!report.current)throw Error('Avval 30 kunlik yetarli ma’lumot kerak.');
@@ -65,6 +69,12 @@ async function aiAdvice(db,uid,report,{fetcher=fetch}={}){
  const data=aggregateForAI(report),day=F.today();
  const claim=await db.execute({sql:"INSERT OR IGNORE INTO mn_coach_ai_usage(uid,day) SELECT ?,? WHERE (SELECT COUNT(*) FROM mn_coach_ai_usage WHERE day=?)<100",args:[uid,day,day]});
  if(!claim.rowsAffected)throw Error('Bugungi AI tahlil limiti tugagan.');
+ if(Pro.provider()==='groq'){
+  let decoded;try{decoded=JSON.parse(await Pro.groqJSON('Choose up to 5 relevant numbered budget suggestions from the aggregates. Return JSON {ids:array of integer IDs, explanation:short Uzbek text}. No invented figures, no investment recommendations, no automatic edits, protect essential expenses. Data: '+JSON.stringify(data),process.env.GROQ_API_KEY,fetcher));}catch(_){throw Error('AI javobi kelmadi. Oddiy maslahatlar mavjud.');}
+  if(!Array.isArray(decoded.ids)||typeof decoded.explanation!=='string')throw Error('AI javobi noto‘g‘ri.');
+  const ids=[...new Set(decoded.ids.filter(i=>Number.isInteger(i)&&i>=0&&i<data.options.length))].slice(0,5);
+  return {explanation:decoded.explanation.slice(0,600),recommended:ids.map(i=>report.advice[i]),notice:'AI tavsiyasi; raqamlar dasturda hisoblangan, hech narsa avtomatik o‘zgartirilmaydi.'};
+ }
  const model=process.env.GEMINI_MODEL;
  if(!/^[a-zA-Z0-9._-]+$/.test(model))throw Error('AI modeli sozlanmagan');
  let r;
