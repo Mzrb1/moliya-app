@@ -1012,6 +1012,18 @@ async function openCoach(){
     for(const [i,s] of r.shortAdvice.entries())host.append(el('p','tiny',(i+1)+'. '+s));
    }
   }else host.append(el('p','notice',r.future?'Kelajak oy uchun maslahat hali mavjud emas.':'Maslahat uchun 7 kun va kamida 2 faol kun kerak.'));
+  if(result.free_ai_available){
+   const freeButton=el('button','btn gap-top','✨ Gemini Free — maslahat'),freeOut=el('div','gap-top');
+   freeButton.type='button';host.append(freeButton,el('p','tiny','Admin sinovi · kuniga bir marta · haqiqiy yozuvlar Google’ga yuborilmaydi.'),freeOut);
+   freeButton.onclick=async()=>{
+    if(stale()||!confirm('18 yoshga to‘lganingizni va Gemini Free umumiy maslahat sinovini tasdiqlaysizmi?'))return;
+    freeButton.disabled=true;freeOut.replaceChildren(el('p','tiny','Gemini javobi yuklanmoqda…'));
+    try{const ans=await request('/coach-free',{method:'POST',body:{workspace:wid,month,consent:true,adult:true}});if(stale())return;
+     freeOut.replaceChildren(el('p','tiny',ans.advice.notice));for(const [i,t] of ans.advice.tips.entries())freeOut.append(el('p','tiny',(i+1)+'. '+t));
+    }catch(e){if(!stale())freeOut.replaceChildren(el('p','notice',e.message||'Gemini javob bermadi.'));}
+    finally{freeButton.disabled=false;}
+   };
+  }
   const details=el('details','report-more');details.append(el('summary','','Batafsil tahlil va bosqichlar'));host.append(details);
   const levels=el('details','report-more');levels.append(el('summary','','Bosqichlar · '+r.age+' kun'));
   levels.append(el('p','tiny',r.criteria));

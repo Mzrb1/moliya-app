@@ -233,7 +233,7 @@ async function proMenu(uid,chat){
  if(ent.legacy)msg+='Avval berilgan bepul foydalanish huquqingiz saqlanadi.\n';
  if(ent.paid.pro)msg+='Pro muddati: '+new Date(ent.paid.expires).toISOString().slice(0,10)+' (UTC).\n';
  msg+=aiEnabled()?'Ovozli AI uchun /ai_on orqali rozilik bering.':'Ovozli AI hozircha ommaga ochilmagan.';
- if(administrator.isAdmin(uid)&&!aiEnabled())msg+='\nAdmin sinovi: /ai_voice_test yoki Mini App → Ovozli yozuv.';
+ if(administrator.isAdmin(uid)&&!aiEnabled())msg+='\nAdmin sinovi: /ai_voice_test · /ai_murabbiy yoki Mini App.';
  await send(chat,msg+'\nShartlar: /terms · Maxfiylik: /privacy · Yordam: /paysupport',{reply_markup:{inline_keyboard:starsEnabled()&&!ent.legacy&&!ent.paid.pro?[[{text:'120 ⭐ — 30 kun',callback_data:'aip:buy'}]]:[]}});
 }
 // One-shot administrator-only audio probe; no financial entries are created.
@@ -332,6 +332,14 @@ async function handleMessage(update){
  if(typeof m.text!=='string')return;
  const text=m.text.trim(),command=text.split(/\s+/)[0].replace(/@[\w]+$/,'').toLowerCase();
  if(await adminBot.handleMessage(uid,text))return;
+ if(command==='/ai_murabbiy'&&administrator.isAdmin(uid)){
+  try{
+   const prefs=await financeApi.preferences(w),report=await Coach.load(db,uid,w.id,prefs.categories.expense);
+   const result=await Coach.freeAdvice(db,uid,report);
+   await send(chat_id,'✨ Gemini Free — maslahatlar\n'+result.tips.map((t,i)=>(i+1)+'. '+t).join('\n')+'\n\n'+result.notice);
+  }catch(e){await send(chat_id,'AI sinovi: '+String(e.message||'Xatolik').slice(0,160));}
+  return;
+ }
  if(command==='/ai_voice_test'&&administrator.isAdmin(uid)){
   aiVoiceProbes.set(uid,Date.now()+5*60000);
   await send(chat_id,'🎙 Faqat sinov: 5 daqiqa ichida bitta 30 soniyagacha ovoz yuboring. '+pro.providerName()+' ovozni qayta ishlaydi. Faqat uydirma misol ayting: 25 ming taksi, 100 ming bozor. Shaxsiy yoki haqiqiy moliyaviy ma’lumot yubormang. Hisobga hech narsa yozilmaydi. Kuniga 3 ta sinov.');
@@ -436,8 +444,9 @@ async function handleMessage(update){
   catch(e){await send(chat_id,'Qaytarish tasdiqlanmadi. To‘lov tarixini tekshiring.');}
   return;
  }
+ if(command==='/ai_on'&&!aiEnabled()&&administrator.isAdmin(uid)&&Coach.freeAvailable()){aiVoiceProbes.set(uid,Date.now()+5*60000);await send(chat_id,'Gemini Free sinovi: 5 daqiqa ichida 30 soniyagacha faqat uydirma misol ayting. Ism, haqiqiy summa yoki shaxsiy ma’lumot yubormang. Hisobga yozilmaydi. AI maslahat: /ai_murabbiy.');return;}
  if(command==='/ai_on'){if(!aiEnabled()){await send(chat_id,'Ovozli AI hozircha o‘chiq.');return;}await send(chat_id,''+pro.providerName()+' ovozingizni qayta ishlaydi. Moliyaviy yozuvni faqat tasdiqdan keyin saqlaymiz. Maxfiylik: /privacy. Ovozli AI faqat 18 yoshdan kattalar uchun. 18 yoshga to‘lganingizni va roziligingizni tasdiqlaysizmi?',{reply_markup:{inline_keyboard:[[{text:'18+ va roziman',callback_data:'aip:consent:'+pro.provider()}]]}});return;}
- if(command==='/ai_off'){await pro.consent(db,uid,false);await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE uid=? AND state='ready'",args:[uid]});await send(chat_id,'AI roziligi bekor qilindi. Matnli yozuv ishlaydi.');return;}
+ if(command==='/ai_off'){aiVoiceProbes.delete(uid);await pro.consent(db,uid,false);await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE uid=? AND state='ready'",args:[uid]});await send(chat_id,'AI roziligi bekor qilindi. Matnli yozuv ishlaydi.');return;}
  if(command==='/start'){
   try{await api('setChatMenuButton',{chat_id,menu_button:financeMenuButton()});}
   catch(e){console.error('ME Notes chat menu setup failed:',String(e.message).slice(0,100));}

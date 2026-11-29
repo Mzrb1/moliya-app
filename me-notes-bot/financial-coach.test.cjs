@@ -85,3 +85,20 @@ test('selected month boundaries and historical analysis are explicit',()=>{
  assert.equal(C.monthScope('2026-12',today).end,'2027-01-01');
  assert.throws(()=>C.monthScope('bad',today),/oyi/);
 });
+
+test('Free Gemini prompt never includes report or user identity; topic selection stays local',async()=>{
+ const keys=['GEMINI_API_KEY','GEMINI_MODEL','ME_NOTES_AI_PROVIDER','ME_NOTES_AI_ENABLED'];
+ const old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ try{
+  process.env.GEMINI_API_KEY='fake';process.env.GEMINI_MODEL='gemini-3.1-flash-lite';process.env.ME_NOTES_AI_PROVIDER='gemini';process.env.ME_NOTES_AI_ENABLED='false';
+  const bodies=[];
+  const opts={fetcher:async(url,req)=>{bodies.push(req.body);return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({saving:'Zarur xarajatlarni saqlang.',record:'Yozuvlarni muntazam kiriting.',share:'Xarajat ulushini tekshiring.'})}]}}]})};}};
+  const db={execute:async()=>({rowsAffected:1})};
+  const a=await C.freeAdvice(db,'PRIVATE_UID',{topAdvice:[{kind:'saving',category:'SECRET_NAME',monthly:987654321}]},opts);
+  const b=await C.freeAdvice(db,'ANOTHER_UID',{topAdvice:[{kind:'record'}]},opts);
+  assert.equal(bodies[0],bodies[1]);assert.ok(!/PRIVATE_UID|SECRET_NAME|987654321/.test(bodies[0]));
+  assert.deepEqual(a.tips,['Zarur xarajatlarni saqlang.']);assert.deepEqual(b.tips,['Yozuvlarni muntazam kiriting.']);
+  await assert.rejects(C.freeAdvice({execute:async()=>({rowsAffected:0})},'u',{},opts),/ishlatilgan/);
+  assert.equal(bodies.length,2);
+ }finally{for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}}
+});

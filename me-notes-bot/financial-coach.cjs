@@ -132,4 +132,29 @@ async function aiAdvice(db,uid,report,{fetcher=fetch}={}){
  const ids=[...new Set(decoded.ids.filter(i=>Number.isInteger(i)&&i>=0&&i<data.options.length))].slice(0,5);
  return {explanation:decoded.explanation.slice(0,600),recommended:ids.map(i=>report.advice[i]),notice:'AI tavsiyasi; raqamlar dasturda hisoblangan, hech narsa avtomatik o‘zgartirilmaydi.'};
 }
-module.exports={coach,load,monthScope,offset,init,aiAvailable,aggregateForAI,aiAdvice};
+// Free-tier coach: a fixed, public educational prompt. No report, identity, amount,
+// category name, note or user-specific signal is included in the outbound request.
+const FREE_TOPICS=['deficit','record','saving','share','add','unused','trend','limit'];
+const FREE_PROMPT='Write one short general Uzbek (Latin script) budgeting tip for EACH of these fixed topics: deficit, record, saving, share, add, unused, trend, limit. Return one JSON object whose keys are exactly those topic names and whose values are single sentences under 140 characters. No figures, personal references, specific people, account data, investment advice or automatic changes. Protect necessary expenses. These are generic educational templates, not a personal financial analysis.';
+function freeAvailable(){return Pro.provider()==='gemini'&&!!process.env.GEMINI_API_KEY&&!Pro.publicEnabled();}
+async function freeAdvice(db,uid,report,{fetcher=fetch}={}){
+ if(!freeAvailable())throw Error('Gemini Free sinovi mavjud emas.');
+ const model=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite';
+ if(!/^[a-zA-Z0-9._-]+$/.test(model))throw Error('AI modeli sozlanmagan.');
+ const day=F.today();
+ const claim=await db.execute({sql:"INSERT OR IGNORE INTO mn_coach_ai_usage(uid,day) SELECT ?,? WHERE (SELECT COUNT(*) FROM mn_coach_ai_usage WHERE day=?)<100",args:[uid,day,day]});
+ if(!claim.rowsAffected)throw Error('Bugungi AI murabbiy sinovi ishlatilgan. Oddiy maslahatlar mavjud.');
+ let r;
+ try{r=await fetcher('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},signal:AbortSignal.timeout(30000),body:JSON.stringify({contents:[{parts:[{text:FREE_PROMPT}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:700,...(/^gemini-3(?:[.-]|$)/.test(model)?{thinkingConfig:{thinkingLevel:'MINIMAL'}}:{})}})});}catch(_){throw Error('Gemini javob bermadi. Oddiy maslahatlar mavjud.');}
+ if(!r.ok)throw Error('Gemini sinovi bajarilmadi (HTTP '+r.status+').');
+ let decoded;
+ try{const x=await r.json();decoded=JSON.parse((x.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join(''));}catch(_){throw Error('Gemini javobi noto‘g‘ri.');}
+ const clean={};
+ for(const key of FREE_TOPICS){const v=decoded?.[key];if(typeof v==='string'&&v.trim()&&v.length<=180&&!/[0-9<>]/.test(v))clean[key]=v.trim();}
+ const selected=[...new Set((report?.topAdvice||[]).slice(0,3).map(a=>a.kind))];
+ const topics=selected.length?selected:['record','saving','share'];
+ const tips=topics.filter(k=>clean[k]).map(k=>clean[k]).slice(0,3);
+ if(!tips.length)throw Error('Gemini mos maslahat qaytarmadi.');
+ return {tips,notice:'Gemini umumiy tavsiyalari. Sizning ma’lumotlaringiz Google’ga yuborilmadi; mavzular ME Notes ichida tanlandi.'};
+}
+module.exports={coach,load,monthScope,offset,init,aiAvailable,aggregateForAI,aiAdvice,freeAvailable,freeAdvice};
