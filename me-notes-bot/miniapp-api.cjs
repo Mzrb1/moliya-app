@@ -4,6 +4,7 @@ const F=require('../me-notes-sahifalab/finance-core.js');
 const {validateInitData}=require('./miniapp-auth.cjs');
 const {closedMonthPermitted,monthOfDay,monthRange}=require('./month-guard.cjs');
 const early=require('./early-access.cjs');
+const Coach=require('./financial-coach.cjs');
 const admin=require('./admin-access.cjs');
 const backup=require('./automatic-backup.cjs');
 const {erase}=require('./account-erasure.cjs');
@@ -450,6 +451,13 @@ function makeFinanceApi({db,botToken,ensure}){
    }
    if(req.method==='GET'&&req.url==='/api/v1/workspaces'){
     json(res,200,{ok:true,...await workspaces(uid)},headers);return true;
+   }
+   if(req.method==='GET'&&req.url?.startsWith('/api/v1/coach?')){
+    const u=new URL(req.url,'https://localhost');
+    const w=await owned(uid,u.searchParams.get('workspace'));
+    const prefs=await preferences(w);
+    const report=await Coach.load(db,uid,w.id,prefs.categories.expense);
+    json(res,200,{ok:true,report},headers);return true;
    }
    if(req.method==='GET'&&req.url?.startsWith('/api/v1/ledger?')){
     const u=new URL(req.url,'https://localhost');
