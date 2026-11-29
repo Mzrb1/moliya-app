@@ -246,10 +246,10 @@ async function adminVoiceProbe(update,uid,w,chat){
  const r=await pro.reserve(db,{uid,workspaceId:w.id,updateId:update.update_id,limit:3,period,dailyCap:100});
  if(r==='duplicate')return;
  if(r!=='reserved'){await send(chat,'Bugungi AI sinov limiti tugadi.');return;}
- let transcript=null;
- try{transcript=await pro.transcribe({api,token,voice,key,model});}catch(_){}
+ let transcript=null,diagnostic='UNKNOWN';
+ try{transcript=await pro.transcribe({api,token,voice,key,model});}catch(e){diagnostic=/^[A-Z0-9_]+$/.test(e.voiceCode||'')?e.voiceCode:'UNKNOWN';console.warn('ME Notes AI voice probe:',diagnostic);}
  await db.execute({sql:"UPDATE mn_ai_voice_requests SET state='done',transcript=NULL WHERE uid=? AND update_id=?",args:[uid,update.update_id]});
- await send(chat,transcript?'✅ Gemini ovozni tushundi (sinov):\n'+transcript+'\n\nHech qanday moliyaviy yozuv saqlanmadi.':'⚠️ Gemini ovozni aniqlay olmadi yoki so‘rov bajarilmadi. Hech narsa saqlanmadi. /ai_voice_test');
+ await send(chat,transcript?'✅ Gemini ovozni tushundi (sinov):\n'+transcript+'\n\nHech qanday moliyaviy yozuv saqlanmadi.':'⚠️ Gemini ovozni aniqlay olmadi yoki so‘rov bajarilmadi. Hech narsa saqlanmadi. Xato kodi: '+diagnostic+'\n/ai_voice_test');
 }
 async function handleVoice(update,uid,w,chat){
  if(administrator.isAdmin(uid)&&(aiVoiceProbes.get(uid)||0)>Date.now()){
