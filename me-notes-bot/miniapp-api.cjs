@@ -489,9 +489,10 @@ function makeFinanceApi({db,botToken,ensure}){
     const u=new URL(req.url,'https://localhost');
     const w=await owned(uid,u.searchParams.get('workspace'));
     const prefs=await preferences(w);
-    const report=await Coach.load(db,uid,w.id,prefs.categories.expense);
+    const day=F.today(),month=u.searchParams.get('month')||day.slice(0,7);
+    const report=await Coach.load(db,uid,w.id,prefs.categories.expense,day,month);
     const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid);
-    json(res,200,{ok:true,report,provider:Pro.provider(),provider_name:Pro.providerName(),ai_available:Coach.aiAvailable()&&!!(paid.pro||legacy?.free_forever||admin.isAdmin(uid))},headers);return true;
+    json(res,200,{ok:true,report,provider:Pro.provider(),provider_name:Pro.providerName(),ai_available:month===day.slice(0,7)&&Coach.aiAvailable()&&!!(paid.pro||legacy?.free_forever||admin.isAdmin(uid))},headers);return true;
    }
    if(req.method==='POST'&&req.url==='/api/v1/coach-ai'){
     const body=await readJson(req);
@@ -499,7 +500,9 @@ function makeFinanceApi({db,botToken,ensure}){
     const w=await owned(uid,body.workspace);
     const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid);
     if(!paid.pro&&!legacy?.free_forever&&!admin.isAdmin(uid))throw Error('AI murabbiy Pro tarifida mavjud.');
-    const prefs=await preferences(w),report=await Coach.load(db,uid,w.id,prefs.categories.expense);
+    const day=F.today();
+    if(body.month&&body.month!==day.slice(0,7))throw Error('AI tahlili faqat joriy oy uchun mavjud.');
+    const prefs=await preferences(w),report=await Coach.load(db,uid,w.id,prefs.categories.expense,day);
     const advice=await Coach.aiAdvice(db,uid,report);
     json(res,200,{ok:true,advice},headers);return true;
    }
