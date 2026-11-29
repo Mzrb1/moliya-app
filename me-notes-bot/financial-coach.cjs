@@ -64,9 +64,22 @@ function coach({rows,categories=[],budgets={},firstDay,today=F.today()}){
  else if(!monthly)advice.push(...weeklyAdvice);
  const priority={record:0,deficit:0,limit:1,trend:2,saving:3,add:4,share:5,unused:6};
  const topAdvice=[...advice].sort((a,b)=>(priority[a.kind]??99)-(priority[b.kind]??99)||(b.monthly||0)-(a.monthly||0)).slice(0,5);
+ const shortAdvice=topAdvice.slice(0,3).map(a=>{
+  const name=a.category||'';
+  switch(a.kind){
+   case 'deficit': return 'Chiqim kirimdan ko‘p. Oldingi jamg‘arma va yozilmagan kirimlarni tekshiring.';
+   case 'record': return 'Kirimlarni ham yozib boring.';
+   case 'saving': return name+': imkon bo‘lsa 25% tejang ('+F.money(a.monthly)+'/oy, taxmin). Zarur xarajatlarni saqlang.';
+   case 'share': return name+': xarajatlarning '+a.share+'%. Sababini ko‘rib chiqing.';
+   case 'add': return name+' uchun alohida bo‘lim ochishni ko‘rib chiqing.';
+   case 'unused': return name+' bo‘limi kerakligini tekshiring.';
+   case 'trend': return name+' xarajati '+a.percent+'% oshgan. Sababini tekshiring.';
+   default: return a.text;
+  }
+ });
  const habits=levels[5].open?periods[0].categories.filter(x=>periods.slice(1,3).every(p=>p.categories.some(c=>c.name===x.name))).map(x=>({category:x.name,average:Math.round(periods.slice(0,3).reduce((n,p)=>n+(p.categories.find(c=>c.name===x.name)?.amount||0),0)/3)})):null;
  const longTerm=levels[6].open?{averageNet:Math.round(periods.reduce((n,p)=>n+p.net,0)/6),monthly:periods.map(p=>p.net).reverse()}:null;
- return {age,levels,weekly:levels[1].open?week:null,weeklyAdvice,fortnight:early?fortnight:null,current:monthly?current:null,previous:compare?previous:null,advice,topAdvice,habits,longTerm,criteria:'7 kun: kamida 2 faol kun. 15 kun: kamida 8 yozuv, 5 faol kun va xarajat. 30 kun: kamida 10 yozuv, 7 faol kun, kirim va chiqim. Faqat yakunlangan kunlar; yozilmagan pul hisobga olinmaydi.'};
+ return {age,levels,weekly:levels[1].open?week:null,weeklyAdvice,fortnight:early?fortnight:null,current:monthly?current:null,previous:compare?previous:null,advice,topAdvice,shortAdvice,habits,longTerm,criteria:'7 kun: kamida 2 faol kun. 15 kun: kamida 8 yozuv, 5 faol kun va xarajat. 30 kun: kamida 10 yozuv, 7 faol kun, kirim va chiqim. Faqat yakunlangan kunlar; yozilmagan pul hisobga olinmaydi.'};
 }
 async function load(db,uid,wid,categories,today=F.today()){
  const [q,first,budget]=await db.batch([
