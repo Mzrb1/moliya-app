@@ -38,11 +38,13 @@ async function hasConsent(db,uid){
  const q=await db.execute({sql:'SELECT 1 FROM mn_ai_consent WHERE uid=?',args:[String(uid)]});return !!q.rows.length;
 }
 // Reserve usage before invoking a billable API. Transaction protects against concurrent requests.
-async function reserve(db,{uid,updateId,workspaceId,limit,period=voicePeriod(),now=Date.now()}){
+async function reserve(db,{uid,updateId,workspaceId,limit,dailyCap=100,period=voicePeriod(),now=Date.now()}){
  const tx=await db.transaction('write');
  try{
   const existing=await tx.execute({sql:'SELECT state FROM mn_ai_voice_requests WHERE update_id=?',args:[updateId]});
   if(existing.rows.length){await tx.rollback();return 'duplicate';}
+  const daily=await tx.execute({sql:'SELECT COUNT(*) AS n FROM mn_ai_voice_requests WHERE created_ms>=?',args:[now-86400000]});
+  if(Number(daily.rows[0]?.n||0)>=dailyCap){await tx.rollback();return 'capacity';}
   await tx.execute({sql:'INSERT OR IGNORE INTO mn_ai_voice_usage(uid,period,used) VALUES(?,?,0)',args:[uid,period]});
   const q=await tx.execute({sql:'UPDATE mn_ai_voice_usage SET used=used+1 WHERE uid=? AND period=? AND used<?',args:[uid,period,limit]});
   if(q.rowsAffected!==1){await tx.rollback();return 'limit';}
