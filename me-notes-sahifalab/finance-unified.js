@@ -1011,6 +1011,18 @@ async function openCoach(){
   for(const [i,x] of m.categories.entries()){const o=el('option','',x.name+' · '+money(x.amount));o.value=String(i);select.append(o);}
   const draw=()=>{const x=m.categories[Number(select.value)];if(!x)return;const p=Number(range.value),s=Math.floor(x.amount*p/100);out.replaceChildren(line('Kamaytirish',p+'%'),line('Oyiga',money(s)),line('Yiliga',money(s*12)),el('p','tiny','Bu kafolat emas, bir xil xarajat va tejash davom etishi sharti bilan. Zarur xarajatlarni qisqartirmang.'));};
   select.addEventListener('change',draw);range.addEventListener('input',draw);host.append(select,range,out);draw();
+  const aiButton=el('button','btn gap-top','✨ Gemini bilan chuqur tahlil'),aiOut=el('div','gap-top');aiButton.type='button';aiButton.disabled=!result.ai_available;
+  host.append(el('h3','gap-top','AI Pro murabbiy'),el('p','tiny',result.ai_available?'Google Gemini’ga umumlashtirilgan summalar yuboriladi. Ism, Telegram ID, izohlar va maxsus bo‘lim nomlari yuborilmaydi.':'AI Pro imkoniyati hozircha faol emas. Oddiy maslahatlar ishlaydi.'),aiButton,aiOut);
+  aiButton.addEventListener('click',async()=>{
+   if(state.active!==wid||seq!==coachRequest)return;
+   if(!confirm('Google Gemini’ga anonimlashtirilgan moliyaviy jami raqamlarni yuborishga rozimisiz?'))return;
+   aiButton.disabled=true;aiOut.replaceChildren(el('p','tiny','AI tahlil qilmoqda…'));
+   try{const ans=await request('/coach-ai',{method:'POST',body:{workspace:wid,consent:true}});if(state.active!==wid||seq!==coachRequest)return;
+    aiOut.replaceChildren(el('p','tiny',ans.advice.explanation));for(const a of ans.advice.recommended){aiOut.append(el('p','tiny',a.text));if(a.kind==='saving')aiOut.append(line('Oyiga',money(a.monthly)),line('Yiliga',money(a.annual)));}
+    aiOut.append(el('p','tiny',ans.advice.notice));
+   }catch(e){if(state.active===wid&&seq===coachRequest)aiOut.replaceChildren(el('p','notice',e.message||'AI javob bermadi.'));}
+   finally{aiButton.disabled=false;}
+  });
  }catch(e){if(seq===coachRequest&&state.active===wid)host.replaceChildren(el('p','notice','Tahlil ochilmadi. Internetni tekshirib, qayta urinib ko‘ring.'));}
 }
 function setup(){
