@@ -492,7 +492,16 @@ function makeFinanceApi({db,botToken,ensure}){
     const day=F.today(),month=u.searchParams.get('month')||day.slice(0,7);
     const report=await Coach.load(db,uid,w.id,prefs.categories.expense,day,month);
     const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid);
-    json(res,200,{ok:true,report,provider:Pro.provider(),provider_name:Pro.providerName(),ai_available:month===day.slice(0,7)&&Coach.aiAvailable()&&!!(paid.pro||legacy?.free_forever||admin.isAdmin(uid))},headers);return true;
+    json(res,200,{ok:true,report,free_ai_available:admin.isAdmin(uid)&&Coach.freeAvailable()&&month===day.slice(0,7),provider:Pro.provider(),provider_name:Pro.providerName(),ai_available:month===day.slice(0,7)&&Coach.aiAvailable()&&!!(paid.pro||legacy?.free_forever||admin.isAdmin(uid))},headers);return true;
+   }
+   if(req.method==='POST'&&req.url==='/api/v1/coach-free'){
+    if(!admin.isAdmin(uid)||!Coach.freeAvailable())throw forbidden('Gemini Free faqat administrator sinovida mavjud.');
+    const body=await readJson(req);
+    const w=await owned(uid,body.workspace),day=F.today();
+    if(body?.consent!==true||body?.adult!==true||body.month!==day.slice(0,7))throw Error('Joriy oy va sinov roziligi kerak.');
+    const prefs=await preferences(w),report=await Coach.load(db,uid,w.id,prefs.categories.expense,day);
+    const advice=await Coach.freeAdvice(db,uid,report);
+    json(res,200,{ok:true,advice},headers);return true;
    }
    if(req.method==='POST'&&req.url==='/api/v1/coach-ai'){
     const body=await readJson(req);
