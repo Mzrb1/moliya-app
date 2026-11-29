@@ -997,43 +997,50 @@ async function openCoach(){
   const result=await request('/coach?workspace='+encodeURIComponent(wid));
   if(seq!==coachRequest||state.active!==wid)return;
   const r=result.report;
-  host.replaceChildren(el('p','tiny','Faqat tasdiqlangan server yozuvlari. '+r.criteria));
+  const m=r.current||r.fortnight||r.weekly;
+  const projected=!r.current,n=r.current?30:r.fortnight?15:7;
+  host.replaceChildren(el('p','tiny','Mahalliy tahlil · AI ishlatilmagan'));
+  if(m){
+   host.append(el('h3','gap-top',n+' kunlik tahlil'),line('Kirim',money(m.income)),line('Chiqim',money(m.expense)),line('Farq',money(m.net)));
+   if(r.shortAdvice?.length){
+    host.append(el('h3','gap-top','Asosiy maslahatlar'));
+    for(const [i,s] of r.shortAdvice.entries())host.append(el('p','tiny',(i+1)+'. '+s));
+   }
+  }else host.append(el('p','notice','7 kun va kamida 2 faol kun kerak.'));
+  const details=el('details','report-more');details.append(el('summary','','Batafsil tahlil va bosqichlar'));host.append(details);
   const levels=el('details','report-more');levels.append(el('summary','','Bosqichlar · '+r.age+' kun'));
+  levels.append(el('p','tiny',r.criteria));
   for(const l of r.levels)levels.append(line(l.day+'-kun · '+l.name,l.open?'Ochiq':'Hali yopiq'));
-  host.append(levels);
-  if(r.weekly){
-   host.append(el('h3','gap-top','Haftalik tahlil'),line('Daromad',money(r.weekly.income)),line('Xarajat',money(r.weekly.expense)),line('Hisobiy farq',money(r.weekly.net)));
-   for(const a of r.weeklyAdvice||[])host.append(el('p','tiny',a.text));
+  details.append(levels);
+  if(r.weekly&&n!==7){
+   details.append(el('h3','gap-top','Haftalik tahlil'),line('Daromad',money(r.weekly.income)),line('Xarajat',money(r.weekly.expense)),line('Hisobiy farq',money(r.weekly.net)));
+   for(const a of r.weeklyAdvice||[])details.append(el('p','tiny',a.text));
   }
-  const m=r.current||r.fortnight;
-  if(!m){host.append(el('p','notice','15 kunlik optimallashtirish uchun kamida 8 yozuv, 5 faol kun va xarajat kerak. Hisob-kitoblarni muntazam davom ettiring.'));return;}
-  const projected=!r.current;
-  host.append(el('h3','gap-top',(projected?'15 kunlik dastlabki tahlil · ':'30 kunlik tahlil · ')+m.from+' — '+m.to),line('Daromad',money(m.income)),line('Xarajat',money(m.expense)),line('Hisobiy farq',money(m.net)),line('Tejash ulushi',m.savingRate===null?'—':m.savingRate+'%'));
-  for(const x of m.categories){const b=el('div','report-compact-row');b.append(line(x.name,money(x.amount)+' · '+x.share+'%'),reportBar(x.amount,m.expense||1,'#16865c','Xarajat'));host.append(b);}
-  if(r.topAdvice?.length){
-   host.append(el('h3','gap-top','⭐ Birinchi navbatda e’tibor bering'));
-   for(const a of r.topAdvice){const b=el('div','line');b.append(el('p','tiny',a.text));if(a.kind==='saving')b.append(line('Oyiga tejash ssenariysi',money(a.monthly)));host.append(b);}
-  }
-  host.append(el('h3','gap-top','Tavsiyalar'));
-  for(const a of r.advice){const b=el('div','line');b.append(el('p','tiny',a.text));if(a.kind==='saving')b.append(line('Oyiga tejash',money(a.monthly)),line('Yiliga tejash ssenariysi',money(a.annual)));host.append(b);}
+  if(!m)return;
+  details.append(el('p','tiny',m.from+' — '+m.to),line('Tejash ulushi',m.savingRate===null?'—':m.savingRate+'%'));
+  for(const x of m.categories){const b=el('div','report-compact-row');b.append(line(x.name,money(x.amount)+' · '+x.share+'%'),reportBar(x.amount,m.expense||1,'#16865c','Xarajat'));details.append(b);}
+  details.append(el('h3','gap-top','Barcha tavsiyalar'));
+  for(const a of r.advice){const b=el('div','line');b.append(el('p','tiny',a.text));if(a.kind==='saving')b.append(line('Oyiga tejash',money(a.monthly)),line('Yiliga tejash ssenariysi',money(a.annual)));details.append(b);}
+  if(n===7)return;
   if(r.previous){
-   host.append(el('h3','gap-top','Oldingi 30 kun bilan solishtirish'),line('Oldingi xarajat',money(r.previous.expense)),line('Xarajat farqi',money(m.expense-r.previous.expense)));
+   details.append(el('h3','gap-top','Oldingi 30 kun bilan solishtirish'),line('Oldingi xarajat',money(r.previous.expense)),line('Xarajat farqi',money(m.expense-r.previous.expense)));
    const names=[...new Set([...m.categories,...r.previous.categories].map(x=>x.name))];
-   for(const name of names){const n=m.categories.find(x=>x.name===name)?.amount||0,p=r.previous.categories.find(x=>x.name===name)?.amount||0;const row=el('div','line');row.append(line(name,money(n-p)),el('p','tiny',money(p)+' → '+money(n)+(p?' · '+((n-p)/p*100).toFixed(1)+'%':'')));host.append(row);}
+   for(const name of names){const n=m.categories.find(x=>x.name===name)?.amount||0,p=r.previous.categories.find(x=>x.name===name)?.amount||0;const row=el('div','line');row.append(line(name,money(n-p)),el('p','tiny',money(p)+' → '+money(n)+(p?' · '+((n-p)/p*100).toFixed(1)+'%':'')));details.append(row);}
   }
-  if(r.habits){host.append(el('h3','gap-top','90 kunlik odatlar'));for(const x of r.habits)host.append(line(x.category,money(x.average)+' / oy'));}
-  if(r.longTerm)host.append(el('h3','gap-top','180 kunlik rejalashtirish'),line('O‘rtacha oylik hisobiy farq',money(r.longTerm.averageNet)));
-  host.append(el('h3','gap-top','Tejash kalkulyatori'),el('p','tiny',projected?'15 kunlik xarajatni ikki baravar qilib 30 kunlik ssenariy hisoblanadi. Bu haqiqiy oylik xarajat emas.':'Oxirgi 30 kunlik xarajat asosida hisoblanadi.'));
+  if(r.habits){details.append(el('h3','gap-top','90 kunlik odatlar'));for(const x of r.habits)details.append(line(x.category,money(x.average)+' / oy'));}
+  if(r.longTerm)details.append(el('h3','gap-top','180 kunlik rejalashtirish'),line('O‘rtacha oylik hisobiy farq',money(r.longTerm.averageNet)));
+  const calc=el('details','report-more');calc.append(el('summary','','Tejash kalkulyatori'));host.append(calc);
+  calc.append(el('p','tiny',projected?'15 kunlik xarajatni ikki baravar qilib 30 kunlik ssenariy hisoblanadi. Bu haqiqiy oylik xarajat emas.':'Oxirgi 30 kunlik xarajat asosida hisoblanadi.'));
   const select=el('select'),range=el('input'),out=el('div','gap-top');
   select.setAttribute('aria-label','Xarajat bo‘limi');range.type='range';range.min='5';range.max='60';range.step='5';range.value='25';range.setAttribute('aria-label','Kamaytirish foizi');
   for(const [i,x] of m.categories.entries()){const o=el('option','',x.name+' · '+money(x.amount));o.value=String(i);select.append(o);}
   const draw=()=>{const x=m.categories[Number(select.value)];if(!x)return;const p=Number(range.value),s=Math.floor(x.amount*(projected?2:1)*p/100);out.replaceChildren(line('Kamaytirish',p+'%'),line('Oyiga',money(s)),line('Yiliga',money(s*12)),el('p','tiny','Bu kafolat emas, bir xil xarajat va tejash davom etishi sharti bilan. Zarur xarajatlarni qisqartirmang.'));
    const chart=el('div');chart.setAttribute('role','img');chart.setAttribute('aria-label','12 oylik jamg‘arma ssenariysi: '+money(s*12));chart.style.cssText='display:flex;align-items:end;gap:4px;height:100px;padding-top:8px';
    for(let i=1;i<=12;i++){const col=el('div');col.style.cssText='flex:1;min-width:0;display:flex;flex-direction:column;justify-content:end;height:100%;align-items:stretch';const bar=el('div');bar.style.cssText='background:#16865c;border-radius:4px 4px 0 0;height:'+(s?i/12*80:0)+'%';bar.title=money(s*i);const lab=el('span','tiny',String(i));lab.style.textAlign='center';col.append(bar,lab);chart.append(col);}out.append(chart);};
-  select.addEventListener('change',draw);range.addEventListener('input',draw);host.append(select,range,out);draw();
-  if(projected){host.append(el('p','notice','30 kunlik chuqur tahlil uchun yetarli yozuv to‘plashda davom eting.'));return;}
+  select.addEventListener('change',draw);range.addEventListener('input',draw);calc.append(select,range,out);draw();
+  if(projected)return;
   const aiButton=el('button','btn gap-top','✨ AI bilan chuqur tahlil'),aiOut=el('div','gap-top');aiButton.type='button';aiButton.disabled=!result.ai_available;
-  host.append(el('h3','gap-top','AI Pro murabbiy'),el('p','tiny',result.ai_available?''+(result.provider_name||'AI')+' xizmatiga umumlashtirilgan summalar yuboriladi. Ism, Telegram ID, izohlar va maxsus bo‘lim nomlari yuborilmaydi.':'AI Pro imkoniyati hozircha faol emas. Oddiy maslahatlar ishlaydi.'),aiButton,aiOut);
+  details.append(el('h3','gap-top','AI Pro murabbiy'),el('p','tiny',result.ai_available?''+(result.provider_name||'AI')+' xizmatiga umumlashtirilgan summalar yuboriladi. Ism, Telegram ID, izohlar va maxsus bo‘lim nomlari yuborilmaydi.':'AI Pro imkoniyati hozircha faol emas. Oddiy maslahatlar ishlaydi.'),aiButton,aiOut);
   aiButton.addEventListener('click',async()=>{
    if(state.active!==wid||seq!==coachRequest)return;
    if(!confirm('18 yoshga to‘lganingizni va '+(result.provider_name||'AI')+' xizmatiga umumlashtirilgan moliyaviy raqamlarni yuborishga roziligingizni tasdiqlaysizmi?'))return;
