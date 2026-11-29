@@ -379,7 +379,7 @@ async function handleMessage(update){
   let msg='💡 Moliyaviy murabbiy — '+w.name+'\n'+cal.month+' · Oylik hisob\nKirim: '+F.money(cal.income)+'\nChiqim: '+F.money(cal.expense)+'\nHisobiy qoldiq: '+F.money(cal.net);
   if(period){
    const n=r.current?30:r.fortnight?15:7;
-   msg+='\n\nMaslahatlar · '+n+' kun ('+period.from+' — '+period.to+')\nBugungi yozuvlar bu tahlilga kirmaydi.';
+   msg+='\n\nMaslahatlar · '+n+' kun ('+period.from+' — '+period.to+')\nMaslahat faqat shu davr yozuvlariga asoslangan.';
    if(r.shortAdvice?.length)msg+='\n\n'+r.shortAdvice.map((s,i)=>(i+1)+'. '+s).join('\n');
   }else msg+='\n'+(r.future?'Kelajak oy uchun maslahat hali mavjud emas.':'Maslahat uchun 7 kun va kamida 2 faol kun kerak.');
   await send(chat_id,msg.slice(0,3900)+'\nTo‘liq tahlil va kalkulyator: Mini App → Hisobot → Moliyaviy murabbiy.');return;
