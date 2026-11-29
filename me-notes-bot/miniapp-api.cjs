@@ -38,11 +38,11 @@ function json(res,status,data,headers={}){
  res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers});
  res.end(JSON.stringify(data));
 }
-async function readJson(req){
+async function readJson(req,maxBytes=40000){
  let body='',size=0;
  for await(const chunk of req){
   size+=chunk.length;
-  if(size>40000)throw Error('Xabar juda katta');
+  if(size>maxBytes)throw Error('Xabar juda katta');
   body+=chunk;
  }
  return JSON.parse(body);
@@ -423,6 +423,33 @@ function makeFinanceApi({db,botToken,ensure}){
    // The Telegram name comes only from signature-validated initData, never from arbitrary body input.
    const rawUser=new URLSearchParams(req.headers['x-telegram-init-data']).get('user');
    if(rawUser){try{const signedUser=JSON.parse(rawUser);if(String(signedUser?.id)===uid)await admin.capture(db,signedUser);}catch(e){console.error('Telegram name cache failed:',String(e.message).slice(0,80));}}
+   if(req.method==='GET'&&req.url==='/api/v1/voice-status'){
+    const paid=await Pro.status(db,uid),legacy=await early.status(db,uid);
+    const limit=Pro.voiceLimit(paid.pro||legacy?.free_forever||admin.isAdmin(uid));
+    const period=Pro.voicePeriod();
+    const usage=await db.execute({sql:'SELECT used FROM mn_ai_voice_usage WHERE uid=? AND period=?',args:[uid,period]});
+    json(res,200,{ok:true,enabled:Pro.publicEnabled(),pilot:admin.isAdmin(uid)&&!!process.env.GEMINI_API_KEY,limit,left:Math.max(0,limit-Number(usage.rows[0]?.used||0))},headers);return true;
+   }
+   if(req.method==='POST'&&req.url==='/api/v1/voice-preview'){
+    const enabled=Pro.publicEnabled(),pilot=!enabled&&admin.isAdmin(uid)&&!!process.env.GEMINI_API_KEY;
+    if(!enabled&&!pilot)throw Error('Ovozli AI hozircha o‘chiq.');
+    const input=await readJson(req,1300000);
+    if(input.consent!==true||pilot&&input.synthetic!==true)throw Error('Ovozli tahlil uchun rozilik zarur.');
+    const w=await owned(uid,input.workspace);
+    if(typeof input.request_id!=='string'||!/^[a-zA-Z0-9_-]{16,80}$/.test(input.request_id)||typeof input.audio!=='string'||input.audio.length>1280060||!/^[A-Za-z0-9+/]+={0,2}$/.test(input.audio))throw Error('Audio formati noto‘g‘ri.');
+    const bytes=Buffer.from(input.audio,'base64');Pro.validateWav(bytes);
+    const paid=await Pro.status(db,uid),legacy=await early.status(db,uid);
+    const limit=pilot?3:Pro.voiceLimit(paid.pro||legacy?.free_forever||admin.isAdmin(uid)),period=pilot?'mini-probe:'+F.today():Pro.voicePeriod();
+    // Negative namespace is disjoint from Telegram update IDs.
+    const rid=-1-createHash('sha256').update('mini-voice:'+uid+':'+input.request_id).digest().readUIntBE(0,6);
+    const reservation=await Pro.reserve(db,{uid,updateId:rid,workspaceId:w.id,limit,period,dailyCap:100});
+    if(reservation!=='reserved')throw Error(reservation==='duplicate'?'So‘rov avval yuborilgan.':'Ovozli so‘rov limiti tugagan.');
+    let transcript;
+    try{transcript=await Pro.transcribeBytes({bytes,mime:'audio/wav',key:process.env.GEMINI_API_KEY,model:process.env.GEMINI_MODEL||'gemini-3.1-flash-lite'});}
+    catch(e){await db.execute({sql:"UPDATE mn_ai_voice_requests SET state='failed',transcript=NULL WHERE uid=? AND update_id=?",args:[uid,rid]});throw Error('Ovoz tahlili bajarilmadi: '+(e.voiceCode||'UNKNOWN'));}
+    await db.execute({sql:"UPDATE mn_ai_voice_requests SET state='done',transcript=NULL WHERE uid=? AND update_id=?",args:[uid,rid]});
+    json(res,200,{ok:true,transcript,pilot},headers);return true;
+   }
    if(req.method==='GET'&&req.url==='/api/v1/account-status'){
     const membership=await early.status(db,uid);
     const copies=await backup.list(db,uid);
