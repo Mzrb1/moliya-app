@@ -298,7 +298,7 @@ async function flush({refresh=true}={}){
  }
 }
 function chooseView(name){
- if(name!=='home'&&(voiceJob||voicePending))cancelVoice('Sahifa o‘zgardi. Ovozli yozuv to‘xtatildi.');
+ if(name!=='home'&&typeof voiceJob!=='undefined'&&(voiceJob||voicePending))cancelVoice('Sahifa o‘zgardi. Ovozli yozuv to‘xtatildi.');
  state.views=name;
  for(const view of ['home','records','budget','report','settings'])$('view-'+view).classList.toggle('hidden',view!==name);
  document.querySelectorAll('.bottom [data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===name));
