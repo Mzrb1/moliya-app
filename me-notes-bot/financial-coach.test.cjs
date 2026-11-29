@@ -38,3 +38,21 @@ test('AI aggregate excludes notes, identities and custom category labels',()=>{
  const raw=JSON.stringify(C.aggregateForAI(r));
  assert.ok(!raw.includes('Private client name'));assert.ok(!raw.includes('Secret note'));
 });
+
+test('weekly advice reflects recorded deficit without assuming debt',()=>{
+ const rows=[{day:C.offset(today,-3),kind:'income',category:'Maosh',amount:1940000},{day:C.offset(today,-2),kind:'expense',category:'Transport',amount:2085000}];
+ const r=C.coach({today,firstDay:C.offset(today,-7),rows});
+ assert.equal(r.weekly.net,-145000);assert.ok(r.weeklyAdvice.some(a=>a.kind==='deficit'&&a.text.includes('qarzdorlik degani emas')));assert.equal(r.fortnight,null);
+});
+test('15-day optimization requires sufficient data and labels projections',()=>{
+ const rows=Array.from({length:8},(_,i)=>({day:C.offset(today,-15+i),kind:'expense',category:'Transport',amount:10000,note:'taksi'}));
+ const r=C.coach({today,firstDay:C.offset(today,-15),rows});
+ assert.equal(r.current,null);assert.equal(r.fortnight.expense,80000);assert.equal(r.fortnight.savingRate,null);
+ assert.ok(r.advice.some(a=>a.kind==='record'));
+ assert.equal(r.advice.find(a=>a.kind==='saving').monthly,40000);
+ assert.equal(r.advice.find(a=>a.kind==='saving').annual,480000);
+ assert.ok(r.levels.find(l=>l.day===15).open);
+ assert.equal(C.coach({today,firstDay:C.offset(today,-15),rows:rows.slice(0,4)}).fortnight,null);
+ assert.equal(C.coach({today,firstDay:C.offset(today,-14),rows}).fortnight,null);
+ assert.throws(()=>C.aggregateForAI(r),/30 kun/);
+});
