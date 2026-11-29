@@ -2,6 +2,9 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createClient}=require('@libsql/client');
 const P=require('./ai-pro.cjs');
+const {mkdtempSync,rmSync}=require('node:fs');
+const {tmpdir}=require('node:os');
+const {join}=require('node:path');
 test('Stars payload binds user, amount and currency',()=>{
  const p={invoice_payload:P.paymentPayload('123'),currency:'XTR',total_amount:120};
  assert.equal(P.validPayment('123',p),true);
@@ -26,7 +29,8 @@ test('Stars duplicate charge never extends expiry; separate users isolated',asyn
  }finally{db.close();}
 });
 test('quota reserves once, enforces free cap, isolates users and checks global cap',async()=>{
- const db=createClient({url:':memory:'});try{
+ const dir=mkdtempSync(join(tmpdir(),'mn-ai-'));
+ const db=createClient({url:'file:'+join(dir,'test.db')});try{
  await P.init(db);const base={uid:'1',workspaceId:'w',limit:5,dailyCap:6,period:'2026-11',now:Date.now()};
  assert.equal(await P.reserve(db,{...base,updateId:1}),'reserved');
  assert.equal(await P.reserve(db,{...base,updateId:1}),'duplicate');
@@ -34,5 +38,5 @@ test('quota reserves once, enforces free cap, isolates users and checks global c
  assert.equal(await P.reserve(db,{...base,updateId:6}),'limit');
  assert.equal(await P.reserve(db,{...base,uid:'2',updateId:7}),'reserved');
  assert.equal(await P.reserve(db,{...base,uid:'3',updateId:8}),'capacity');
- }finally{db.close();}
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
