@@ -45,7 +45,7 @@ function coach({rows,categories=[],budgets={},firstDay,today=F.today()}){
 async function load(db,uid,wid,categories,today=F.today()){
  const [q,first,budget]=await db.batch([
  {sql:'SELECT kind,category,amount,note,day FROM mn_transactions WHERE uid=? AND workspace_id=? AND day>=? AND day<=? ORDER BY day LIMIT 20001',args:[uid,wid,offset(today,-180),today]},
- {sql:'SELECT MAX(MIN(day),MIN(date(created,'+5 hours'))) AS first_day FROM mn_transactions WHERE uid=? AND workspace_id=? AND day<=?',args:[uid,wid,today]},
+ {sql:"SELECT MAX(MIN(day),MIN(date(created,'+5 hours'))) AS first_day FROM mn_transactions WHERE uid=? AND workspace_id=? AND day<=?",args:[uid,wid,today]},
  {sql:'SELECT category,limit_amount FROM mn_budgets WHERE workspace_id=? AND month=?',args:[wid,offset(today,-1).slice(0,7)]}
  ],'read');
  if(q.rows.length>20000)throw Error('Tahlil uchun 20 000 dan ortiq yozuv bor; hisobotni bo‘laklash kerak.');
