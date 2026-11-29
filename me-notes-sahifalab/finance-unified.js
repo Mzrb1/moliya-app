@@ -1001,9 +1001,14 @@ async function openCoach(){
   const levels=el('details','report-more');levels.append(el('summary','','Bosqichlar · '+r.age+' kun'));
   for(const l of r.levels)levels.append(line(l.day+'-kun · '+l.name,l.open?'Ochiq':'Hali yopiq'));
   host.append(levels);
-  if(r.weekly){host.append(el('h3','gap-top','Haftalik tahlil'),line('Daromad',money(r.weekly.income)),line('Xarajat',money(r.weekly.expense)));}
-  if(!r.current){host.append(el('p','notice','Moliyaviy murabbiy uchun yetarli ma’lumot yo‘q. Hisob-kitoblarni muntazam davom ettiring.'));return;}
-  const m=r.current;host.append(el('h3','gap-top',m.from+' — '+m.to),line('Daromad',money(m.income)),line('Xarajat',money(m.expense)),line('Hisobiy farq',money(m.net)),line('Tejash ulushi',m.savingRate===null?'—':m.savingRate+'%'));
+  if(r.weekly){
+   host.append(el('h3','gap-top','Haftalik tahlil'),line('Daromad',money(r.weekly.income)),line('Xarajat',money(r.weekly.expense)),line('Hisobiy farq',money(r.weekly.net)));
+   for(const a of r.weeklyAdvice||[])host.append(el('p','tiny',a.text));
+  }
+  const m=r.current||r.fortnight;
+  if(!m){host.append(el('p','notice','15 kunlik optimallashtirish uchun kamida 8 yozuv, 5 faol kun va xarajat kerak. Hisob-kitoblarni muntazam davom ettiring.'));return;}
+  const projected=!r.current;
+  host.append(el('h3','gap-top',(projected?'15 kunlik dastlabki tahlil · ':'30 kunlik tahlil · ')+m.from+' — '+m.to),line('Daromad',money(m.income)),line('Xarajat',money(m.expense)),line('Hisobiy farq',money(m.net)),line('Tejash ulushi',m.savingRate===null?'—':m.savingRate+'%'));
   for(const x of m.categories){const b=el('div','report-compact-row');b.append(line(x.name,money(x.amount)+' · '+x.share+'%'),reportBar(x.amount,m.expense||1,'#16865c','Xarajat'));host.append(b);}
   if(r.topAdvice?.length){
    host.append(el('h3','gap-top','⭐ Birinchi navbatda e’tibor bering'));
@@ -1018,14 +1023,15 @@ async function openCoach(){
   }
   if(r.habits){host.append(el('h3','gap-top','90 kunlik odatlar'));for(const x of r.habits)host.append(line(x.category,money(x.average)+' / oy'));}
   if(r.longTerm)host.append(el('h3','gap-top','180 kunlik rejalashtirish'),line('O‘rtacha oylik hisobiy farq',money(r.longTerm.averageNet)));
-  host.append(el('h3','gap-top','Tejash kalkulyatori'));
+  host.append(el('h3','gap-top','Tejash kalkulyatori'),el('p','tiny',projected?'15 kunlik xarajatni ikki baravar qilib 30 kunlik ssenariy hisoblanadi. Bu haqiqiy oylik xarajat emas.':'Oxirgi 30 kunlik xarajat asosida hisoblanadi.'));
   const select=el('select'),range=el('input'),out=el('div','gap-top');
   select.setAttribute('aria-label','Xarajat bo‘limi');range.type='range';range.min='5';range.max='60';range.step='5';range.value='25';range.setAttribute('aria-label','Kamaytirish foizi');
   for(const [i,x] of m.categories.entries()){const o=el('option','',x.name+' · '+money(x.amount));o.value=String(i);select.append(o);}
-  const draw=()=>{const x=m.categories[Number(select.value)];if(!x)return;const p=Number(range.value),s=Math.floor(x.amount*p/100);out.replaceChildren(line('Kamaytirish',p+'%'),line('Oyiga',money(s)),line('Yiliga',money(s*12)),el('p','tiny','Bu kafolat emas, bir xil xarajat va tejash davom etishi sharti bilan. Zarur xarajatlarni qisqartirmang.'));
+  const draw=()=>{const x=m.categories[Number(select.value)];if(!x)return;const p=Number(range.value),s=Math.floor(x.amount*(projected?2:1)*p/100);out.replaceChildren(line('Kamaytirish',p+'%'),line('Oyiga',money(s)),line('Yiliga',money(s*12)),el('p','tiny','Bu kafolat emas, bir xil xarajat va tejash davom etishi sharti bilan. Zarur xarajatlarni qisqartirmang.'));
    const chart=el('div');chart.setAttribute('role','img');chart.setAttribute('aria-label','12 oylik jamg‘arma ssenariysi: '+money(s*12));chart.style.cssText='display:flex;align-items:end;gap:4px;height:100px;padding-top:8px';
    for(let i=1;i<=12;i++){const col=el('div');col.style.cssText='flex:1;min-width:0;display:flex;flex-direction:column;justify-content:end;height:100%;align-items:stretch';const bar=el('div');bar.style.cssText='background:#16865c;border-radius:4px 4px 0 0;height:'+(s?i/12*80:0)+'%';bar.title=money(s*i);const lab=el('span','tiny',String(i));lab.style.textAlign='center';col.append(bar,lab);chart.append(col);}out.append(chart);};
   select.addEventListener('change',draw);range.addEventListener('input',draw);host.append(select,range,out);draw();
+  if(projected){host.append(el('p','notice','30 kunlik chuqur tahlil uchun yetarli yozuv to‘plashda davom eting.'));return;}
   const aiButton=el('button','btn gap-top','✨ AI bilan chuqur tahlil'),aiOut=el('div','gap-top');aiButton.type='button';aiButton.disabled=!result.ai_available;
   host.append(el('h3','gap-top','AI Pro murabbiy'),el('p','tiny',result.ai_available?''+(result.provider_name||'AI')+' xizmatiga umumlashtirilgan summalar yuboriladi. Ism, Telegram ID, izohlar va maxsus bo‘lim nomlari yuborilmaydi.':'AI Pro imkoniyati hozircha faol emas. Oddiy maslahatlar ishlaydi.'),aiButton,aiOut);
   aiButton.addEventListener('click',async()=>{
