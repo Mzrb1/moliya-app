@@ -1,5 +1,5 @@
 'use strict';
-const {randomUUID}=require('node:crypto');
+const {randomUUID,randomBytes,createHash}=require('node:crypto');
 const STAR_PRICE=120, CARD_PRICE=18000, DAYS=30, FREE_LIMIT=5, PRO_LIMIT=300;
 const PERIOD_MS=DAYS*86400000;
 function paymentPayload(uid){return 'mnpro:v1:'+String(uid)+':'+randomUUID();}
@@ -11,6 +11,8 @@ async function init(db){
   'CREATE TABLE IF NOT EXISTS mn_pro_star_payments (charge_id TEXT PRIMARY KEY, uid TEXT NOT NULL, payload TEXT NOT NULL, stars INTEGER NOT NULL CHECK(stars=120), paid_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS mn_pro_stars_uid ON mn_pro_star_payments(uid,expires_ms)',
   'CREATE TABLE IF NOT EXISTS mn_pro_refunds(charge_id TEXT PRIMARY KEY,uid TEXT NOT NULL,refunded_ms INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS mn_pro_trial_codes(code_hash TEXT PRIMARY KEY, uid TEXT NOT NULL, plan TEXT NOT NULL CHECK(plan IN (\'free\',\'pro\')), days INTEGER NOT NULL CHECK(days BETWEEN 1 AND 30), redeem_by INTEGER NOT NULL, redeemed_ms INTEGER, expires_ms INTEGER, revoked_ms INTEGER)',
+  'CREATE INDEX IF NOT EXISTS mn_pro_trials_uid ON mn_pro_trial_codes(uid,expires_ms)',
   'CREATE TABLE IF NOT EXISTS mn_pro_support(id INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT NOT NULL,message TEXT NOT NULL,created_ms INTEGER NOT NULL,closed_ms INTEGER)',
   'CREATE TABLE IF NOT EXISTS mn_ai_consent(uid TEXT PRIMARY KEY, accepted_ms INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS mn_ai_groq_consent(uid TEXT PRIMARY KEY, accepted_ms INTEGER NOT NULL)',
@@ -23,6 +25,26 @@ async function status(db,uid,now=Date.now()){
  const q=await db.execute({sql:'SELECT p.paid_ms FROM mn_pro_star_payments p WHERE p.uid=? AND NOT EXISTS(SELECT 1 FROM mn_pro_refunds r WHERE r.charge_id=p.charge_id) ORDER BY p.paid_ms,p.charge_id',args:[String(uid)]});
  let expires=0;for(const row of q.rows)expires=Math.max(expires,Number(row.paid_ms))+PERIOD_MS;
  return {pro:expires>now,expires};
+}
+const codeHash=code=>createHash('sha256').update(code).digest('hex');
+async function createTrialCode(db,uid,plan='pro',days=30,now=Date.now()){
+ if(!/^[1-9][0-9]{0,15}$/.test(String(uid))||!Number.isSafeInteger(Number(uid))||!['free','pro'].includes(plan)||!Number.isInteger(days)||days<1||days>30)throw Error('Sinov kodi parametrlari noto‘g‘ri.');
+ const code='MN-'+randomBytes(16).toString('hex').toUpperCase();
+ await db.execute({sql:'INSERT INTO mn_pro_trial_codes(code_hash,uid,plan,days,redeem_by) VALUES(?,?,?,?,?)',args:[codeHash(code),String(uid),plan,days,now+7*86400000]});
+ return {code,plan,days};
+}
+async function trialStatus(db,uid,now=Date.now()){
+ const r=await db.execute({sql:"SELECT plan,expires_ms FROM mn_pro_trial_codes WHERE uid=? AND redeemed_ms IS NOT NULL AND revoked_ms IS NULL AND expires_ms>? ORDER BY CASE WHEN plan='pro' THEN 0 ELSE 1 END,expires_ms DESC LIMIT 1",args:[String(uid),now]});
+ return r.rows.length?{active:true,plan:String(r.rows[0].plan),expires:Number(r.rows[0].expires_ms)}:{active:false,plan:null,expires:0};
+}
+async function redeemTrialCode(db,uid,raw,now=Date.now()){
+ const code=String(raw||'').trim().toUpperCase();
+ if(!/^MN-[0-9A-F]{32}$/.test(code))return {redeemed:false};
+ const r=await db.execute({sql:'UPDATE mn_pro_trial_codes SET redeemed_ms=?,expires_ms=?+days*86400000 WHERE code_hash=? AND uid=? AND redeemed_ms IS NULL AND revoked_ms IS NULL AND redeem_by>?',args:[now,now,codeHash(code),String(uid),now]});
+ return {redeemed:r.rowsAffected===1,...await trialStatus(db,uid,now)};
+}
+async function revokeTrials(db,uid,now=Date.now()){
+ return Number((await db.execute({sql:'UPDATE mn_pro_trial_codes SET revoked_ms=? WHERE uid=? AND revoked_ms IS NULL',args:[now,String(uid)]})).rowsAffected||0);
 }
 async function recordStars(db,uid,p,now=Date.now()){
  if(!validPayment(uid,p)||typeof p.telegram_payment_charge_id!=='string'||!p.telegram_payment_charge_id||p.telegram_payment_charge_id.length>256)throw Error('Invalid Stars payment');
@@ -160,4 +182,4 @@ async function transcribeBytes({bytes,mime,key,model,engine='gemini',fetcher=fet
  }
  return parsed;
 }
-module.exports={STAR_PRICE,CARD_PRICE,DAYS,FREE_LIMIT,PRO_LIMIT,paymentPayload,validPayment,voicePeriod,voiceLimit,init,status,recordStars,recordRefund,refundCharge,invoice,consent,hasConsent,reserve,finish,normalizeTranscript,structuredTranscript,transcribe,transcribeBytes,validateWav,publicEnabled,provider,providerName,configured,groqJSON};
+module.exports={createTrialCode,trialStatus,redeemTrialCode,revokeTrials,STAR_PRICE,CARD_PRICE,DAYS,FREE_LIMIT,PRO_LIMIT,paymentPayload,validPayment,voicePeriod,voiceLimit,init,status,recordStars,recordRefund,refundCharge,invoice,consent,hasConsent,reserve,finish,normalizeTranscript,structuredTranscript,transcribe,transcribeBytes,validateWav,publicEnabled,provider,providerName,configured,groqJSON};
