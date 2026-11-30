@@ -88,7 +88,7 @@ async function choose(uid,expanded=false){
  const keyboard=[
   [{text:'❓ Yordam',callback_data:'help:chat'}]
  ];
- keyboard.push([{text:'⭐ AI Pro',callback_data:'aip:menu'}]);
+ keyboard.push([{text:'⭐ Obunalar',callback_data:'aip:menu'}]);
  keyboard.push([{text:'💡 Moliyaviy murabbiy',callback_data:'help:coach'}]);
  keyboard.push([{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}]);
  if(administrator.isAdmin(uid))keyboard.push([{text:'🛡 Admin boshqaruvi',callback_data:'adm:home'}]);
@@ -226,19 +226,33 @@ async function aiEntitlement(uid){
  return {paid,trial,legacy:privileged,limit:pro.voiceLimit(paid.pro||privileged)};
 }
 async function proMenu(uid,chat){
- const ent=await aiEntitlement(uid);
+ const ent=await aiEntitlement(uid),isAdmin=administrator.isAdmin(uid);
  const usage=await db.execute({sql:'SELECT used FROM mn_ai_voice_usage WHERE uid=? AND period=?',args:[uid,pro.voicePeriod()]});
  const left=Math.max(0,ent.limit-Number(usage.rows[0]?.used||0));
- let msg='⭐ Me notes AI Pro — 120 Stars / 30 kun.\nTarif: '+(ent.legacy?'Doimiy bepul':ent.paid.pro?'AI Pro':'Free')+'\nOvozli yozuv: bu oy '+left+' / '+ent.limit+' ta qoldi.\n';
- if(ent.legacy)msg+='Avval berilgan bepul foydalanish huquqingiz saqlanadi.\n';
- if(ent.trial.active)msg+='Sinov: '+(ent.trial.plan==='pro'?'AI Pro':'Free')+' · '+new Date(ent.trial.expires).toISOString().slice(0,10)+' gacha. To‘lov olinmagan.\n';
- if(ent.paid.pro)msg+='Pro muddati: '+new Date(ent.paid.expires).toISOString().slice(0,10)+' (UTC).\n';
- if(!aiEnabled())msg+='Sinov tarifining rejalangan oylik ovoz limiti: '+pro.voiceLimit(ent.trial.active?ent.trial.plan==='pro':ent.paid.pro||ent.legacy)+'. Haqiqiy AI yozuvi ochilmagan.\n';
- msg+=aiEnabled()?'Ovozli AI uchun /ai_on orqali rozilik bering.':'Ovozli AI hozircha ommaga ochilmagan.';
- if(administrator.isAdmin(uid)&&!aiEnabled())msg+='\nAdmin sinovi: /ai_voice_test · /ai_murabbiy. Kod yaratish: /prokod ID pro 30.';
- if(ent.trial.active)msg+='\nSinov maslahatlari: /ai_murabbiy.';
- msg+='\nSinov kodini ishlatish: /kod KOD';
- await send(chat,msg+'\nShartlar: /terms · Maxfiylik: /privacy · Yordam: /paysupport',{reply_markup:{inline_keyboard:starsEnabled()&&!ent.legacy&&!ent.paid.pro?[[{text:'120 ⭐ — 30 kun',callback_data:'aip:buy'}]]:[]}});
+ let msg='⭐ ME Notes — Obunalar\nAsosiy tarif: '+(ent.legacy?'Doimiy bepul':ent.paid.pro?'AI Pro':'Free');
+ if(ent.trial.active)msg+='\nSinov: '+ent.trial.plan.toUpperCase()+' · '+new Date(ent.trial.expires).toLocaleDateString('uz-UZ',{timeZone:'Asia/Tashkent'})+' gacha (to‘lovsiz).';
+ if(ent.paid.pro)msg+='\nPro muddati: '+new Date(ent.paid.expires).toLocaleDateString('uz-UZ',{timeZone:'Asia/Tashkent'});
+ msg+='\n'+(aiEnabled()?'Ovozli so‘rov: '+left+'/'+ent.limit:'Ovozli AI: faqat sinov; haqiqiy yozuv yopiq.');
+ const buttons=[[{text:'🆓 Free',callback_data:'aip:freeinfo'},{text:'⭐ AI Pro',callback_data:'aip:proinfo'}],[{text:'🎟 Kodni faollashtirish',callback_data:'aip:redeem'}]];
+ if(Coach.freeAvailable()&&(isAdmin||ent.trial.active))buttons.push([{text:'✨ Gemini maslahat',callback_data:'aip:coach'}]);
+ if(isAdmin)buttons.push([{text:'🧪 Free kod (o‘zimga)',callback_data:'aip:self:free'},{text:'🧪 Pro kod (o‘zimga)',callback_data:'aip:self:pro'}],[{text:'🎫 Boshqa foydalanuvchiga kod',callback_data:'aip:issue'}]);
+ if(starsEnabled()&&!ent.legacy&&!ent.paid.pro)buttons.push([{text:'120 ⭐ — 30 kun',callback_data:'aip:buy'}]);
+ buttons.push([{text:'🔄 Yangilash',callback_data:'aip:menu'}]);
+ await send(chat,msg,{reply_markup:{inline_keyboard:buttons}});
+}
+async function redeemTrial(uid,chat,code){
+ const x=await pro.redeemTrialCode(db,uid,code);
+ if(!x.redeemed){await send(chat,'Kod noto‘g‘ri, ishlatilgan yoki muddati tugagan.');return;}
+ await send(chat,'✅ '+x.plan.toUpperCase()+' sinov tarifi faollashdi. To‘lov olinmadi.');
+ await proMenu(uid,chat);
+}
+async function sendFreeCoach(uid,chat){
+ if(!(administrator.isAdmin(uid)||(await pro.trialStatus(db,uid)).active)||!Coach.freeAvailable()){await send(chat,'Gemini sinovi uchun administrator bergan kod kerak.');return;}
+ try{
+  const w=await active(uid),prefs=await financeApi.preferences(w),report=await Coach.load(db,uid,w.id,prefs.categories.expense);
+  const result=await Coach.freeAdvice(db,uid,report);
+  await send(chat,'✨ Gemini Free — maslahatlar\n'+result.tips.map((t,i)=>(i+1)+'. '+t).join('\n')+'\n\n'+result.notice);
+ }catch(e){await send(chat,'AI sinovi: '+String(e.message||'Xatolik').slice(0,160));}
 }
 // One-shot administrator-only audio probe; no financial entries are created.
 const aiVoiceProbes=new Map();
@@ -336,14 +350,7 @@ async function handleMessage(update){
  if(typeof m.text!=='string')return;
  const text=m.text.trim(),command=text.split(/\s+/)[0].replace(/@[\w]+$/,'').toLowerCase();
  if(await adminBot.handleMessage(uid,text))return;
- if(command==='/ai_murabbiy'&&(administrator.isAdmin(uid)||(await pro.trialStatus(db,uid)).active)){
-  try{
-   const prefs=await financeApi.preferences(w),report=await Coach.load(db,uid,w.id,prefs.categories.expense);
-   const result=await Coach.freeAdvice(db,uid,report);
-   await send(chat_id,'✨ Gemini Free — maslahatlar\n'+result.tips.map((t,i)=>(i+1)+'. '+t).join('\n')+'\n\n'+result.notice);
-  }catch(e){await send(chat_id,'AI sinovi: '+String(e.message||'Xatolik').slice(0,160));}
-  return;
- }
+ if(command==='/ai_murabbiy'){await sendFreeCoach(uid,chat_id);return;}
  if(command==='/ai_voice_test'&&administrator.isAdmin(uid)){
   aiVoiceProbes.set(uid,Date.now()+5*60000);
   await send(chat_id,'🎙 Faqat sinov: 5 daqiqa ichida bitta 30 soniyagacha ovoz yuboring. '+pro.providerName()+' ovozni qayta ishlaydi. Faqat uydirma misol ayting: 25 ming taksi, 100 ming bozor. Shaxsiy yoki haqiqiy moliyaviy ma’lumot yubormang. Hisobga hech narsa yozilmaydi. Kuniga 3 ta sinov.');
@@ -403,12 +410,10 @@ async function handleMessage(update){
   const x=await pro.createTrialCode(db,target,plan,Number(rawDays));
   await send(chat_id,'🎟 '+x.plan.toUpperCase()+' sinov kodi · '+x.days+' kun\nFaqat belgilangan ID uchun; 7 kun ichida faollashtiriladi. To‘lov olinmaydi.\nFoydalanuvchiga yuboring:\n/kod '+x.code);return;
  }
- if(command==='/kod'){
-  const code=text.split(/\s+/)[1];
-  if(!code){await send(chat_id,'Administrator bergan kodni kiriting: /kod KOD');return;}
-  const x=await pro.redeemTrialCode(db,uid,code);
-  if(!x.redeemed){await send(chat_id,'Kod noto‘g‘ri, ishlatilgan yoki muddati tugagan.');return;}
-  await send(chat_id,'✅ '+x.plan.toUpperCase()+' sinov tarifi faollashdi. '+new Date(x.expires).toISOString().slice(0,10)+' gacha. To‘lov olinmadi. Umumiy Gemini maslahatlari: /ai_murabbiy. Haqiqiy ovoz yozuvi hali yopiq. /pro');return;
+ if(command==='/kod'||/^MN-[0-9A-F]{32}$/i.test(text)){
+  const code=command==='/kod'?text.split(/\s+/)[1]:text;
+  if(!code){await send(chat_id,'Administrator bergan MN- kodini shu chatga yuboring.');return;}
+  await redeemTrial(uid,chat_id,code);return;
  }
  if(command==='/probekor'&&administrator.isAdmin(uid)){
   const [,target,confirm]=text.split(/\s+/);
@@ -560,7 +565,22 @@ async function handleCallback(update){
  if(cmd.startsWith('aiv:')||cmd.startsWith('aix:')){await confirmVoice(uid,cb,cmd);return;}
  if(cmd.startsWith('aip:')){
   await api('answerCallbackQuery',{callback_query_id:cb.id});
-  if(cmd==='aip:menu')await proMenu(uid,cb.message.chat.id);
+  if(cmd==='aip:menu'){await proMenu(uid,cb.message.chat.id);return;}
+  if(cmd==='aip:freeinfo'||cmd==='aip:proinfo'){
+   const isPro=cmd==='aip:proinfo';
+   await send(cb.message.chat.id,(isPro?'⭐ AI Pro — 120 Stars / 30 kun (reja)':'🆓 Free — bepul')+'\nHisob-kitob, hisobot, moliyaviy murabbiy.\nOylik rejalangan ovoz limiti: '+pro.voiceLimit(isPro)+'.\nHozir: kod bilan yopiq sinov; to‘lov va haqiqiy AI ovoz yozuvi faol emas.',{reply_markup:{inline_keyboard:[[{text:'🎟 Kodni faollashtirish',callback_data:'aip:redeem'}],[{text:'⬅️ Obunalar',callback_data:'aip:menu'}]]}});return;
+  }
+  if(cmd==='aip:redeem'){await send(cb.message.chat.id,'🎟 Administrator bergan MN- bilan boshlanuvchi kodni shu chatga yuboring.',{reply_markup:{force_reply:true,input_field_placeholder:'MN- kod'}});return;}
+  if(cmd==='aip:coach'){await sendFreeCoach(uid,cb.message.chat.id);return;}
+  if(cmd==='aip:self:free'||cmd==='aip:self:pro'){
+   if(!administrator.isAdmin(uid))return;
+   const plan=cmd.endsWith(':pro')?'pro':'free',x=await pro.createTrialCode(db,uid,plan,plan==='pro'?30:7);
+   await send(cb.message.chat.id,'🎟 '+plan.toUpperCase()+' sinov kodi · '+x.days+' kun\n'+x.code+'\nShu kodni chatga yuboring. To‘lov olinmaydi.');return;
+  }
+  if(cmd==='aip:issue'){
+   if(!administrator.isAdmin(uid))return;
+   await send(cb.message.chat.id,'Boshqa foydalanuvchi uchun: Mini App → Obunalar → Admin kod yaratish. Yoki /prokod ID pro 30.');return;
+  }
   if(cmd==='aip:consent:'+pro.provider()&&aiEnabled()){await pro.consent(db,uid,true);await send(cb.message.chat.id,'✅ Ovozli AI roziligi saqlandi. 30 soniyagacha xabar yuboring.');}
   if(cmd==='aip:buy'&&starsEnabled()){
    await send(cb.message.chat.id,'120 Stars / 30 kun. Avtomatik uzaytirilmaydi. 300 ovozli so‘rov har kalendar oyiga; so‘rovlar limitga kiradi. AI xato qilishi mumkin. Shartlar: /terms. To‘lov yordami va qaytarish: /paysupport. Davom etish orqali shartlarni o‘qiganingizni va roziligingizni tasdiqlaysiz.',{reply_markup:{inline_keyboard:[[{text:'Roziman — 120 Stars',callback_data:'aip:accept'},{text:'Bekor',callback_data:'aip:menu'}]]}});return;
