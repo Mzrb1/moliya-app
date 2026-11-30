@@ -191,3 +191,36 @@ test('sale stays paused by default, requires date, admin arming and AI configura
   assert.equal((await P.salesStatus(db,new Date('2027-01-05T00:00:00Z'))).open,false);
  }finally{db.close();for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}}
 });
+
+test('Stars checkout accepts only recorded user-bound invoice and rejects overlapping attempts',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'mn-checkout-')),db=createClient({url:'file:'+join(dir,'test.db')});
+ const now=1000000000;let first,second;
+ try{
+  await P.init(db);
+  const api=async(method,args)=>{assert.equal(method,'sendInvoice');assert.equal(args.currency,'XTR');assert.equal(args.prices[0].amount,120);return args;};
+  first=await P.invoice(api,'123',db,now);second=await P.invoice(api,'123',db,now);
+  const query=(invoice,id)=>({id,invoice_payload:invoice.payload,total_amount:120,currency:'XTR'});
+  assert.equal(await P.approveCheckout(db,'123',query({payload:P.paymentPayload('123')},'fake'),now),false);
+  assert.equal(await P.approveCheckout(db,'124',query(first,'wrong-user'),now),false);
+  assert.equal(await P.approveCheckout(db,'123',query(first,'q1'),now),true);
+  assert.equal(await P.approveCheckout(db,'123',query(first,'q1'),now),true);
+  assert.equal(await P.approveCheckout(db,'123',query(first,'q2'),now),false);
+  assert.equal(await P.approveCheckout(db,'123',query(second,'q3'),now),false);
+  assert.equal(await P.approveCheckout(db,'123',query(second,'q3'),now+86400001),false);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
+test('UI places ledger first and web sale preview stays isolated',()=>{
+ const {readFileSync}=require('node:fs');
+ const html=readFileSync(join(__dirname,'../me-notes-sahifalab/finance-unified.html'),'utf8');
+ const js=readFileSync(join(__dirname,'../me-notes-sahifalab/finance-unified.js'),'utf8');
+ const sales=readFileSync(join(__dirname,'../me-notes-sahifalab/web-sales.html'),'utf8');
+ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);
+ assert.equal(new Set(ids).size,ids.length);
+ for(const m of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(m[1]),'Missing UI element: '+m[1]);
+ assert.ok(html.indexOf('id="quick-form"')<html.indexOf('id="voice-start"'));
+ assert.ok(html.indexOf('id="quick-form"')<html.indexOf('id="open-subscriptions"'));
+ assert.ok(html.indexOf('id="report-income"')<html.indexOf('id="coach-panel"'));
+ assert.ok(!html.includes('web-sales.html'));assert.ok(!js.includes('web-sales.html'));
+ assert.match(sales,/18 000 so‘m/);assert.match(sales,/Web xaridi hali ochilmagan/);
+ assert.doesNotMatch(sales,/<form\b|telegram-web-app\.js|<input\b/i);
+});
