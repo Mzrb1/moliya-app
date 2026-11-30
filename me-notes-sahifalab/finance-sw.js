@@ -1,6 +1,6 @@
 /* ME Notes finance shell: only static files are cached. NEVER cache API/health/token requests. */
-const CACHE='me-notes-finance-shell-v7';
-const FILES=['./finance-unified.html','./finance-unified.js','./finance-core.js'];
+const CACHE='me-notes-finance-shell-v8';
+const FILES=['./finance-unified.html','./finance-unified.js?v=51','./finance-core.js?v=51'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting()));
 });
