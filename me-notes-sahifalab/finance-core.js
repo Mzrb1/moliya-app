@@ -199,7 +199,55 @@ function splitSalary(value){
 function allocationEnabled(w){
  return w.allocation_enabled===undefined ? w.kind==='personal' : w.allocation_enabled===true;
 }
-function salaryIncome(t){return t.kind==='income'&&(t.category==='Maosh'||['Avans','Premiya','Mukofot','Bonus'].includes(t.category)||isSalaryNote(t.note));}
+function salaryIncome(t){return t.kind==='income';}
+function defaultAllocationRules(){
+ return {buckets:[{id:'ehson',label:'Ehson',bps:250},{id:'kelajak',label:'Kelajak',bps:975},{id:'oyin',label:'O‘yin-kulgi',bps:975},{id:'rozgor',label:'Ro‘zg‘or',bps:3510},{id:'biznes',label:'Biznes',bps:4290}],savings:'kelajak',mapping:{}};
+}
+function validateAllocationRules(raw){
+ if(!raw||!Array.isArray(raw.buckets)||raw.buckets.length<1||raw.buckets.length>12)throw Error('1–12 ta bo‘lim kiriting');
+ const ids=new Set(),labels=new Set();
+ const buckets=raw.buckets.map(b=>{
+  const id=String(b?.id||''),label=String(b?.label||'').trim(),bps=b?.bps;
+  if(!/^(ehson|kelajak|oyin|rozgor|biznes|custom_[a-z0-9]{1,24})$/.test(id)||ids.has(id)||!label||label.length>40||labels.has(label.toLowerCase())||!Number.isInteger(bps)||bps<0||bps>10000)throw Error('Bo‘lim nomi yoki foizi noto‘g‘ri');
+  ids.add(id);labels.add(label.toLowerCase());return {id,label,bps};
+ });
+ if(buckets.reduce((s,b)=>s+b.bps,0)!==10000)throw Error('Foizlar jami 100% bo‘lishi kerak');
+ const savings=raw.savings===null?null:String(raw.savings||'');
+ if(savings!==null&&!ids.has(savings))throw Error('Jamg‘arma bo‘limini tanlang');
+ const mapping=Object.create(null);
+ if(raw.mapping&&typeof raw.mapping==='object'&&!Array.isArray(raw.mapping)){
+  for(const [cat,id] of Object.entries(raw.mapping)){
+   if(!cat||cat.length>80||!ids.has(id)||Object.keys(mapping).length>=150)throw Error('Kategoriya taqsimoti noto‘g‘ri');
+   mapping[cat]=id;
+  }
+ }
+ return {buckets,savings,mapping};
+}
+function allocationBucket(w,t,rules){
+ const mapped=rules.mapping[t.category];if(mapped)return mapped;
+ const legacy=expenseBucket(t,w);
+ return rules.buckets.some(b=>b.id===legacy)?legacy:(rules.buckets.find(b=>b.id==='rozgor')||rules.buckets[0]).id;
+}
+function customAllocation(w,month,incomes){
+ const rules=validateAllocationRules(w.allocation_rules),salary=incomes.reduce((s,t)=>s+t.amount,0);
+ const parts=rules.buckets.map((b,i)=>{const n=salary*b.bps/10000;return {...b,i,value:Math.floor(n),fraction:n-Math.floor(n)};});
+ let remainder=salary-parts.reduce((s,b)=>s+b.value,0);
+ for(const b of [...parts].sort((a,b)=>b.fraction-a.fraction||a.i-b.i)){if(remainder>0){b.value++;remainder--;}}
+ const plan={salary,month,sourceCount:incomes.length,targets:Object.create(null),walletUsage:Object.create(null),buckets:rules.buckets.map(b=>[b.id,b.label]),savingsKey:rules.savings,hardShortfall:0,leisureShortfall:0,unallocatedHousehold:0};
+ const hard=w.budgets?.[month]||{};
+ for(const b of parts){
+  plan[b.id]=b.value;
+  const spent=w.transactions.filter(t=>t.kind==='expense'&&t.date.slice(0,7)===month&&allocationBucket(w,t,rules)===b.id).reduce((s,t)=>s+t.amount,0);
+  plan.walletUsage[b.id]={spent,remaining:b.value-spent};
+  const cats=w.categories.expense.filter(category=>allocationBucket(w,{category,note:''},rules)===b.id);
+  const fixed=cats.filter(cat=>Number(hard[cat])>0),flex=cats.filter(cat=>!fixed.includes(cat));
+  const fixedSum=fixed.reduce((s,cat)=>s+Number(hard[cat]),0),available=Math.max(0,b.value-fixedSum);
+  plan.hardShortfall+=Math.max(0,fixedSum-b.value);
+  fixed.forEach(cat=>plan.targets[cat]={limit:Number(hard[cat]),mode:'fixed',bucket:b.id});
+  flex.forEach((cat,i)=>plan.targets[cat]={limit:Math.floor(available/flex.length)+(i<available%flex.length?1:0),mode:'auto',bucket:b.id});
+ }
+ return plan;
+}
 function expenseBucket(t,w){
  const map=cat=>cat==='Ehson'?'ehson':cat==='Investitsiya'?'kelajak':cat==='Biznes xarajati'?'biznes':["Dam olish","Shaxsiy xarid","Sovg'a","Tug'ilgan kun"].includes(cat)?'oyin':null;
  const direct=map(t.category);if(direct)return direct;
@@ -213,10 +261,10 @@ function expenseBucket(t,w){
 function salaryAllocation(w,month){
  if(!validMonth(month))throw Error('Oy noto‘g‘ri');
  if(!allocationEnabled(w))return null;
- // Hech qachon umumiy kirim yoki savdo tushumini taqsimlamaymiz: faqat Maosh.
- if(!w.categories?.income?.includes('Maosh'))return null;
- const salaries=w.transactions.filter(t=>(w.kind==='personal'?salaryIncome(t):t.kind==='income'&&t.category==='Maosh')&&t.date.slice(0,7)===month);
+ // All actual income in the selected workspace/month; opening balance is not income.
+ const salaries=w.transactions.filter(t=>salaryIncome(t)&&t.date.slice(0,7)===month);
  if(!salaries.length)return null;
+ if(w.allocation_rules)return customAllocation(w,month,salaries);
  const buckets={salary:0,ehson:0,kelajak:0,oyin:0,rozgor:0,biznes:0};
  for(const tx of salaries){
   const part=splitSalary(tx.amount);
@@ -256,7 +304,7 @@ function salaryAllocation(w,month){
   if(!(cat in targets)&&Number(hard[cat])>0)targets[cat]={limit:Number(hard[cat]),mode:'fixed',bucket:'other'};
  }
  return {
-  ...buckets,month,sourceCount:salaries.length,targets,
+  ...buckets,month,sourceCount:salaries.length,targets,buckets:SALARY_BUCKETS,savingsKey:'kelajak',
    walletUsage:Object.fromEntries(SALARY_BUCKETS.map(([key])=>{const rows=w.transactions.filter(t=>t.kind==='expense'&&t.date.slice(0,7)===month&&expenseBucket(t,w)===key);const spent=rows.reduce((sum,t)=>sum+t.amount,0);return [key,{spent,remaining:buckets[key]-spent}];})),
   hardTotal:fixedSum,hardShortfall:Math.max(0,fixedSum-buckets.rozgor),
   leisureShortfall:Math.max(0,(Number(hard['Dam olish'])||0)-buckets.oyin),
@@ -377,5 +425,5 @@ function validate(raw){
  return result;
 }
 function csv(w){const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[['Sana','Hisob','Turi','Kategoriya','Summa','Izoh'],...w.transactions.map(t=>[t.date,w.name,t.kind==='income'?'Daromad':'Xarajat',t.category,t.amount,t.note])].map(r=>r.map(quote).join(';')).join('\r\n');}
-return {KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,allocationEnabled,salaryAllocation,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
+return {KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
 });
