@@ -149,7 +149,7 @@ function salaryText(plan){
   text+='\n'+label+': '+f(plan[key]);
   const usage=plan.walletUsage?.[key];if(usage)text+=' · sarflandi: '+f(usage.spent)+' · qoldiq: '+f(usage.remaining);
  }
- if(plan.hardShortfall>0)text+='\n⚠️ Ro‘zg‘or qat’iy limitlariga '+f(plan.hardShortfall)+' YETMAYDI. Qat’iy limitlar o‘zgarmadi.\n';
+ if(plan.hardShortfall>0)text+='\n⚠️ Qat’iy limitlarga '+f(plan.hardShortfall)+' YETMAYDI. Qat’iy limitlar o‘zgarmadi.\n';
  if(plan.leisureShortfall>0)text+='\n⚠️ Dam olish qat’iy limitiga '+f(plan.leisureShortfall)+' YETMAYDI.\n';
  return text+'\nBu haqiqiy pul o‘tkazmasi yoki qo‘shimcha xarajat emas. Yangi Yagona moliya Mini App ushbu Turso hisobi bilan birga ishlaydi.';
 }
