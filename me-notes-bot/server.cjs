@@ -154,6 +154,12 @@ function salaryText(plan){
  return text+'\nBu haqiqiy pul o‘tkazmasi yoki qo‘shimcha xarajat emas. Yangi Yagona moliya Mini App ushbu Turso hisobi bilan birga ishlaydi.';
 }
 
+const budgetButton=()=>[{text:'🎯 Byudjet va jamg‘arma',web_app:{url:FINANCE_MINI_APP_URL+'?view=budget'}}];
+async function savingsReminder(uid,w,plan){
+ if(!plan?.savingsKey)return '';
+ const p=Savings.progress(plan[plan.savingsKey],await Savings.read(db,uid,w.id,plan.month));
+ return '\n🌱 Jamg‘arma rejasi: '+F.money(p.planned)+'\nTasdiqlangan: '+F.money(p.confirmed)+'\n'+(p.remaining?'Yana '+F.money(p.remaining)+' ajratish kerak.':'Reja bajarilgan.')+'\nByudjet tugmasida haqiqiy jami summani tasdiqlang.';
+}
 async function saveTelegramList(update,uid,w,chat_id,raw){
  const parsed=F.parseList(raw,w.kind);
  if(!parsed)return false;
@@ -218,11 +224,13 @@ async function saveTelegramList(update,uid,w,chat_id,raw){
   }
  }
  if(warnings.length)answer+='\n\n'+warnings.join('\n');
- if(result.some(F.salaryIncome)){
-  answer+='\n\n🧮 Oylik reja yangilandi. /taqsimot';
+ const hasIncome=result.some(F.salaryIncome);
+ if(hasIncome){
+  const plan=await monthlySalaryPlan(uid,w);
+  if(plan)answer+='\n\n'+salaryText(plan)+await savingsReminder(uid,w,plan);
  }
  answer+='\n↩️ Shu ro‘yxatni bekor qilish uchun pastdagi tugmani bosing.';
- await send(chat_id,answer.slice(0,3900),{reply_markup:undo.listButton(update.update_id)});
+ await send(chat_id,answer.slice(0,3900),{reply_markup:{inline_keyboard:[...undo.listButton(update.update_id).inline_keyboard,...(hasIncome?[budgetButton()]:[])]}});
  return true;
 }
 
@@ -574,7 +582,7 @@ async function handleMessage(update){
    const plan=await monthlySalaryPlan(uid,w,month);
    const p=Savings.progress(plan?.savingsKey?plan[plan.savingsKey]:0,await Savings.read(db,uid,w.id,month));
    const extra='\n\n🌱 Haqiqatan ajratilgan (tasdiqlangan): '+F.money(p.confirmed)+(plan?'\nQolgan jamg‘arma rejasi: '+F.money(p.remaining):'')+(month===thisMonth()?'\nYangilash: /jamgarma 300000 (oylik jami summa)\nMaqsadlar: /maqsadlar':'');
-   await send(chat_id,salaryText(plan)+extra,{reply_markup:{inline_keyboard:[[{text:'🎯 Byudjet va jamg‘arma',web_app:{url:FINANCE_MINI_APP_URL+'?view=budget'}}]]}});return;
+   await send(chat_id,salaryText(plan)+extra,{reply_markup:{inline_keyboard:[budgetButton()]}});return;
   }
   const ledger=await financeApi.ledger(uid,w.id,month);
   const comparison=F.reportComparison({expense:ledger.totals.expense,budgets:ledger.categories});
@@ -642,8 +650,9 @@ async function handleMessage(update){
   if(limit>0&&before<limit&&after>=limit)warning='\n⛔ Limit tugadi yoki oshdi!';
   else if(limit>0&&before<.8*limit&&after>=.8*limit)warning='\n⚠️ Limitning 80% iga yetdingiz.';
  }
- const salaryInfo=(parsed.kind==='income')?'\n\n'+salaryText(await monthlySalaryPlan(uid,w))+'\n🌱 Pulni alohida hisobga o‘tkazganingizdan keyin shu oy ajratgan JAMI summani /jamgarma 300000 shaklida tasdiqlang.':'';
- await send(chat_id,(parsed.kind==='income'?'✅ Daromad':'✅ Xarajat')+' saqlandi\n📁 '+w.name+'\n🏷 '+cat+'\n💰 '+F.money(parsed.amount)+'\n📝 '+parsed.note+warning+salaryInfo+'\n↩️ Xato bo‘lsa, pastdagi tugmani bosing.',{reply_markup:undo.singleButton(savedId)});
+ const planForIncome=parsed.kind==='income'?await monthlySalaryPlan(uid,w):null;
+ const salaryInfo=planForIncome?'\n\n'+salaryText(planForIncome)+await savingsReminder(uid,w,planForIncome):'';
+ await send(chat_id,(parsed.kind==='income'?'✅ Daromad':'✅ Xarajat')+' saqlandi\n📁 '+w.name+'\n🏷 '+cat+'\n💰 '+F.money(parsed.amount)+'\n📝 '+parsed.note+warning+salaryInfo+'\n↩️ Xato bo‘lsa, pastdagi tugmani bosing.',{reply_markup:{inline_keyboard:[...undo.singleButton(savedId).inline_keyboard,...(parsed.kind==='income'?[budgetButton()]:[])]}});
 }
 async function handleCallback(update){
  const cb=update.callback_query;
