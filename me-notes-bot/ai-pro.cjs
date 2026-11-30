@@ -18,6 +18,8 @@ async function init(db){
   "CREATE TABLE IF NOT EXISTS mn_pro_promo_requests(uid TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN ('pending','approved','rejected')),created_ms INTEGER NOT NULL,updated_ms INTEGER NOT NULL)",
   'CREATE TABLE IF NOT EXISTS mn_pro_sales(id INTEGER PRIMARY KEY CHECK(id=1),start_day TEXT NOT NULL,armed INTEGER NOT NULL CHECK(armed IN (0,1)))',
   "INSERT OR IGNORE INTO mn_pro_sales(id,start_day,armed) VALUES(1,'2026-12-20',0)",
+  'CREATE TABLE IF NOT EXISTS mn_pro_checkout(payload TEXT PRIMARY KEY,uid TEXT NOT NULL,issued_ms INTEGER NOT NULL,query_id TEXT,approved_ms INTEGER)',
+  'CREATE INDEX IF NOT EXISTS mn_pro_checkout_uid ON mn_pro_checkout(uid,approved_ms)',
   'CREATE TABLE IF NOT EXISTS mn_pro_support(id INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT NOT NULL,message TEXT NOT NULL,created_ms INTEGER NOT NULL,closed_ms INTEGER)',
   'CREATE TABLE IF NOT EXISTS mn_ai_consent(uid TEXT PRIMARY KEY, accepted_ms INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS mn_ai_groq_consent(uid TEXT PRIMARY KEY, accepted_ms INTEGER NOT NULL)',
@@ -107,8 +109,27 @@ async function refundCharge(db,api,uid,charge){
  if(ok!==true)throw Error('Telegram qaytarishni tasdiqlamadi');
  return recordRefund(db,uid,{currency:'XTR',total_amount:Number(q.rows[0].stars),invoice_payload:q.rows[0].payload,telegram_payment_charge_id:charge});
 }
-async function invoice(api,uid){
- return api('sendInvoice',{chat_id:Number(uid),title:'Me notes AI Pro',description:'30 kunlik AI Pro. Har kalendar oyida 300 ta ovozli so‘rov; avtomatik yangilanmaydi. /terms va /paysupport',payload:paymentPayload(uid),provider_token:'',currency:'XTR',prices:[{label:'AI Pro — 30 kun',amount:STAR_PRICE}],start_parameter:'me-notes-pro'});
+async function approveCheckout(db,uid,p,now=Date.now()){
+ if(!validPayment(uid,p)||typeof p.id!=='string'||!p.id||p.id.length>256)return false;
+ // A signed Telegram query must belong to an invoice actually issued by this bot.
+ // For a retried update, allow the same query only, not a new payment attempt.
+ const tx=await db.transaction('write');
+ try{
+  const r=await tx.execute({sql:'SELECT query_id,issued_ms FROM mn_pro_checkout WHERE payload=? AND uid=?',args:[p.invoice_payload,String(uid)]});
+  const row=r.rows[0];
+  if(!row||now-Number(row.issued_ms)>86400000){await tx.rollback();return false;}
+  if(row.query_id){await tx.rollback();return row.query_id===p.id;}
+  const pending=await tx.execute({sql:'SELECT 1 FROM mn_pro_checkout c WHERE uid=? AND approved_ms>? AND NOT EXISTS(SELECT 1 FROM mn_pro_star_payments p WHERE p.payload=c.payload) LIMIT 1',args:[String(uid),now-15*60000]});
+  if(pending.rows.length){await tx.rollback();return false;}
+  const updated=await tx.execute({sql:'UPDATE mn_pro_checkout SET query_id=?,approved_ms=? WHERE payload=? AND query_id IS NULL',args:[p.id,now,p.invoice_payload]});
+  await tx.commit();return updated.rowsAffected===1;
+ }catch(e){await tx.rollback().catch(()=>{});throw e;}finally{tx.close();}
+}
+async function invoice(api,uid,db,now=Date.now()){
+ if(!db)throw Error('Invoice database required');
+ const payload=paymentPayload(uid);
+ await db.execute({sql:'INSERT INTO mn_pro_checkout(payload,uid,issued_ms) VALUES(?,?,?)',args:[payload,String(uid),now]});
+ return api('sendInvoice',{chat_id:Number(uid),title:'Me notes AI Pro',description:'30 kunlik AI Pro. Har kalendar oyida 300 ta ovozli so‘rov; avtomatik yangilanmaydi. /terms va /paysupport',payload,provider_token:'',currency:'XTR',prices:[{label:'AI Pro — 30 kun',amount:STAR_PRICE}],start_parameter:'me-notes-pro'});
 }
 async function consent(db,uid,enabled){
  const table=provider()==='groq'?'mn_ai_groq_consent':'mn_ai_consent';
@@ -225,4 +246,4 @@ async function transcribeBytes({bytes,mime,key,model,engine='gemini',fetcher=fet
  }
  return parsed;
 }
-module.exports={grantPro,requestPromo,promoRequests,decidePromo,salesStatus,setSales,createTrialCode,trialStatus,redeemTrialCode,revokeTrials,STAR_PRICE,CARD_PRICE,DAYS,FREE_LIMIT,PRO_LIMIT,paymentPayload,validPayment,voicePeriod,voiceLimit,init,status,recordStars,recordRefund,refundCharge,invoice,consent,hasConsent,reserve,finish,normalizeTranscript,structuredTranscript,transcribe,transcribeBytes,validateWav,publicEnabled,provider,providerName,configured,groqJSON};
+module.exports={approveCheckout,grantPro,requestPromo,promoRequests,decidePromo,salesStatus,setSales,createTrialCode,trialStatus,redeemTrialCode,revokeTrials,STAR_PRICE,CARD_PRICE,DAYS,FREE_LIMIT,PRO_LIMIT,paymentPayload,validPayment,voicePeriod,voiceLimit,init,status,recordStars,recordRefund,refundCharge,invoice,consent,hasConsent,reserve,finish,normalizeTranscript,structuredTranscript,transcribe,transcribeBytes,validateWav,publicEnabled,provider,providerName,configured,groqJSON};
