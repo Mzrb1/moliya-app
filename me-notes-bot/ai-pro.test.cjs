@@ -110,7 +110,7 @@ test('trial codes are account-bound, one-use, hashed, expire and never grant pai
   assert.equal((await P.redeemTrialCode(db,'123',y.code,now+7*day)).redeemed,false);
   await P.revokeTrials(db,'123',now+day);
   assert.equal((await P.trialStatus(db,'123',now+day)).active,false);
-  await assert.rejects(P.createTrialCode(db,'123','pro',31,now),/noto‘g‘ri/);
+  await assert.rejects(P.createTrialCode(db,'123','pro',366,now),/noto‘g‘ri/);
  }finally{db.close();}
 });
 
@@ -139,5 +139,55 @@ test('Mini App trial endpoints enforce signed account and admin ownership',async
   assert.equal((await call(124,'trial-redeem',{code})).status,200);
   assert.equal((await call(124,'trial-redeem',{code})).status,400);
   assert.equal((await P.status(db,'124')).pro,false);
+  assert.equal((await call(124,'promo-grant',{uid:'125',days:60,confirm:true})).status,403);
+  assert.equal((await call(123,'promo-grant',{uid:'125',days:60,confirm:false})).status,400);
+  assert.equal((await call(123,'promo-grant',{uid:'125',days:60,confirm:true})).status,200);
+  assert.equal((await P.trialStatus(db,'125')).plan,'pro');
  }finally{db.close();if(old===undefined)delete process.env.ME_NOTES_ADMIN_IDS;else process.env.ME_NOTES_ADMIN_IDS=old;}
+});
+
+test('commercial promo requests, 60-day code and direct gifts remain distinct from Stars',async()=>{
+ const db=createClient({url:':memory:'}),now=1000000000,day=86400000;
+ try{
+  await P.init(db);
+  const code=await P.createTrialCode(db,'123','pro',60,now);
+  assert.equal((await P.redeemTrialCode(db,'124',code.code,now)).redeemed,false);
+  assert.equal((await P.redeemTrialCode(db,'123',code.code,now)).expires,now+60*day);
+  assert.equal((await P.redeemTrialCode(db,'123',code.code,now)).redeemed,false);
+  assert.equal(await P.requestPromo(db,'124',now),true);
+  assert.equal(await P.requestPromo(db,'124',now+1),false);
+  assert.equal(await P.decidePromo(db,'124',60,now),true);
+  assert.equal(await P.decidePromo(db,'124',30,now+1),false);
+  assert.equal((await P.trialStatus(db,'124',now)).expires,now+60*day);
+  assert.equal((await P.grantPro(db,'125',45,now)).expires,now+45*day);
+  assert.equal((await P.status(db,'125',now)).pro,false);
+  assert.equal(await P.requestPromo(db,'126',now),true);
+  assert.equal(await P.decidePromo(db,'126',0,now),true);
+  assert.equal((await P.trialStatus(db,'126',now)).active,false);
+  assert.equal((await P.trialStatus(db,'124',now+60*day)).active,false);
+  await P.revokeTrials(db,'124',now+day);
+  assert.equal((await P.trialStatus(db,'124',now+day)).active,false);
+ }finally{db.close();}
+});
+test('sale stays paused by default, requires date, admin arming and AI configuration',async()=>{
+ const db=createClient({url:':memory:'});
+ const keys=['ME_NOTES_AI_ENABLED','ME_NOTES_AI_PROVIDER','ME_NOTES_AI_PAID_PRIVACY_CONFIRMED','GEMINI_API_KEY','GEMINI_MODEL'];
+ const old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ try{
+  await P.init(db);
+  process.env.ME_NOTES_AI_ENABLED='false';
+  const date=new Date('2026-12-19T19:00:00Z');
+  assert.deepEqual(await P.salesStatus(db,date),{start:'2026-12-20',armed:false,ready:false,open:false});
+  await P.setSales(db,{armed:true});
+  assert.equal((await P.salesStatus(db,date)).open,false);
+  Object.assign(process.env,{ME_NOTES_AI_ENABLED:'true',ME_NOTES_AI_PROVIDER:'gemini',ME_NOTES_AI_PAID_PRIVACY_CONFIRMED:'true',GEMINI_API_KEY:'test-not-real',GEMINI_MODEL:'gemini-test'});
+  assert.equal((await P.salesStatus(db,new Date('2026-12-19T18:59:59Z'))).open,false);
+  assert.equal((await P.salesStatus(db,date)).open,true);
+  await P.setSales(db,{start:'2027-01-05'});
+  assert.equal((await P.salesStatus(db,date)).open,false);
+  assert.equal((await P.salesStatus(db,new Date('2027-01-04T19:00:00Z'))).open,true);
+  await assert.rejects(P.setSales(db,{start:'2027-02-30'}),/Sana/);
+  await P.setSales(db,{armed:false});
+  assert.equal((await P.salesStatus(db,new Date('2027-01-05T00:00:00Z'))).open,false);
+ }finally{db.close();for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}}
 });
