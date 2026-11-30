@@ -32,9 +32,9 @@ async function erase(db,uid,body){
   {sql:'DELETE FROM mn_users WHERE uid=?',args:[uid]}
  ];
  // New community tables are optional in fixtures and older databases.
- const tables=await db.execute({sql:"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('mn_notice_prefs','mn_notice_drafts','mn_notice_outbox','mn_workspace_allocation','mn_coach_ai_usage','mn_ai_consent','mn_ai_groq_consent','mn_ai_voice_usage','mn_ai_voice_requests','mn_pro_trial_codes')"});
+ const tables=await db.execute({sql:"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('mn_notice_prefs','mn_notice_drafts','mn_notice_outbox','mn_workspace_allocation','mn_coach_ai_usage','mn_ai_consent','mn_ai_groq_consent','mn_ai_voice_usage','mn_ai_voice_requests','mn_pro_trial_codes','mn_pro_promos','mn_pro_promo_requests')"});
  const available=new Set(tables.rows.map(x=>String(x.name)));
- for(const name of ['mn_coach_ai_usage','mn_ai_consent','mn_ai_groq_consent','mn_ai_voice_usage','mn_ai_voice_requests','mn_pro_trial_codes'])if(available.has(name))steps.unshift({sql:'DELETE FROM '+name+' WHERE uid=?',args:[uid]});
+ for(const name of ['mn_coach_ai_usage','mn_ai_consent','mn_ai_groq_consent','mn_ai_voice_usage','mn_ai_voice_requests','mn_pro_trial_codes','mn_pro_promos','mn_pro_promo_requests'])if(available.has(name))steps.unshift({sql:'DELETE FROM '+name+' WHERE uid=?',args:[uid]});
  if(available.has('mn_workspace_allocation'))steps.unshift({sql:'DELETE FROM mn_workspace_allocation WHERE uid=?',args:[uid]});
  if(available.has('mn_notice_outbox')){
   steps.unshift({sql:'DELETE FROM mn_notice_outbox WHERE target=?',args:['u:'+uid]});
