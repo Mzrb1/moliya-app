@@ -87,7 +87,7 @@ async function choose(uid,expanded=false){
  // Chat messages lead with the chat-based expense/income workflow instead.
  const keyboard=[
   [{text:'💡 Moliyaviy murabbiy',callback_data:'help:coach'}],
-  [{text:'⭐ Obunalar',callback_data:'aip:menu'},{text:'❓ Yordam',callback_data:'help:chat'}]
+  [{text:'❓ Yordam',callback_data:'help:chat'},{text:'↗ Ulashish',url:'https://t.me/share/url?url=https%3A%2F%2Ft.me%2FME_notes_bot&text=ME%20Notes%20%E2%80%94%20bepul%20moliyaviy%20kundalik'}]
  ];
  keyboard.push([{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}]);
  if(administrator.isAdmin(uid))keyboard.push([{text:'🛡 Admin boshqaruvi',callback_data:'adm:home'}]);
@@ -104,8 +104,8 @@ async function choose(uid,expanded=false){
  }
  return {inline_keyboard:keyboard};
 }
-const starsEnabled=async()=>(await pro.salesStatus(db)).open;
-const aiEnabled=pro.publicEnabled;
+const starsEnabled=async()=>false;
+const aiEnabled=()=>false;
 const help='📒 ME Notes — tezkor yozuv\n\n25 ming taksi\ntushlik 35000\n+3 mln oylik\n\n'+
  '📋 Bir nechta xarajatni har qatorda yozing (20 tagacha):\nTushlik 98000\n18 ming yo‘lga\n\n'+
  '📁 /hisob — hisobni almashtirish\n📊 /hisobot yoki /hisobot 2026-10 — kerakli oy\n🧮 /taqsimot yoki /taqsimot 2026-10 — oylik reja\n'+
@@ -375,10 +375,17 @@ async function handleMessage(update){
  }
  if(await communityBot.handlePrivateMessage(m))return;
  const w=await active(uid);
- if(m.voice){await handleVoice(update,uid,w,chat_id);return;}
+ if(m.voice){await send(chat_id,'Ovozli yozuv hozircha mavjud emas. Har qatorda bittadan matn yozing, masalan: 25 ming taksi.');return;}
  if(typeof m.text!=='string')return;
  const text=m.text.trim(),command=text.split(/\s+/)[0].replace(/@[\w]+$/,'').toLowerCase();
  if(await adminBot.handleMessage(uid,text))return;
+ if(command==='/share'){await send(chat_id,'ME Notes — bepul moliyaviy kundalik. Do‘stlaringizga ulashing!',{reply_markup:{inline_keyboard:[[{text:'↗ Ulashish',url:'https://t.me/share/url?url=https%3A%2F%2Ft.me%2FME_notes_bot&text=ME%20Notes%20%E2%80%94%20bepul%20moliyaviy%20kundalik'}]]}});return;}
+ if(command==='/manaman'){await send(chat_id,'ManAmaN — Telegram savdo botlari, Mini App va Instagram avtomatlashtirish. Tanishing yoki ixtiyoriy bog‘laning.',{reply_markup:{inline_keyboard:[[{text:'ManAmaN bilan bog‘lanish',url:'https://t.me/manaman_service_bot'}]]}});return;}
+ // Public edition: legacy payment support/refunds remain available, but no new purchases or AI requests.
+ if(command==='/ai_off'){await pro.consent(db,uid,false);return;}
+ if(/^\/(?:ai(?:_|$)|pro(?:$|kod$|bekor$|savdo$|stats$)|tarif$|kod$|promogrant$|promolar$)/.test(command)||/^MN-[0-9A-F]{32}$/i.test(text)){
+  await send(chat_id,'ME Notes endi barcha uchun bepul. Obuna, promo kod va AI xizmatlari talab qilinmaydi.',{reply_markup:await choose(uid)});return;
+ }
  if(command==='/ai_murabbiy'){await sendFreeCoach(uid,chat_id);return;}
  if(command==='/ai_voice_test'&&administrator.isAdmin(uid)){
   aiVoiceProbes.set(uid,Date.now()+5*60000);
@@ -466,12 +473,8 @@ async function handleMessage(update){
   else if(action){await send(chat_id,'/prosavdo sana 2027-01-05 yoki /prosavdo yoq TASDIQ yoki /prosavdo ochir TASDIQ');return;}
   await salesMenu(chat_id);return;
  }
- if(command==='/terms'){
-  await send(chat_id,'ME Notes AI Pro: 120 Stars / 30 kun. Avtomatik uzaytirilmaydi. Har kalendar oyida Free uchun 5, Pro va doimiy bepul huquqlilar uchun 300 ta ovozli so‘rov. So‘rov yuborilishi limitdan hisoblanadi. AI natijasi tekshirilishi kerak; xatolik bo‘lishi mumkin. AI xizmatlari faqat maxfiylik talablari bajarilganda ochiladi. To‘lov muammosi va qaytarish so‘rovi: /paysupport.');return;
- }
- if(command==='/privacy'){
-  await send(chat_id,'ME Notes yozuvlarni tanlangan hisobda saqlaydi. AI ovozni faqat rozilik bilan tanlangan AI xizmatiga ('+pro.providerName()+') yuboradi. Mikrofon yozuv tugagach to‘xtatiladi; ovoz fayli ME Notes bazasiga yozilmaydi. AI moliyaviy tahliliga umumlashtirilgan raqamlar yuboriladi. Maxfiy ma’lumotlarni ovozda aytmang. Hisob ma’lumotlarini o‘chirish: Mini App → Sozlamalar. To‘lov yozuvlari nizolar va qaytarish uchun saqlanadi. Yordam: /paysupport.');return;
- }
+ if(command==='/terms'){await send(chat_id,'ME Notes — bepul moliyaviy kundalik. Hisob-kitob, taqsimot va murabbiy mavjud. Hisobiy qoldiq bankdagi haqiqiy qoldiq emas. Eski to‘lovlar bo‘yicha yordam: /paysupport.');return;}
+ if(command==='/privacy'){await send(chat_id,'ME Notes yozuvlarni tanlangan hisobda saqlaydi. Moliyaviy hisoblar va tavsiyalar algoritm bilan hisoblanadi; Gemini va Groq faol emas. Shaxsiy moliyaviy yozuvlar reklama uchun ishlatilmaydi. Hisob ma’lumotlarini o‘chirish: Mini App → Sozlamalar. Eski to‘lov yozuvlari nizolar va qaytarish uchun saqlanadi.');return;}
  if(command==='/paysupport'){
   const note=text.slice(text.indexOf(' ')+1).trim();
   if(!text.includes(' ')||!note){await send(chat_id,'To‘lov muammosini shaxsiy chatda yuboring: /paysupport Muammo tavsifi. Xabar ME Notes administratoriga yuboriladi. Karta raqami, parol yoki chekdagi shaxsiy ma’lumotlarni kiritmang.');return;}
@@ -522,12 +525,10 @@ async function handleMessage(update){
  if(command==='/ai_off'){aiVoiceProbes.delete(uid);await pro.consent(db,uid,false);await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE uid=? AND state='ready'",args:[uid]});await send(chat_id,'AI roziligi bekor qilindi. Matnli yozuv ishlaydi.');return;}
  if(command==='/start'){
   const start=text.split(/\s+/)[1];
-  if(start==='pro_admin'&&administrator.isAdmin(uid)){await salesMenu(chat_id);return;}
-  if(start==='pro_buy'){await purchaseMenu(uid,chat_id);return;}
-  if(start==='promo_request'){await promoMenu(uid,chat_id);return;}
+  // Old subscription deep links open the same free welcome menu.
   try{await api('setChatMenuButton',{chat_id,menu_button:financeMenuButton()});}
   catch(e){console.error('ME Notes chat menu setup failed:',String(e.message).slice(0,100));}
-  await send(chat_id,'📒 ME Notes\n📂 Faol hisob: '+w.name+'\n\n✍️ Xarajat va daromadni shu chatning o‘zida yozishingiz mumkin!\n➖ Xarajat: 25 ming taksi\n➕ Daromad: +3 mln oylik\n📊 Hisobot: /hisobot\n\n❓ Quyidagi Yordam tugmasida boshqa buyruqlar ham bor.\n📱 Mini App: pastdagi Menyu yoki bot profilidagi Ochish.',{reply_markup:await choose(uid)});return;
+  await send(chat_id,'📒 ME Notes — bepul\n📂 Faol hisob: '+w.name+'\n\n✍️ Xarajat va daromadni shu chatning o‘zida yozishingiz mumkin!\n➖ Xarajat: 25 ming taksi\n➕ Daromad: +3 mln oylik\n📊 Hisobot: /hisobot\n\n❓ Quyidagi Yordam tugmasida boshqa buyruqlar ham bor.\n📱 Mini App: pastdagi Menyu yoki bot profilidagi Ochish.',{reply_markup:await choose(uid)});return;
  }
  if(command==='/hisob'){await send(chat_id,'Faol hisob: '+w.name+'\nHisobni tanlang yoki boshqaring:',{reply_markup:await choose(uid,true)});return;}
  if(command==='/yordam'||command==='/help'){await send(chat_id,help);return;}
@@ -611,7 +612,7 @@ async function handleCallback(update){
  await administrator.capture(db,cb.from);
  if(await communityBot.handleCallback(uid,cmd,cb.id))return;
  if(await adminBot.handleCallback(uid,cmd,cb.id))return;
- if(cmd.startsWith('aiv:')||cmd.startsWith('aix:')){await confirmVoice(uid,cb,cmd);return;}
+ if(/^(?:aip|aiv|aix):/.test(cmd)){await api('answerCallbackQuery',{callback_query_id:cb.id});await send(cb.message.chat.id,'ME Notes barcha uchun bepul. Eski tugma faol emas.',{reply_markup:await choose(uid)});return;}
  if(cmd.startsWith('aip:')){
   await api('answerCallbackQuery',{callback_query_id:cb.id});
   if(cmd==='aip:menu'){await proMenu(uid,cb.message.chat.id);return;}
@@ -710,6 +711,7 @@ async function main(){
  await init();
  await financeApi.init();
  await pro.init(db);
+ await pro.setSales(db,{armed:false});
  const cleanAi=()=>db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE state IN ('ready','pending') AND created_ms<?",args:[Date.now()-86400000]});
  await cleanAi();
  setInterval(()=>cleanAi().catch(()=>console.error('AI cleanup failed')),3600000).unref();
