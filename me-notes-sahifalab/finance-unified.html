@@ -141,11 +141,11 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 <p id="early-access-status" class="tiny">Bepul foydalanish holati tekshirilmoqda…</p>
 <div class="gap-top" id="subscription-panel"><h2>⭐ Obunalar</h2><p id="pro-plan-status" class="tiny" role="status">Tarif tekshirilmoqda…</p>
 <div class="field-grid"><div class="card"><strong>Free</strong><p>0 so‘m</p><p class="tiny">Hisob-kitob va murabbiy. Rejada: oyiga 5 ovoz.</p></div><div class="card"><strong>AI Pro</strong><p>120 Stars / 30 kun</p><p class="tiny">Rejada: oyiga 300 ovoz.</p></div></div>
-<p class="tiny">Hozir sinov kodlari ishlaydi. Haqiqiy AI ovoz va to‘lov hozircha yopiq.</p>
+<p class="tiny"><span id="sale-description">Savdo holati tekshirilmoqda…</span></p>
 <form id="trial-redeem-form"><label for="trial-code">🎟 Obuna kodi</label><input id="trial-code" maxlength="35" placeholder="MN-..." autocomplete="off" required/><button id="trial-redeem" class="btn gap-top" type="submit">Kodni faollashtirish</button></form>
 <p id="trial-status" class="tiny" role="status"></p><button id="trial-refresh" type="button" class="btn alt gap-top">🔄 Tarifni yangilash</button>
-<details class="report-more hidden gap-top" id="trial-admin"><summary>🛡 Admin kod yaratish</summary><form id="trial-issue-form"><label for="trial-target">Telegram ID</label><input id="trial-target" type="text" inputmode="numeric" maxlength="16" required/><label for="trial-plan">Tarif</label><select id="trial-plan"><option value="free">Free</option><option value="pro" selected>Pro</option></select><label for="trial-days">Muddat (kun)</label><input id="trial-days" type="number" min="1" max="30" step="1" value="30" required/><button id="trial-issue" type="submit" class="btn gap-top">Kod yaratish</button></form><label for="trial-issued-code">Yaratilgan kod (nusxalang)</label><input id="trial-issued-code" readonly/><p id="trial-issue-status" role="status" class="tiny"></p></details>
-<a id="pro-chat-buy" class="btn alt hidden" href="https://t.me/ME_notes_bot">Botda /pro orqali obuna</a></div>
+<details class="report-more hidden gap-top" id="trial-admin"><summary>🛡 Admin — promo va sovg‘a Pro</summary><form id="trial-issue-form"><label for="trial-target">Telegram ID</label><input id="trial-target" type="text" inputmode="numeric" maxlength="16" required/><label for="trial-plan">Tarif</label><select id="trial-plan"><option value="free">Free</option><option value="pro" selected>Pro</option></select><label for="trial-days">Muddat (kun)</label><input id="trial-days" type="number" min="1" max="365" step="1" value="30" required/><button id="trial-issue" type="submit" class="btn gap-top">Shaxsiy promo kod yaratish</button><button id="promo-grant" type="button" class="btn alt gap-top">Pro’ni bevosita sovg‘a qilish</button></form><label for="trial-issued-code">Yaratilgan kod (nusxalang)</label><input id="trial-issued-code" readonly/><p id="trial-issue-status" role="status" class="tiny"></p></details>
+<button id="pro-chat-buy" type="button" class="btn gap-top">⭐ Pro xaridi — 120 Stars</button><button id="promo-request" type="button" class="btn alt gap-top">🎁 Bepul Pro so‘rash</button><p class="tiny">Promo shartlarini administrator bilan kelishib, botda so‘rov yuboring.</p><button id="sale-admin-chat" type="button" class="btn alt gap-top hidden">🛡 Savdo va so‘rovlarni boshqarish</button></div>
 <p class="tiny">30-noyabr 2026 soat 23:59 gacha (Toshkent vaqti) ro‘yxatdan o‘tganlarga doimiy bepul huquq saqlanadi.</p>
 </div>
 <details class="card" id="private-backups">
@@ -217,7 +217,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js"></script><script src="finance-unified.js?v=47"></script><script>
+<script src="finance-core.js"></script><script src="finance-unified.js?v=48"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');

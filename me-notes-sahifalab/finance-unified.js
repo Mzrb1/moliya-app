@@ -134,7 +134,8 @@ function renderAccountAccess(){
  if(info.is_admin&&$('trial-target')&&!$('trial-target').value)$('trial-target').value=state.uid;
  if(planStatus)planStatus.textContent=plan?plan.name+(plan.ai_enabled?' · '+plan.left+'/'+plan.limit+' ovozli so‘rov qoldi':'')+(plan.expires?' · Pro muddati: '+new Date(plan.expires).toLocaleDateString('uz-UZ'):'')+(plan.ai_enabled?'':' · AI hozircha ochilmagan'):'Tarif holati yuklanmadi.';
  if(planStatus&&plan?.trial?.active)planStatus.textContent+=' · '+(plan.trial.plan==='pro'?'Pro':'Free')+' sinov: '+new Date(plan.trial.expires).toLocaleDateString('uz-UZ')+' gacha · rejalangan limit '+plan.trial_limit+' · to‘lovsiz';
- const pay=$('pro-chat-buy');if(pay){pay.classList.toggle('hidden',!plan?.stars_enabled||plan?.name!=='Free');}
+ const sale=info.sales;if($('sale-description'))$('sale-description').textContent=sale?.open?'Stars savdosi ochiq.':'Savdo reja sanasi: '+(sale?.start||'2026-12-20')+'. Hozir to‘lov olinmaydi.';
+ $('sale-admin-chat')?.classList.toggle('hidden',!info.is_admin);
  const items=info.backups||[];
  $('daily-backup-status').textContent=!info.backup_enabled?
   '⚠️ Serverda avtomatik zaxira hali yoqilmagan. Hozir oylik JSON eksportidan foydalaning.':
@@ -1174,6 +1175,16 @@ function setup(){
  document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>chooseView(btn.dataset.view)));
  $('open-settings').onclick=()=>chooseView('settings');
  $('open-subscriptions').onclick=()=>{chooseView('settings');$('subscription-panel').scrollIntoView({block:'start'});};
+ const goPro=(start)=>{const url='https://t.me/ME_notes_bot?start='+start;if(tg?.openTelegramLink){tg.openTelegramLink(url);tg.close?.();}else location.href=url;};
+ $('pro-chat-buy').onclick=()=>goPro('pro_buy');
+ $('promo-request').onclick=()=>goPro('promo_request');
+ $('sale-admin-chat').onclick=()=>goPro('pro_admin');
+ $('promo-grant').onclick=async()=>{
+  const btn=$('promo-grant'),status=$('trial-issue-status'),uid=$('trial-target').value.trim(),days=Number($('trial-days').value);
+  if(!/^[1-9][0-9]{0,15}$/.test(uid)||!Number.isSafeInteger(Number(uid))||!Number.isInteger(days)||days<1||days>365){status.textContent='ID va muddatni tekshiring.';return;}
+  if(!window.confirm(uid+' ID uchun '+days+' kun bepul Pro berilsinmi?'))return;
+  btn.disabled=true;try{await request('/promo-grant',{method:'POST',body:{uid,days,confirm:true}});status.textContent='✅ '+days+' kun Pro sovg‘a berildi.';await fetchAccountStatus();}catch(err){status.textContent=err.message||'Pro berilmadi.';}finally{btn.disabled=false;}
+ };
  $('trial-refresh').onclick=async()=>{try{await fetchAccountStatus();$('trial-status').textContent='Tarif yangilandi.';}catch(e){$('trial-status').textContent=e.message;}};
  $('trial-redeem-form').onsubmit=async e=>{
   e.preventDefault();const btn=$('trial-redeem'),status=$('trial-status');if(btn.disabled)return;
@@ -1185,7 +1196,7 @@ function setup(){
  $('trial-issue-form').onsubmit=async e=>{
   e.preventDefault();const btn=$('trial-issue'),status=$('trial-issue-status');if(btn.disabled)return;
   const uid=$('trial-target').value.trim(),plan=$('trial-plan').value,days=Number($('trial-days').value);
-  if(!/^[1-9][0-9]{0,15}$/.test(uid)||!Number.isSafeInteger(Number(uid))||!Number.isInteger(days)||days<1||days>30){status.textContent='Telegram ID va muddatni tekshiring.';return;}
+  if(!/^[1-9][0-9]{0,15}$/.test(uid)||!Number.isSafeInteger(Number(uid))||!Number.isInteger(days)||days<1||days>365){status.textContent='Telegram ID va muddatni tekshiring.';return;}
   btn.disabled=true;$('trial-issued-code').value='';status.textContent='Kod yaratilmoqda…';
   try{const ans=await request('/trial-issue',{method:'POST',body:{uid,plan,days}});$('trial-issued-code').value=ans.issued.code;status.textContent='✅ Kod tayyor. Faqat tanlangan ID uchun, 7 kun ichida ishlating.';}
   catch(err){status.textContent=err.message||'Kod yaratilmadi.';}finally{btn.disabled=false;}
