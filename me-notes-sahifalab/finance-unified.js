@@ -124,19 +124,7 @@ async function fetchAccountStatus(){
 }
 function renderAccountAccess(){
  const info=state.accountStatus;
- if(!info){$('early-access-status').textContent='Bepul foydalanish holati hozircha yuklanmadi.';return;}
- const grant=info.early_access;
- $('early-access-status').textContent=grant?.free_forever?
-  '✅ Doimiy bepul foydalanish huquqi saqlangan ('+(grant.reason==='legacy'?'oldingi foydalanuvchi':'erta qo‘shilgan foydalanuvchi')+').':
-  'Hozirgi rejim: bepul sinov. Doimiy bepul huquq ushbu akkauntga belgilanmagan.';
- const plan=info.plan,planStatus=$('pro-plan-status');
- const adminPanel=$('trial-admin');if(adminPanel)adminPanel.classList.toggle('hidden',!info.is_admin);
- if(info.is_admin&&$('trial-target')&&!$('trial-target').value)$('trial-target').value=state.uid;
- if(planStatus)planStatus.textContent=plan?plan.name+(plan.ai_enabled?' · '+plan.left+'/'+plan.limit+' ovozli so‘rov qoldi':'')+(plan.expires?' · Pro muddati: '+new Date(plan.expires).toLocaleDateString('uz-UZ',{timeZone:'Asia/Tashkent'}):'')+(plan.ai_enabled?'':' · AI hozircha ochilmagan'):'Tarif holati yuklanmadi.';
- if(planStatus&&plan?.trial?.active)planStatus.textContent+=' · '+(plan.trial.plan==='pro'?'Pro sovg‘a':'Free sinov')+': '+new Date(plan.trial.expires).toLocaleDateString('uz-UZ',{timeZone:'Asia/Tashkent'})+' gacha · to‘lovsiz';
- const sale=info.sales;if($('sale-description'))$('sale-description').textContent=sale?.open?'Stars savdosi ochiq.':sale?'Savdo reja sanasi: '+sale.start+'. Hozir to‘lov olinmaydi.':'Savdo holati vaqtincha noma’lum.';
- if(plan){$('open-subscriptions').textContent='⭐ Obunalar · '+plan.name;$('voice-start').textContent=plan.ai_enabled?'🎙 Ovozli yozuv':info.is_admin?'🎙 Ovozli AI sinovi':'🎙 Ovozli kiritish haqida';}
- $('sale-admin-chat')?.classList.toggle('hidden',!info.is_admin);
+ if(!info)return;
  const items=info.backups||[];
  $('daily-backup-status').textContent=!info.backup_enabled?
   '⚠️ Serverda avtomatik zaxira hali yoqilmagan. Hozir oylik JSON eksportidan foydalaning.':
@@ -306,7 +294,6 @@ async function flush({refresh=true}={}){
  }
 }
 function chooseView(name,{scroll=true}={}){
- if(name!=='home'&&typeof voiceJob!=='undefined'&&(voiceJob||voicePending))cancelVoice('Sahifa o‘zgardi. Ovozli yozuv to‘xtatildi.');
  state.views=name;
  for(const view of ['home','records','budget','report','settings'])$('view-'+view).classList.toggle('hidden',view!==name);
  document.querySelectorAll('.bottom [data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===name));
@@ -813,7 +800,6 @@ function renderAccounts(){
 }
 
 function render(){
- if((voiceJob&&(voiceJob.wid!==state.active||voiceJob.month!==state.month))||(voiceOpening&&(voiceOpening.wid!==state.active||voiceOpening.month!==state.month)))cancelVoice('Hisob o‘zgardi. Ovoz bekor qilindi.');
  const w=current(),data=compute();
  $('app').classList.toggle('hidden',!w);
  if(!w){noteStatus();return;}
@@ -846,6 +832,18 @@ function render(){
  displayRows('recent',data.items,3);
  if(state.views==='records')displayRows('records',data.items,150,data.closedAt);
  renderPlan(data);renderBudgets(data);
+ const homePlan=$('home-allocation');homePlan.replaceChildren();
+ if(!knownLedger)homePlan.textContent='Hisob yuklanmoqda…';
+ else if(!data.plan)homePlan.textContent=data.allocationEnabled?'Oylik yoki avans kiritilgach taqsimot ko‘rinadi.':'Bu hisobda taqsimot o‘chiq.';
+ else {
+  const source=$('allocation');
+  const summary=el('div','tiny','Reja va qolgan mablag‘lar Byudjet bo‘limida.');
+  homePlan.append(summary);
+  // Reuse the existing calculated plan UI, never recompute or alter the formula.
+  const rows=source.querySelectorAll('.line');
+  for(const row of [...rows].slice(0,5)){const copy=row.cloneNode(true);for(const control of copy.querySelectorAll('button,input,select,textarea,[id]'))control.remove();homePlan.append(copy);}
+ }
+
  renderReport(data);renderSettings(data);renderMonthHistory(data);renderMonthReset(data);
  fillCategory('manual-category',$('manual-kind').value,undefined,data);
  if(editingId)fillCategory('edit-category',$('edit-kind').value,undefined,data);
@@ -1017,18 +1015,6 @@ async function openCoach(){
     for(const [i,s] of r.shortAdvice.entries())host.append(el('p','tiny',(i+1)+'. '+s));
    }
   }else host.append(el('p','notice',r.future?'Kelajak oy uchun maslahat hali mavjud emas.':'Maslahat uchun 7 kun va kamida 2 faol kun kerak.'));
-  if(result.free_ai_available){
-   const freeButton=el('button','btn gap-top','✨ Gemini Free — maslahat'),freeOut=el('div','gap-top');
-   freeButton.type='button';host.append(freeButton,el('p','tiny','Yopiq sinov · kuniga bir marta · haqiqiy yozuvlar Google’ga yuborilmaydi.'),freeOut);
-   freeButton.onclick=async()=>{
-    if(stale()||!confirm('18 yoshga to‘lganingizni va Gemini Free umumiy maslahat sinovini tasdiqlaysizmi?'))return;
-    freeButton.disabled=true;freeOut.replaceChildren(el('p','tiny','Gemini javobi yuklanmoqda…'));
-    try{const ans=await request('/coach-free',{method:'POST',body:{workspace:wid,month,consent:true,adult:true}});if(stale())return;
-     freeOut.replaceChildren(el('p','tiny',ans.advice.notice));for(const [i,t] of ans.advice.tips.entries())freeOut.append(el('p','tiny',(i+1)+'. '+t));
-    }catch(e){if(!stale())freeOut.replaceChildren(el('p','notice',e.message||'Gemini javob bermadi.'));}
-    finally{freeButton.disabled=false;}
-   };
-  }
   const details=el('details','report-more');details.append(el('summary','','Batafsil tahlil va bosqichlar'));host.append(details);
   const levels=el('details','report-more');levels.append(el('summary','','Bosqichlar · '+r.age+' kun'));
   levels.append(el('p','tiny',r.criteria));
@@ -1060,106 +1046,7 @@ async function openCoach(){
    const chart=el('div');chart.setAttribute('role','img');chart.setAttribute('aria-label','12 oylik jamg‘arma ssenariysi: '+money(s*12));chart.style.cssText='display:flex;align-items:end;gap:4px;height:100px;padding-top:8px';
    for(let i=1;i<=12;i++){const col=el('div');col.style.cssText='flex:1;min-width:0;display:flex;flex-direction:column;justify-content:end;height:100%;align-items:stretch';const bar=el('div');bar.style.cssText='background:#16865c;border-radius:4px 4px 0 0;height:'+(s?i/12*80:0)+'%';bar.title=money(s*i);const lab=el('span','tiny',String(i));lab.style.textAlign='center';col.append(bar,lab);chart.append(col);}out.append(chart);};
   select.addEventListener('change',draw);range.addEventListener('input',draw);calc.append(select,range,out);draw();
-  if(projected)return;
-  const aiButton=el('button','btn gap-top','✨ AI bilan chuqur tahlil'),aiOut=el('div','gap-top');aiButton.type='button';aiButton.disabled=!result.ai_available;
-  details.append(el('h3','gap-top','AI Pro murabbiy'),el('p','tiny',result.ai_available?''+(result.provider_name||'AI')+' xizmatiga umumlashtirilgan summalar yuboriladi. Ism, Telegram ID, izohlar va maxsus bo‘lim nomlari yuborilmaydi.':'AI Pro imkoniyati hozircha faol emas. Oddiy maslahatlar ishlaydi.'),aiButton,aiOut);
-  aiButton.addEventListener('click',async()=>{
-   if(stale())return;
-   if(!confirm('18 yoshga to‘lganingizni va '+(result.provider_name||'AI')+' xizmatiga umumlashtirilgan moliyaviy raqamlarni yuborishga roziligingizni tasdiqlaysizmi?'))return;
-   aiButton.disabled=true;aiOut.replaceChildren(el('p','tiny','AI tahlil qilmoqda…'));
-   try{const ans=await request('/coach-ai',{method:'POST',body:{workspace:wid,month,consent:true,adult:true,provider:result.provider}});if(stale())return;
-    aiOut.replaceChildren(el('p','tiny',ans.advice.explanation));for(const a of ans.advice.recommended){aiOut.append(el('p','tiny',a.text));if(a.kind==='saving')aiOut.append(line('Oyiga',money(a.monthly)),line('Yiliga',money(a.annual)));}
-    aiOut.append(el('p','tiny',ans.advice.notice));
-   }catch(e){if(!stale())aiOut.replaceChildren(el('p','notice',e.message||'AI javob bermadi.'));}
-   finally{aiButton.disabled=false;}
-  });
  }catch(e){if(!stale())host.replaceChildren(el('p','notice','Tahlil ochilmadi. Internetni tekshirib, qayta urinib ko‘ring.'));}
-}
-// Record locally as PCM WAV. No raw audio is saved to browser storage.
-let voiceJob=null,voicePending=false,voiceEpoch=0,voiceOpening=null,voiceUpload=null;
-function voiceNote(s){const node=$('voice-status');if(node)node.textContent=s;}
-function wav16(samples,rate){
- const n=Math.min(480000,Math.floor(samples.length*16000/rate));
- if(n<1600)throw Error('Ovoz juda qisqa.');
- const data=new ArrayBuffer(44+n*2),v=new DataView(data);
- const str=(at,s)=>{for(let i=0;i<s.length;i++)v.setUint8(at+i,s.charCodeAt(i));};
- str(0,'RIFF');v.setUint32(4,36+n*2,true);str(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n*2,true);
- for(let i=0;i<n;i++){const x=i*rate/16000,j=Math.floor(x),f=x-j,s=Math.max(-1,Math.min(1,(samples[j]||0)*(1-f)+(samples[j+1]||0)*f));v.setInt16(44+2*i,Math.round(s*(s<0?32768:32767)),true);}
- return new Blob([data],{type:'audio/wav'});
-}
-function voiceCleanup(job){
- if(!job)return;clearTimeout(job.timer);clearInterval(job.clock);
- try{job.processor?.disconnect();job.source?.disconnect();job.mute?.disconnect();}catch(_){}
- job.stream?.getTracks().forEach(t=>t.stop());job.ctx?.close().catch(()=>{});
-}
-function voiceReset(){
- $('voice-start').textContent='🎙 Ovozli yozuv';$('voice-start').disabled=false;
- $('voice-cancel').classList.add('hidden');
-}
-function cancelVoice(message='Ovozli yozuv bekor qilindi.'){
- voiceEpoch++;const job=voiceJob;voiceJob=null;voicePending=false;voiceCleanup(job);if(job)job.chunks=[];voiceCleanup(voiceOpening);voiceOpening=null;voiceUpload?.abort();voiceUpload=null;voiceReset();voiceNote(message);
-}
-function toBase64(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('Ovozni o‘qib bo‘lmadi'));r.readAsDataURL(blob);});}
-async function finishVoice(){
- const job=voiceJob;if(!job)return;voiceJob=null;voicePending=true;voiceCleanup(job);let uploadTimer=null;
- $('voice-start').disabled=true;voiceNote('🔒 Mikrofon o‘chiq. AI ovozni tahlil qilmoqda…');
- try{
-  if(job.wid!==state.active||job.month!==state.month||job.epoch!==voiceEpoch)throw Error('Hisob o‘zgardi. Qayta yozing.');
-  const all=new Float32Array(job.count);let at=0;for(const chunk of job.chunks){all.set(chunk,at);at+=chunk.length;}
-  const blob=wav16(all,job.rate);job.chunks=[];const audio=await toBase64(blob);
-  if(job.epoch!==voiceEpoch||state.active!==job.wid||state.month!==job.month||document.visibilityState==='hidden'||state.views!=='home')return;
-  const controller=new AbortController();voiceUpload=controller;uploadTimer=setTimeout(()=>controller.abort(),45000);
-  const result=await request('/voice-preview',{method:'POST',signal:controller.signal,body:{workspace:job.wid,request_id:job.id,audio,consent:true,adult:!job.pilot,synthetic:job.pilot,provider:job.provider}});
-  if(job.epoch!==voiceEpoch||state.active!==job.wid||state.month!==job.month)return;
-  if(result.pilot){voiceNote('✅ Sinov: '+result.transcript.replace(/\n/g,' · ')+' — hisobga saqlanmadi.');}
-  else{
-   const input=$('quick-text');if(input.value.trim())throw Error('Oldingi yozuvni avval saqlang. AI natijasi kiritilmadi.');
-   input.value=result.transcript;showPreview();voiceNote('✅ Ovoz tushunildi. Tekshiring, kerak bo‘lsa tahrirlang va Saqlash tugmasini bosing.');
-   input.scrollIntoView({block:'nearest'});
-  }
-  }catch(e){if(job.epoch===voiceEpoch){
-  const msg=String(e.message||'');
-  const friendly=/AUDIO_UNCLEAR/.test(msg)?'Ovoz aniq tushunilmadi. Tinch joyda summa va sababni qayta ayting.':/GEMINI_FORMAT/.test(msg)?'Ovozdan aniq moliyaviy yozuv ajratilmadi. Masalan: 25 ming taksi.':/(?:GEMINI|GROQ)_HTTP_429/.test(msg)?'AI limiti vaqtincha band. Matnli yozuvdan foydalaning.':/(?:GEMINI|GROQ)_TIMEOUT/.test(msg)?'AI vaqtida javob bermadi. Keyinroq qayta urinib ko‘ring.':msg||'Ovoz tahlilida xato.';
-  voiceNote(friendly);
- }} 
- finally{clearTimeout(uploadTimer);if(job.epoch===voiceEpoch){voiceUpload=null;voicePending=false;voiceReset();}}
-}
-async function startVoice(){
- if(voiceJob){await finishVoice();return;}
- if(voicePending||!state.active||document.visibilityState==='hidden'||state.views!=='home')return;
- if(state.month!==F.today().slice(0,7)||compute()?.closedAt){voiceNote('Ochiq joriy oyni tanlang.');return;}
- if($('quick-text').value.trim()){voiceNote('Avval mavjud matnli yozuvni saqlang yoki tozalang.');return;}
- const AC=window.AudioContext||window.webkitAudioContext;
- if(!AC||!navigator.mediaDevices?.getUserMedia){voiceNote('Bu qurilmada Mini App mikrofoni ishlamaydi. Telegram chatidan foydalaning.');$('voice-chat').classList.remove('hidden');return;}
- const epoch=++voiceEpoch,wid=state.active,month=state.month;
- let ctx=null,stream=null;const opening={wid,month};voiceOpening=opening;voicePending=true;$('voice-start').disabled=true;$('voice-cancel').classList.remove('hidden');voiceNote('AI holati tekshirilmoqda…');
- try{
-  // Create audio context inside a user gesture for mobile WebViews.
-  ctx=new AC();opening.ctx=ctx;ctx.resume().catch(()=>{});
-  const info=await request('/voice-status');
-  if(epoch!==voiceEpoch||wid!==state.active||month!==state.month||document.visibilityState==='hidden'||state.views!=='home')throw Error('Ovozli yozuv bekor qilindi.');
-  const pilot=!info.enabled&&info.pilot;
-  if(!info.enabled&&!pilot){$('quick-text').focus();throw Error('Ovozli AI hali yoqilmagan. Klaviaturangizda mikrofon bo‘lsa, ovozdan matn yozish orqali kiritishingiz mumkin.');}
-  if(!pilot&&info.left<=0)throw Error('Oylik ovozli limit tugagan. Matnli yozuv ishlaydi.');
-  const notice='ME Notes mikrofonni faqat hozirgi ovozli yozuv uchun (30 soniyagacha) ishlatadi. Yozuv tugasa yoki bekor qilinsa, mikrofon to‘xtaydi. Ovoz tahlil uchun server orqali '+(info.provider_name||'AI')+' xizmatiga yuboriladi. Telegram keyingi oynada mikrofon ruxsatini so‘rashi mumkin; ruxsat avtomatik yozuv degani emas. ';
-  const consent=notice+(pilot?'Faqat uydirma misolni ayting. Sinov hisobga yozilmaydi.':'18 yoshga to‘lganingizni tasdiqlang. Maxfiy ma’lumotlarni aytmang. Qolgan limit: '+info.left+'/'+info.limit+'.')+'\n\nOvoz yozishni boshlaysizmi?';
-  if(!window.confirm(consent))throw Error('Ovozli yozuv bekor qilindi.');
-  if(epoch!==voiceEpoch||document.visibilityState==='hidden'||state.views!=='home')throw Error('Ovozli yozuv bekor qilindi.');
-  voiceNote('Telegram ruxsatini bering. Ruxsatsiz mikrofon ochilmaydi.');
-  stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true},video:false});opening.stream=stream;
-  opening.timer=setTimeout(()=>{if(voiceOpening===opening)cancelVoice('Mikrofon avtomatik to‘xtatildi. Qayta urinib ko‘ring.');},5000);
-  if(epoch!==voiceEpoch||wid!==state.active||month!==state.month||document.visibilityState==='hidden'||state.views!=='home')throw Error('Ovozli yozuv bekor qilindi.');
-  await ctx.resume();
-  if(epoch!==voiceEpoch||document.visibilityState==='hidden'||state.views!=='home')throw Error('Ovozli yozuv bekor qilindi.');
-  const source=ctx.createMediaStreamSource(stream),processor=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();mute.gain.value=0;
-  const id=globalThis.crypto?.randomUUID?.()||Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
-  const job={ctx,stream,source,processor,mute,rate:ctx.sampleRate,wid,month,epoch,id,pilot,provider:info.provider,chunks:[],count:0,start:Date.now(),timer:null,clock:null};
-  clearTimeout(opening.timer);voiceJob=job;voiceOpening=null;voicePending=false;
-  processor.onaudioprocess=e=>{if(voiceJob!==job)return;const samples=e.inputBuffer.getChannelData(0),left=Math.max(0,Math.floor(job.rate*30)-job.count),n=Math.min(samples.length,left);if(n){job.chunks.push(new Float32Array(samples.subarray(0,n)));job.count+=n;}};
-  source.connect(processor);processor.connect(mute);mute.connect(ctx.destination);
-  $('voice-start').disabled=false;$('voice-start').textContent='⏹ Tugatish va tahlil qilish';$('voice-cancel').classList.remove('hidden');
-  voiceNote('🔴 Yozilmoqda · 0/30 soniya');job.clock=setInterval(()=>voiceNote('🔴 Yozilmoqda · '+Math.min(30,Math.floor((Date.now()-job.start)/1000))+'/30 soniya'),500);job.timer=setTimeout(finishVoice,30000);
- }catch(e){clearTimeout(opening.timer);stream?.getTracks().forEach(t=>t.stop());ctx?.close().catch(()=>{});if(voiceOpening===opening)voiceOpening=null;if(epoch===voiceEpoch){voicePending=false;voiceReset();voiceNote(e.message||'Mikrofon ishlamadi.');$('voice-chat').classList.remove('hidden');}}
 }
 function setup(){
  $('daily-backup-download').onclick=downloadDailyBackup;
@@ -1167,41 +1054,16 @@ function setup(){
  $('erase-my-account-button').onclick=deleteMyAccount;
  if(tg){try{tg.ready();tg.expand();}catch(e){}}
  $('month').value=state.month;
- $('voice-start')?.addEventListener('click',startVoice);
- $('voice-cancel')?.addEventListener('click',()=>cancelVoice());
- window.addEventListener('pagehide',()=>{if(voiceJob||voicePending)cancelVoice();});
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&(voiceJob||voicePending))cancelVoice();});
  $('coach-refresh')?.addEventListener('click',openCoach);
  $('coach-panel')?.addEventListener('toggle',()=>{if($('coach-panel').open)openCoach();});
  document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>chooseView(btn.dataset.view)));
  $('open-settings').onclick=()=>{chooseView('settings');fetchAccountStatus().catch(()=>{});};
- $('open-subscriptions').onclick=()=>{chooseView('settings',{scroll:false});$('subscription-panel').scrollIntoView({block:'start',behavior:'auto'});fetchAccountStatus().catch(()=>{});};
- const goPro=(start)=>{const url='https://t.me/ME_notes_bot?start='+start;if(tg?.openTelegramLink){tg.openTelegramLink(url);tg.close?.();}else location.href=url;};
- $('pro-chat-buy').onclick=()=>goPro('pro_buy');
- $('promo-request').onclick=()=>goPro('promo_request');
- $('sale-admin-chat').onclick=()=>goPro('pro_admin');
- $('promo-grant').onclick=async()=>{
-  const btn=$('promo-grant'),status=$('trial-issue-status'),uid=$('trial-target').value.trim(),days=Number($('trial-days').value);
-  if(!/^[1-9][0-9]{0,15}$/.test(uid)||!Number.isSafeInteger(Number(uid))||!Number.isInteger(days)||days<1||days>365){status.textContent='ID va muddatni tekshiring.';return;}
-  if(!window.confirm(uid+' ID uchun '+days+' kun bepul Pro berilsinmi?'))return;
-  btn.disabled=true;try{await request('/promo-grant',{method:'POST',body:{uid,days,confirm:true}});status.textContent='✅ '+days+' kun Pro sovg‘a berildi.';await fetchAccountStatus();}catch(err){status.textContent=err.message||'Pro berilmadi.';}finally{btn.disabled=false;}
+ $('share-app').onclick=()=>{
+  const url='https://t.me/share/url?url='+encodeURIComponent('https://t.me/ME_notes_bot')+'&text='+encodeURIComponent('ME Notes — bepul moliyaviy kundalik. Pulingizni boshqarishni o‘rganing.');
+  if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;
  };
- $('trial-refresh').onclick=async()=>{try{await fetchAccountStatus();$('trial-status').textContent='Tarif yangilandi.';}catch(e){$('trial-status').textContent=e.message;}};
- $('trial-redeem-form').onsubmit=async e=>{
-  e.preventDefault();const btn=$('trial-redeem'),status=$('trial-status');if(btn.disabled)return;
-  const code=$('trial-code').value.trim().toUpperCase();if(!/^MN-[0-9A-F]{32}$/.test(code)){status.textContent='MN- bilan boshlanuvchi to‘liq kodni kiriting.';return;}
-  btn.disabled=true;status.textContent='Tekshirilmoqda…';
-  try{const ans=await request('/trial-redeem',{method:'POST',body:{code}});$('trial-code').value='';status.textContent='✅ '+ans.trial.plan.toUpperCase()+' sinovi faollashdi. To‘lov olinmadi.';try{await fetchAccountStatus();}catch(_){} }
-  catch(err){status.textContent=err.message||'Kod faollashmadi.';}finally{btn.disabled=false;}
- };
- $('trial-issue-form').onsubmit=async e=>{
-  e.preventDefault();const btn=$('trial-issue'),status=$('trial-issue-status');if(btn.disabled)return;
-  const uid=$('trial-target').value.trim(),plan=$('trial-plan').value,days=Number($('trial-days').value);
-  if(!/^[1-9][0-9]{0,15}$/.test(uid)||!Number.isSafeInteger(Number(uid))||!Number.isInteger(days)||days<1||days>365){status.textContent='Telegram ID va muddatni tekshiring.';return;}
-  btn.disabled=true;$('trial-issued-code').value='';status.textContent='Kod yaratilmoqda…';
-  try{const ans=await request('/trial-issue',{method:'POST',body:{uid,plan,days}});$('trial-issued-code').value=ans.issued.code;status.textContent='✅ Kod tayyor. Faqat tanlangan ID uchun, 7 kun ichida ishlating.';}
-  catch(err){status.textContent=err.message||'Kod yaratilmadi.';}finally{btn.disabled=false;}
- };
+ $('business-contact').onclick=()=>{const url='https://t.me/manaman_service_bot';if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;};
+ $('home-coach').onclick=()=>{chooseView('report',{scroll:false});const panel=$('coach-panel');if(panel.open)openCoach();else panel.open=true;panel.scrollIntoView({block:'start',behavior:'auto'});};
  $('month').onchange=()=>changeMonth($('month').value);
  $('compare-run').onclick=runMonthCompare;
  for(const id of ['compare-a','compare-b'])$(id).onchange=()=>{compareTicket++;$('compare-result').replaceChildren();$('compare-run').disabled=false;};
