@@ -1,0 +1,16 @@
+name: ME Notes savings QA
+on:
+  pull_request:
+    branches: [me-notes-sahifalab-diary]
+permissions:
+  contents: read
+jobs:
+  savings:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check me-notes-bot/server.cjs && node --check me-notes-bot/miniapp-api.cjs && node --check me-notes-sahifalab/finance-unified.js && node --check me-notes-bot/account-erasure.cjs
+      - run: node --test me-notes-bot/allocation-regression.test.cjs me-notes-bot/savings-tracker.test.cjs me-notes-bot/savings-reminders.test.cjs
