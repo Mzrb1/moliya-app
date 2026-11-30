@@ -12,6 +12,7 @@ const {makeFinanceApi}=require('./miniapp-api.cjs');
 const early=require('./early-access.cjs');
 const pro=require('./ai-pro.cjs');
 const Coach=require('./financial-coach.cjs');
+const Savings=require('./savings-tracker.cjs');
 const administrator=require('./admin-access.cjs');
 const {createAdminBot}=require('./admin-bot.cjs');
 const {createCommunityBot}=require('./community.cjs');
@@ -117,6 +118,7 @@ const aiEnabled=()=>false;
 const help='📒 ME Notes — tezkor yozuv\n\n25 ming taksi\ntushlik 35000\n+3 mln oylik\n\n'+
  '📋 Bir nechta xarajatni har qatorda yozing (20 tagacha):\nTushlik 98000\n18 ming yo‘lga\n\n'+
  '📁 /hisob — hisobni almashtirish\n📊 /hisobot yoki /hisobot 2026-10 — kerakli oy\n🧮 /taqsimot yoki /taqsimot 2026-10 — oylik reja\n'+
+ '🌱 /jamgarma — jamg‘arma holati; /jamgarma 300000 — oylik jami tasdiq\n🎯 /maqsadlar — jamg‘arma maqsadlari\n'+
  '🎯 /limit Transport 100000 — limit\n↩️ /bekor — oxirgi yozuvni avval ko‘rsatib, tasdiq bilan bekor qilish\n'+
  'ℹ️ /yordam — yordam\n'+
  '👥 /guruh — hamjamiyatga qo‘shilish\n🔔 /obuna — yangilik va reklama xabarnomalari\n'+
@@ -544,10 +546,39 @@ async function handleMessage(update){
  }
  if(command==='/hisob'){await send(chat_id,'Faol hisob: '+w.name+'\nHisobni tanlang yoki boshqaring:',{reply_markup:await choose(uid,true)});return;}
  if(command==='/yordam'||command==='/help'){await send(chat_id,help);return;}
+ if(command==='/jamgarma'||command==='/maqsad'||command==='/maqsadlar'){
+  const args=text.slice(text.indexOf(' ')>=0?text.indexOf(' '):text.length).trim();
+  if(!w){await send(chat_id,'Faol hisob topilmadi.');return;}
+  if(command==='/jamgarma'){
+   if(args){
+    const n=Savings.amount(args);
+    if(n===null){await send(chat_id,'Bu oy haqiqatan ajratgan JAMI summani raqamlarda yozing: /jamgarma 300000. Bu qo‘shimcha kirim yoki xarajat emas.');return;}
+    const changed=await Savings.set(db,uid,w.id,thisMonth(),n,update.update_id);
+    if(!changed){await send(chat_id,'Yozuv o‘zgarmadi: oy yopilgan yoki eski so‘rov.');return;}
+   }
+   const plan=await monthlySalaryPlan(uid,w),confirmed=await Savings.read(db,uid,w.id,thisMonth());
+   const p=Savings.progress(plan?.kelajak,confirmed);
+   await send(chat_id,'🌱 Jamg‘arma — '+w.name+' · '+thisMonth()+'\nReja: '+(plan?F.money(p.planned):'Belgilanmagan')+'\nTasdiqlangan: '+F.money(p.confirmed)+(plan?'\nQolgan reja: '+F.money(p.remaining):'')+'\n\nBank tekshirilmaydi. Bu oy ajratgan jami summani yangilang: /jamgarma 300000. Pul qayta xarajat sifatida yozilmaydi.');return;
+  }
+  if(command==='/maqsad'&&args){
+   const goal=Savings.parseGoal(args);
+   if(!goal){await send(chat_id,'Misol: /maqsad Zaxira | 10000000 | 2500000\nNom | Maqsad summasi | Haqiqatan yig‘ilgan JAMI summa');return;}
+   if(!await Savings.saveGoal(db,uid,w.id,goal,update.update_id)){await send(chat_id,'Maqsad saqlanmadi: 20 ta limit yoki eski so‘rov.');return;}
+  }
+  const rows=await Savings.goals(db,uid,w.id);
+  let msg='🎯 Maqsadlar — '+w.name;
+  for(const row of rows){const p=Savings.progress(row.target,row.saved);msg+='\n\n'+row.name+' · '+p.percent+'%\n'+F.money(p.confirmed)+' / '+F.money(p.planned)+'\nQoldi: '+F.money(p.remaining);}
+  await send(chat_id,msg+'\n\nQo‘shish yoki yangilash (bir xil nom):\n/maqsad Zaxira | 10000000 | 2500000\nBu summalar hisobiy balansni o‘zgartirmaydi.');return;
+ }
  if(command==='/taqsimot'||command==='/hisobot'){
   const month=(text.split(/\s+/)[1]||thisMonth());
   if(!F.validMonth(month)){await send(chat_id,'Oy noto‘g‘ri. Misol: '+command+' 2026-10');return;}
-  if(command==='/taqsimot'){await send(chat_id,salaryText(await monthlySalaryPlan(uid,w,month)));return;}
+  if(command==='/taqsimot'){
+   const plan=await monthlySalaryPlan(uid,w,month);
+   const p=Savings.progress(plan?.kelajak,await Savings.read(db,uid,w.id,month));
+   const extra='\n\n🌱 Haqiqatan ajratilgan (tasdiqlangan): '+F.money(p.confirmed)+(plan?'\nQolgan jamg‘arma rejasi: '+F.money(p.remaining):'')+(month===thisMonth()?'\nYangilash: /jamgarma 300000 (oylik jami summa)\nMaqsadlar: /maqsadlar':'');
+   await send(chat_id,salaryText(plan)+extra);return;
+  }
   const ledger=await financeApi.ledger(uid,w.id,month);
   const comparison=F.reportComparison({expense:ledger.totals.expense,budgets:ledger.categories});
   const f=F.money;
@@ -614,7 +645,7 @@ async function handleMessage(update){
   if(limit>0&&before<limit&&after>=limit)warning='\n⛔ Limit tugadi yoki oshdi!';
   else if(limit>0&&before<.8*limit&&after>=.8*limit)warning='\n⚠️ Limitning 80% iga yetdingiz.';
  }
- const salaryInfo=(F.salaryIncome({...parsed,category:cat})&&w.kind==='personal')?'\n\n'+salaryText(await monthlySalaryPlan(uid,w)):'';
+ const salaryInfo=(F.salaryIncome({...parsed,category:cat})&&w.kind==='personal')?'\n\n'+salaryText(await monthlySalaryPlan(uid,w))+'\n🌱 Pulni alohida hisobga o‘tkazganingizdan keyin shu oy ajratgan JAMI summani /jamgarma 300000 shaklida tasdiqlang.':'';
  await send(chat_id,(parsed.kind==='income'?'✅ Daromad':'✅ Xarajat')+' saqlandi\n📁 '+w.name+'\n🏷 '+cat+'\n💰 '+F.money(parsed.amount)+'\n📝 '+parsed.note+warning+salaryInfo+'\n↩️ Xato bo‘lsa, pastdagi tugmani bosing.',{reply_markup:undo.singleButton(savedId)});
 }
 async function handleCallback(update){
@@ -722,6 +753,7 @@ async function handleCallback(update){
 async function main(){
  await init();
  await financeApi.init();
+ await Savings.init(db);
  await pro.init(db);
  await pro.setSales(db,{armed:false});
  const cleanAi=()=>db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE state IN ('ready','pending') AND created_ms<?",args:[Date.now()-86400000]});
