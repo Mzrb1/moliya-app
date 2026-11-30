@@ -49,7 +49,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 /* Release UX: keep daily entry first; secondary actions stay compact. */
 #quick-save{min-height:46px}#voice-privacy>summary{padding:7px 0;font-size:12px}#voice-status:empty,#mn-shortcut-status:empty,#trial-status:empty{display:none}#subscription-panel .card{margin:0;padding:12px}#subscription-panel .btn{width:100%}#subscription-panel .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#subscription-panel{scroll-margin-top:12px}#open-subscriptions{margin:6px 0 12px}.bottom button{min-height:48px}.report-more>summary{padding:5px 0;line-height:1.5}button[aria-expanded]{min-height:36px}@media(max-width:360px){#subscription-panel .field-grid{grid-template-columns:1fr}.header-action{padding:9px}.top .title{font-size:19px}}
 </style></head><body><main>
-<header class="top"><div class="logo">ME</div><div class="grow"><h1 class="title">ME Notes</h1><div class="sub">Moliya boshqaruvi</div></div><button class="header-action" type="button" id="open-settings" aria-label="Sozlamalar">⚙️</button></header>
+<header class="top"><div class="logo">ME</div><div class="grow"><h1 class="title">ME Notes</h1><div class="sub">Bepul moliyaviy kundalik</div></div><button class="header-action" type="button" id="open-settings" aria-label="Sozlamalar">⚙️</button></header>
 <div id="notices" role="status" aria-live="polite"></div><div id="sync-status" class="status">Ulanish tekshirilmoqda…</div>
 <button type="button" id="retry-sync" class="btn alt hidden" aria-label="Navbatdagi yozuvni serverga qayta yuborish">🔄 Qayta sinxronlash</button>
 <section id="welcome" class="card hidden"><h2>Telegram ichidan oching</h2><p class="tiny">@ME_notes_bot orqali Mini App’ni oching.</p><a href="https://t.me/ME_notes_bot" class="btn" style="display:inline-block">Telegram botga o‘tish</a></section>
@@ -74,12 +74,11 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 </div>
 <div class="card entry-card">
  <p id="first-entry-hint" class="entry-help hidden">👋 Ishni boshlash uchun <strong>+4 mln oylik</strong> deb yozib saqlang. Keyin 25 ming taksi yozib ko‘ring.</p>
-<div class="entry-quick"><h2>⚡ Tezkor yozuv</h2><button type="button" id="mn-home-shortcut" class="btn alt hidden">📲 Telefon ekraniga qo‘shish</button><p id="mn-shortcut-status" class="tiny" role="status"></p><p class="tiny quick-helper">Misol: <strong>+4 mln oylik</strong>, 25 ming taksi yoki tushlik 35000. Bir xabarda bir nechta yozuv ham mumkin.</p>
+<div class="entry-quick"><h2>⚡ Tezkor yozuv</h2><button type="button" id="mn-home-shortcut" class="btn alt hidden">📲 Telefon ekraniga qo‘shish</button><p id="mn-shortcut-status" class="tiny" role="status"></p><p class="tiny quick-helper">Har qatorga bittadan yozing: +4 mln oylik, 25 ming taksi, 35 ming tushlik. Summalar va kategoriyalar avtomatik ajratiladi.</p>
 <form id="quick-form"><textarea id="quick-text" maxlength="3000" placeholder="+4 mln oylik&#10;25 ming taksi&#10;Tushlik 35000" required></textarea>
 <p id="quick-month-hint" class="tiny gap-top hidden"></p>
 <div id="quick-preview" class="tiny gap-top"></div><button id="quick-save" class="btn gap-top" type="submit">Saqlash</button></form>
-<div class="voice-quick gap-top"><details class="report-more" id="voice-privacy"><summary>🔒 Mikrofon maxfiyligi</summary><p class="tiny">Mikrofon faqat siz ovozli yozuvni boshlaganingizda ochiladi. Yozuv tugashi, bekor qilinishi, boshqa hisobga o‘tish yoki sahifadan chiqishda mikrofon to‘xtatiladi. Maksimal yozuv — 30 soniya. Tahlil uchun ovoz, roziligingiz bilan, sozlangan AI xizmatiga (Google Gemini yoki Groq) yuboriladi. Xizmat nomi yozuvdan oldin ko‘rsatiladi. Karta raqami, parol yoki shaxsiy sirlarni aytmang. Telegram ruxsat oynasidagi matn Telegram’ga tegishli; ruxsat berish avtomatik yozuv boshlanishini anglatmaydi.</p></details><button type="button" id="voice-start" class="btn alt" style="width:100%">🎙 Ovozli yozuv / sinov</button><div id="voice-status" class="tiny gap-top" role="status"></div><p class="tiny">AI ishlamasa, matn maydoniga bosib telefon klaviaturangizdagi mikrofon orqali yozishingiz mumkin (agar qurilmangiz qo‘llasa). Klaviaturaning maxfiylik sozlamalarini tekshiring.</p><button type="button" id="voice-cancel" class="btn alt hidden">Bekor qilish</button><a id="voice-chat" class="tiny hidden" href="https://t.me/ME_notes_bot">Telegram chatida ovoz yuborish</a></div></div>
-
+</div>
 <details id="simple-panel" class="simple-panel"><summary>＋ Alohida summa va izoh bilan kiritish</summary>
  <form id="simple-form">
   <div class="entry-switch" role="group" aria-label="Yozuv turi">
@@ -93,8 +92,8 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
   <button id="simple-save" class="btn gap-top" type="submit">Saqlash</button>
  </form></details>
 </div>
-<div class="card recent-card"><div class="headline"><h2>So‘nggi yozuvlar</h2><button type="button" data-view="records" class="btn alt">Hammasi</button></div><div id="recent"></div></div>
-<button id="open-subscriptions" class="btn alt" type="button" style="width:100%">⭐ Obunalar va sinov kodlari</button>
+<div class="card recent-card"><div class="headline"><h2>Oylik taqsimot</h2><button type="button" data-view="budget" class="btn alt">Batafsil</button></div><div id="home-allocation" class="tiny"></div></div><div class="card recent-card"><div class="headline"><h2>Moliyaviy murabbiy</h2><button type="button" id="home-coach" class="btn alt">Tahlil</button></div><p class="tiny">Pul odatlari va tejash bo‘yicha tavsiyalar</p></div><div class="card recent-card"><div class="headline"><h2>So‘nggi yozuvlar</h2><button type="button" data-view="records" class="btn alt">Hammasi</button></div><div id="recent"></div></div>
+<div class="card recent-card"><div class="flex"><button type="button" id="share-app" class="btn alt">↗ Do‘stlarga ulashish</button><button type="button" data-view="settings" class="btn alt">ManAmaN haqida</button></div><p class="tiny">ME Notes — bepul moliyaviy kundalik. ManAmaN mahsuloti.</p></div>
 </section>
 <section id="view-records" class="hidden">
 <details class="card record-tools"><summary>✍️ Batafsil kiritish</summary>
@@ -138,18 +137,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 <p id="allocation-scope" class="tiny"></p>
 <p id="allocation-intro" class="tiny"></p><div id="allocation"></div></div><div class="card"><h2>🎯 Kategoriya limitlari</h2><div id="limits"></div></div></section>
 <section id="view-settings" class="hidden">
-<div class="card" id="account-early-access">
-<h2>🎁 Foydalanish huquqim</h2>
-<p id="early-access-status" class="tiny">Bepul foydalanish holati tekshirilmoqda…</p>
-<div class="gap-top" id="subscription-panel"><h2>⭐ Obunalar</h2><p id="pro-plan-status" class="tiny" role="status">Tarif tekshirilmoqda…</p>
-<div class="field-grid"><div class="card"><strong>Free</strong><p>0 so‘m</p><p class="tiny">Hisob-kitob va murabbiy. AI ochilgach: oyiga 5 ovoz.</p></div><div class="card"><strong>AI Pro</strong><p>120 Stars / 30 kun</p><p class="tiny">AI ochilgach: oyiga 300 ovoz.</p></div></div>
-<p class="tiny"><span id="sale-description">Savdo holati tekshirilmoqda…</span></p>
-<form id="trial-redeem-form"><label for="trial-code">🎟 Obuna kodi</label><input id="trial-code" maxlength="35" placeholder="MN-..." autocomplete="off" required/><button id="trial-redeem" class="btn gap-top" type="submit">Kodni faollashtirish</button></form>
-<p id="trial-status" class="tiny" role="status"></p><button id="trial-refresh" type="button" class="btn alt gap-top">🔄 Tarifni yangilash</button>
-<details class="report-more hidden gap-top" id="trial-admin"><summary>🛡 Admin — promo va sovg‘a Pro</summary><form id="trial-issue-form"><label for="trial-target">Telegram ID</label><input id="trial-target" type="text" inputmode="numeric" maxlength="16" required/><label for="trial-plan">Tarif</label><select id="trial-plan"><option value="free">Free</option><option value="pro" selected>Pro</option></select><label for="trial-days">Muddat (kun)</label><input id="trial-days" type="number" min="1" max="365" step="1" value="30" required/><button id="trial-issue" type="submit" class="btn gap-top">Shaxsiy promo kod yaratish</button><button id="promo-grant" type="button" class="btn alt gap-top">Pro’ni bevosita sovg‘a qilish</button></form><label for="trial-issued-code">Yaratilgan kod (nusxalang)</label><input id="trial-issued-code" readonly/><p id="trial-issue-status" role="status" class="tiny"></p></details>
-<button id="pro-chat-buy" type="button" class="btn gap-top">⭐ Pro xaridi — 120 Stars</button><button id="promo-request" type="button" class="btn alt gap-top">🎁 Bepul Pro so‘rash</button><p class="tiny">Promo shartlarini administrator bilan kelishib, botda so‘rov yuboring.</p><button id="sale-admin-chat" type="button" class="btn alt gap-top hidden">🛡 Savdo va so‘rovlarni boshqarish</button></div>
-<p class="tiny">30-noyabr 2026 soat 23:59 gacha (Toshkent vaqti) ro‘yxatdan o‘tganlarga doimiy bepul huquq saqlanadi.</p>
-</div>
+<div class="card"><h2>ME Notes — bepul</h2><p class="tiny">Sodda. Qulay. Bepul. Barcha mavjud moliyaviy funksiyalar ochiq. Obuna va promo kod kerak emas.</p><details class="report-more"><summary>ManAmaN xizmatlari</summary><p class="tiny">Telegram savdo botlari, Mini App va Instagram avtomatlashtirish xizmatlari haqida ixtiyoriy ma’lumot oling. Moliyaviy yozuvlaringiz reklama uchun ishlatilmaydi.</p><button type="button" id="business-contact" class="btn alt">ManAmaN bilan bog‘lanish</button></details></div>
 <details class="card" id="private-backups">
 <summary>🔐 Avtomatik zaxiralar</summary>
 <div class="gap-top">
@@ -165,7 +153,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 <details class="card" id="permanent-account-erasure">
 <summary>🗑 Barcha moliyaviy ma’lumotlarimni o‘chirish</summary>
 <div class="gap-top">
-<p class="tiny"><strong>DIQQAT:</strong> Ushbu amal barcha faol va yopilgan hisoblaringiz, daromad-xarajatlar, byudjetlar, arxivlar, 30 kunlik tiklash nusxalari va doimiy bepul huquqni ham qaytarib bo‘lmaydigan tarzda o‘chiradi. Avval JSON zaxira yuklab oling. Turso provayderining favqulodda tiklash nusxalari alohida saqlanish muddatiga ega bo‘lishi mumkin.</p>
+<p class="tiny"><strong>DIQQAT:</strong> Ushbu amal barcha faol va yopilgan hisoblaringiz, daromad-xarajatlar, byudjetlar, arxivlar, 30 kunlik tiklash nusxalari qaytarib bo‘lmaydigan tarzda o‘chiradi. Avval JSON zaxira yuklab oling. Turso provayderining favqulodda tiklash nusxalari alohida saqlanish muddatiga ega bo‘lishi mumkin.</p>
 <label for="erase-my-account-confirm">Tasdiq uchun HAMMASINI OCHIR deb yozing</label>
 <input id="erase-my-account-confirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HAMMASINI OCHIR"/>
 <button id="erase-my-account-button" type="button" class="btn warning gap-top">Barcha ma’lumotlarimni butunlay o‘chirish</button>
@@ -219,7 +207,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js"></script><script src="finance-unified.js?v=49"></script><script>
+<script src="finance-core.js"></script><script src="finance-unified.js?v=50"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');

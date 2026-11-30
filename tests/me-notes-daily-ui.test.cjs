@@ -7,7 +7,7 @@ const diary=read('me-notes-sahifalab/sahifalab-archive.html');
 const chat=read('me-notes-bot/server.cjs');
 test('Production home has no beta badge and retains four finance tabs',()=>{
  assert.doesNotMatch(finance,/Yagona moliya · Sinov/);
- assert.match(finance,/Moliya boshqaruvi/);
+ assert.match(finance,/Bepul moliyaviy kundalik/);
  for(const view of ['home','records','budget','report','settings'])assert.ok(finance.includes('id="view-'+view+'"'));
  assert.doesNotMatch(finance,/id="export-data"/);
  assert.match(finance,/id="archive-export"/);
@@ -45,7 +45,7 @@ test('Sahifalab lesson content preserved and daily landing concise',()=>{
 test('Telegram /start is concise while detailed reference stays in /yordam',()=>{
  assert.doesNotMatch(chat,/Mini App \(sinov\)/);
  assert.match(chat,/if\(command==='\/start'\)\{/);
- assert.match(chat,/📒 ME Notes\\n📂 Faol hisob:/);
+ assert.match(chat,/📒 ME Notes[^'\n]*\\n📂 Faol hisob:/);
  assert.match(chat,/if\(command==='\/yordam'/);
  assert.match(chat,/25 ming taksi\\ntushlik 35000/);
  assert.doesNotMatch(chat,/Eski offline moliya sahifasi alohida/);
