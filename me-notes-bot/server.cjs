@@ -508,6 +508,9 @@ async function handleMessage(update){
  if(command==='/ai_on'){if(!aiEnabled()){await send(chat_id,'Ovozli AI hozircha o‘chiq.');return;}await send(chat_id,''+pro.providerName()+' ovozingizni qayta ishlaydi. Moliyaviy yozuvni faqat tasdiqdan keyin saqlaymiz. Maxfiylik: /privacy. Ovozli AI faqat 18 yoshdan kattalar uchun. 18 yoshga to‘lganingizni va roziligingizni tasdiqlaysizmi?',{reply_markup:{inline_keyboard:[[{text:'18+ va roziman',callback_data:'aip:consent:'+pro.provider()}]]}});return;}
  if(command==='/ai_off'){aiVoiceProbes.delete(uid);await pro.consent(db,uid,false);await db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE uid=? AND state='ready'",args:[uid]});await send(chat_id,'AI roziligi bekor qilindi. Matnli yozuv ishlaydi.');return;}
  if(command==='/start'){
+  const start=text.split(/\s+/)[1];
+  if(start==='pro_admin'&&administrator.isAdmin(uid)){await salesMenu(chat_id);return;}
+  if(start==='pro_buy'||start==='promo_request'){await proMenu(uid,chat_id);return;}
   try{await api('setChatMenuButton',{chat_id,menu_button:financeMenuButton()});}
   catch(e){console.error('ME Notes chat menu setup failed:',String(e.message).slice(0,100));}
   await send(chat_id,'📒 ME Notes\n📂 Faol hisob: '+w.name+'\n\n✍️ Xarajat va daromadni shu chatning o‘zida yozishingiz mumkin!\n➖ Xarajat: 25 ming taksi\n➕ Daromad: +3 mln oylik\n📊 Hisobot: /hisobot\n\n❓ Quyidagi Yordam tugmasida boshqa buyruqlar ham bor.\n📱 Mini App: pastdagi Menyu yoki bot profilidagi Ochish.',{reply_markup:await choose(uid)});return;
@@ -650,7 +653,8 @@ async function handleCallback(update){
 
    await send(cb.message.chat.id,'120 Stars / 30 kun. Avtomatik uzaytirilmaydi. 300 ovozli so‘rov har kalendar oyiga; so‘rovlar limitga kiradi. AI xato qilishi mumkin. Shartlar: /terms. To‘lov yordami va qaytarish: /paysupport. Davom etish orqali shartlarni o‘qiganingizni va roziligingizni tasdiqlaysiz.',{reply_markup:{inline_keyboard:[[{text:'Roziman — 120 Stars',callback_data:'aip:accept'},{text:'Bekor',callback_data:'aip:menu'}]]}});return;
   }
-  if(cmd==='aip:accept'&&await starsEnabled()){
+  if(cmd==='aip:accept'){
+   if(!await starsEnabled()){await send(cb.message.chat.id,'Savdo hozir yopiq. To‘lov olinmadi.');return;}
    const ent=await aiEntitlement(uid);
    if(ent.legacy||ent.paid.pro||ent.trial.plan==='pro'){await proMenu(uid,cb.message.chat.id);return;}
    await pro.invoice(api,uid);
@@ -718,7 +722,12 @@ async function main(){
    if(!Number.isSafeInteger(update.update_id)){res.writeHead(400);res.end();return;}
    if(update.pre_checkout_query){
     const q=update.pre_checkout_query;
-    const ok=await starsEnabled()&&pro.validPayment(q.from?.id,q);
+    let ok=false;
+    try{
+     if(await starsEnabled()&&pro.validPayment(q.from?.id,q)){
+      const ent=await aiEntitlement(String(q.from.id));ok=!ent.legacy&&!ent.paid.pro&&ent.trial.plan!=='pro';
+     }
+    }catch(_){ok=false;}
     await api('answerPreCheckoutQuery',{pre_checkout_query_id:q.id,ok,...(ok?{}:{error_message:'To‘lovni hozir qabul qilib bo‘lmaydi.'})});
    }
    if(update.message)await handleMessage(update);
