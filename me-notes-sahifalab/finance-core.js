@@ -313,10 +313,10 @@ function salaryAllocation(w,month){
   unallocatedHousehold:Math.max(0,available-distributed)
  };
 }
-function effectiveCategoryLimit(w,month,category){
+function effectiveCategoryLimit(w,month,category,plan=salaryAllocation(w,month)){
  const hard=Number(w.budgets[month]?.[category]||0);
  if(hard>0)return {limit:hard,mode:'fixed'};
- const suggestion=salaryAllocation(w,month)?.targets[category];
+ const suggestion=plan?.targets[category];
  return suggestion?{limit:suggestion.limit,mode:'auto'}:{limit:0,mode:'none'};
 }
 function addTransaction(w,{kind,amount:val,date=today(),category,note=''}) {
@@ -375,7 +375,8 @@ function summary(w,month){
  const items=w.transactions.filter(t=>t.date.startsWith(month));
  const income=items.filter(t=>t.kind==='income').reduce((a,t)=>a+t.amount,0);
  const expense=items.filter(t=>t.kind==='expense').reduce((a,t)=>a+t.amount,0);
- const budgets=w.categories.expense.map(category=>({category,spent:spent(w,month,category),...effectiveCategoryLimit(w,month,category)}));
+ const plan=salaryAllocation(w,month);
+ const budgets=w.categories.expense.map(category=>({category,spent:spent(w,month,category),...effectiveCategoryLimit(w,month,category,plan)}));
  return {income,expense,net:income-expense,budgets,transactions:items.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id))};
 }
 function validate(raw){
