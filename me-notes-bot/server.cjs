@@ -40,9 +40,17 @@ async function init(){
  ],'write');
 }
 async function api(method,params){
+ const binaryPhoto=method==='sendPhoto'&&Buffer.isBuffer(params.photo);
+ let body,headers;
+ if(binaryPhoto){
+  body=new FormData();
+  for(const [key,value] of Object.entries(params)){
+   if(key==='photo')body.append(key,new Blob([value],{type:'image/png'}),'me-notes.png');
+   else body.append(key,typeof value==='object'?JSON.stringify(value):String(value));
+  }
+ }else{body=JSON.stringify(params);headers={'content-type':'application/json'};}
  const res=await fetch('https://api.telegram.org/bot'+token+'/'+method,{
-  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(params),
-  signal:AbortSignal.timeout(12000)
+  method:'POST',headers,body,signal:AbortSignal.timeout(12000)
  });
  const x=await res.json().catch(()=>({ok:false}));
  if(!res.ok||!x.ok)throw Error('Telegram '+method+' status '+res.status);
