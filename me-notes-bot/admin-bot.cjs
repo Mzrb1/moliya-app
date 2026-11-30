@@ -14,14 +14,7 @@ function createAdminBot({db,send,answerCallback,isAdmin=admin.isAdmin,lookupName
    '🎁 Bepul foydalanish'+
    (x.manually_granted?'\n📝 Admin tomonidan: '+x.granted_at.slice(0,16).replace('T',' ')+' UTC':'');
  }
- function previewKeyboard(uid,granted){
-  return granted
-   ?{inline_keyboard:[[{text:'🔙 Admin',callback_data:'adm:home'}]]}
-   :{inline_keyboard:[
-      [{text:'✅ Shu IDga doimiy bepul berish',callback_data:'adm:grant:'+uid}],
-      [{text:'❌ Bekor',callback_data:'adm:home'}]
-    ]};
- }
+ function previewKeyboard(){return {inline_keyboard:[[{text:'🔙 Admin',callback_data:'adm:home'}]]};}
  async function home(uid){
   const s=await admin.stats(db);
   const activity=await db.execute("SELECT COUNT(DISTINCT uid) n FROM mn_transactions WHERE day>=date('now','-29 days')").catch(()=>({rows:[{n:null}]}));
@@ -38,10 +31,10 @@ function createAdminBot({db,send,answerCallback,isAdmin=admin.isAdmin,lookupName
   const text=title+' · '+(page+1)+'-sahifa\n\n'+
     (data.entries.length?data.entries.map((x,i)=>
       (page*10+i+1)+'. '+x.name+'\n🆔 '+x.uid+
-      (kind==='users'?(x.manually_granted?' · 🎫 Admin':x.free_forever?' · 🎁 Bepul':' · Oddiy'):
+      (kind==='users'?' · Bepul':
        (x.registered?' · ✅ Faol':' · ⏳ Kutilmoqda'))+
       (x.granted_at?' · '+x.granted_at.slice(0,10):'')).join('\n\n'):'Hozircha ro‘yxat bo‘sh.')+
-    '\n\nID ma’lumotini tekshirish: /find ID\nBepul huquq berish: /grant ID';
+    '\n\nID ma’lumotini tekshirish: /find ID';
   const buttons=[];
   const nav=[];
   if(page>0)nav.push({text:'◀️ Oldingi',callback_data:'adm:'+kind+':'+(page-1)});
@@ -68,10 +61,7 @@ function createAdminBot({db,send,answerCallback,isAdmin=admin.isAdmin,lookupName
     await lookupName(target);
     profile=await admin.inspect(db,target);
    }
-   await send(uid,(cmd==='/grant'?'🎁 Bepul huquq berishni tasdiqlang:\n\n':'🔎 Foydalanuvchi ma’lumoti:\n\n')+
-    pretty(profile)+(profile.manually_granted?'\n\nHuquq oldin berilgan. Ikkinchi marta kiritilmaydi.':
-     '\n\nDiqqat: IDni diqqat bilan tekshiring. Noto‘g‘ri IDga ham huquq berib yuborishingiz mumkin.'),
-    {reply_markup:previewKeyboard(target,profile.manually_granted)});
+   await send(uid,'🔎 Foydalanuvchi ma’lumoti:\n\n'+pretty(profile),{reply_markup:previewKeyboard()});
    return true;
   }
   return false;
