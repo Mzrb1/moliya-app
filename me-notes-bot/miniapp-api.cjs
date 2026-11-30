@@ -424,8 +424,8 @@ function makeFinanceApi({db,botToken,ensure}){
    const rawUser=new URLSearchParams(req.headers['x-telegram-init-data']).get('user');
    if(rawUser){try{const signedUser=JSON.parse(rawUser);if(String(signedUser?.id)===uid)await admin.capture(db,signedUser);}catch(e){console.error('Telegram name cache failed:',String(e.message).slice(0,80));}}
    if(req.method==='GET'&&req.url==='/api/v1/voice-status'){
-    const paid=await Pro.status(db,uid),legacy=await early.status(db,uid);
-    const limit=Pro.voiceLimit(paid.pro||legacy?.free_forever||admin.isAdmin(uid));
+    const paid=await Pro.status(db,uid),legacy=await early.status(db,uid),trial=await Pro.trialStatus(db,uid);
+    const limit=Pro.voiceLimit(paid.pro||legacy?.free_forever||admin.isAdmin(uid)||trial.plan==='pro');
     const period=Pro.voicePeriod();
     const usage=await db.execute({sql:'SELECT used FROM mn_ai_voice_usage WHERE uid=? AND period=?',args:[uid,period]});
     json(res,200,{ok:true,enabled:Pro.publicEnabled(),pilot:admin.isAdmin(uid)&&!!Pro.configured().key,provider:Pro.provider(),provider_name:Pro.providerName(),limit,left:Math.max(0,limit-Number(usage.rows[0]?.used||0))},headers);return true;
@@ -438,8 +438,8 @@ function makeFinanceApi({db,botToken,ensure}){
     const w=await owned(uid,input.workspace);
     if(typeof input.request_id!=='string'||!/^[a-zA-Z0-9_-]{16,80}$/.test(input.request_id)||typeof input.audio!=='string'||input.audio.length>1280060||!/^[A-Za-z0-9+/]+={0,2}$/.test(input.audio))throw Error('Audio formati noto‘g‘ri.');
     const bytes=Buffer.from(input.audio,'base64');Pro.validateWav(bytes);
-    const paid=await Pro.status(db,uid),legacy=await early.status(db,uid);
-    const limit=pilot?3:Pro.voiceLimit(paid.pro||legacy?.free_forever||admin.isAdmin(uid)),period=pilot?'mini-probe:'+F.today():Pro.voicePeriod();
+    const paid=await Pro.status(db,uid),legacy=await early.status(db,uid),trial=await Pro.trialStatus(db,uid);
+    const limit=pilot?3:Pro.voiceLimit(paid.pro||legacy?.free_forever||admin.isAdmin(uid)||trial.plan==='pro'),period=pilot?'mini-probe:'+F.today():Pro.voicePeriod();
     // Negative namespace is disjoint from Telegram update IDs.
     const rid=-1-createHash('sha256').update('mini-voice:'+uid+':'+input.request_id).digest().readUIntBE(0,6);
     const reservation=await Pro.reserve(db,{uid,updateId:rid,workspaceId:w.id,limit,period,dailyCap:100});
@@ -459,18 +459,26 @@ function makeFinanceApi({db,botToken,ensure}){
    if(req.method==='POST'&&req.url==='/api/v1/trial-issue'){
     if(!admin.isAdmin(uid))throw forbidden('Faqat administrator uchun.');
     const body=await readJson(req);
-    if(!admin.validUid(body?.uid)||!['free','pro'].includes(body?.plan)||!Number.isInteger(body?.days)||body.days<1||body.days>30)throw Error('ID, tarif yoki muddat noto‘g‘ri.');
+    if(!admin.validUid(body?.uid)||!['free','pro'].includes(body?.plan)||!Number.isInteger(body?.days)||body.days<1||body.days>365)throw Error('ID, tarif yoki muddat noto‘g‘ri.');
     const result=await Pro.createTrialCode(db,String(body.uid),body.plan,body.days);
     json(res,200,{ok:true,issued:result},headers);return true;
+   }
+   if(req.method==='POST'&&req.url==='/api/v1/promo-grant'){
+    if(!admin.isAdmin(uid))throw forbidden('Faqat administrator uchun.');
+    const body=await readJson(req);
+    if(body?.confirm!==true||!admin.validUid(body.uid))throw Error('ID va tasdiq kerak.');
+    const result=await Pro.grantPro(db,String(body.uid),body.days);
+    json(res,200,{ok:true,trial:result},headers);return true;
    }
    if(req.method==='GET'&&req.url==='/api/v1/account-status'){
     const membership=await early.status(db,uid),trial=await Pro.trialStatus(db,uid);
     const copies=await backup.list(db,uid);
     const paid=await Pro.status(db,uid).catch(()=>({pro:false,expires:0}));
     const privileged=membership?.free_forever||admin.isAdmin(uid);
-    const limit=Pro.voiceLimit(paid.pro||privileged);
+    const limit=Pro.voiceLimit(paid.pro||privileged||trial.plan==='pro');
+    const sales=await Pro.salesStatus(db);
     const usage=await db.execute({sql:"SELECT used FROM mn_ai_voice_usage WHERE uid=? AND period=?",args:[uid,Pro.voicePeriod()]}).catch(()=>({rows:[]}));
-    json(res,200,{ok:true,early_access:membership,is_admin:admin.isAdmin(uid),plan:{name:privileged?'Doimiy bepul':paid.pro?'AI Pro':'Free',trial,trial_limit:trial.active?Pro.voiceLimit(trial.plan==='pro'):null,limit,left:Math.max(0,limit-Number(usage.rows[0]?.used||0)),expires:paid.expires,ai_enabled:Pro.publicEnabled(),stars_enabled:Pro.publicEnabled()&&process.env.ME_NOTES_STARS_ENABLED==='true'},backups:copies.slice(0,31),
+    json(res,200,{ok:true,early_access:membership,is_admin:admin.isAdmin(uid),sales,plan:{name:privileged?'Doimiy bepul':paid.pro?'AI Pro':trial.plan==='pro'?'Sovg‘a Pro':'Free',trial,trial_limit:trial.active?Pro.voiceLimit(trial.plan==='pro'):null,limit,left:Math.max(0,limit-Number(usage.rows[0]?.used||0)),expires:paid.expires,ai_enabled:Pro.publicEnabled(),stars_enabled:sales.open},backups:copies.slice(0,31),
       backup_enabled:!!backup.keyFromEnv(),backup_location:'same_database',retention_days:backup.DAYS},headers);return true;
    }
    if(req.method==='GET'&&req.url?.startsWith('/api/v1/backup-export?')){
@@ -504,11 +512,11 @@ function makeFinanceApi({db,botToken,ensure}){
     const prefs=await preferences(w);
     const day=F.today(),month=u.searchParams.get('month')||day.slice(0,7);
     const report=await Coach.load(db,uid,w.id,prefs.categories.expense,day,month);
-    const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid);
-    json(res,200,{ok:true,report,free_ai_available:(admin.isAdmin(uid)||(await Pro.trialStatus(db,uid)).active)&&Coach.freeAvailable()&&month===day.slice(0,7),provider:Pro.provider(),provider_name:Pro.providerName(),ai_available:month===day.slice(0,7)&&Coach.aiAvailable()&&!!(paid.pro||legacy?.free_forever||admin.isAdmin(uid))},headers);return true;
+    const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid),trial=await Pro.trialStatus(db,uid);
+    json(res,200,{ok:true,report,free_ai_available:(admin.isAdmin(uid)||legacy?.free_forever||paid.pro||trial.active)&&Coach.freeAvailable()&&month===day.slice(0,7),provider:Pro.provider(),provider_name:Pro.providerName(),ai_available:month===day.slice(0,7)&&Coach.aiAvailable()&&!!(paid.pro||legacy?.free_forever||admin.isAdmin(uid)||trial.plan==='pro')},headers);return true;
    }
    if(req.method==='POST'&&req.url==='/api/v1/coach-free'){
-    if(!(admin.isAdmin(uid)||(await Pro.trialStatus(db,uid)).active)||!Coach.freeAvailable())throw forbidden('Gemini Free faqat taklif qilingan sinovchilarga ochiq.');
+    if(!(admin.isAdmin(uid)||(await early.status(db,uid))?.free_forever||(await Pro.status(db,uid)).pro||(await Pro.trialStatus(db,uid)).active)||!Coach.freeAvailable())throw forbidden('Gemini Free faqat taklif qilingan sinovchilarga ochiq.');
     const body=await readJson(req);
     const w=await owned(uid,body.workspace),day=F.today();
     if(body?.consent!==true||body?.adult!==true||body.month!==day.slice(0,7))throw Error('Joriy oy va sinov roziligi kerak.');
@@ -520,8 +528,8 @@ function makeFinanceApi({db,botToken,ensure}){
     const body=await readJson(req);
     if(body?.consent!==true||body?.adult!==true||body?.provider!==Pro.provider())throw Error('Tanlangan AI xizmati uchun alohida rozilik zarur.');
     const w=await owned(uid,body.workspace);
-    const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid);
-    if(!paid.pro&&!legacy?.free_forever&&!admin.isAdmin(uid))throw Error('AI murabbiy Pro tarifida mavjud.');
+    const paid=await Pro.status(db,uid).catch(()=>({pro:false})),legacy=await early.status(db,uid),trial=await Pro.trialStatus(db,uid);
+    if(!paid.pro&&!legacy?.free_forever&&!admin.isAdmin(uid)&&trial.plan!=='pro')throw Error('AI murabbiy Pro tarifida mavjud.');
     const day=F.today();
     if(body.month&&body.month!==day.slice(0,7))throw Error('AI tahlili faqat joriy oy uchun mavjud.');
     const prefs=await preferences(w),report=await Coach.load(db,uid,w.id,prefs.categories.expense,day);
