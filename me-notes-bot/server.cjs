@@ -662,7 +662,7 @@ async function handleCallback(update){
    if(!await starsEnabled()){await send(cb.message.chat.id,'Savdo hozir yopiq. To‘lov olinmadi.');return;}
    const ent=await aiEntitlement(uid);
    if(ent.legacy||ent.paid.pro||ent.trial.plan==='pro'){await proMenu(uid,cb.message.chat.id);return;}
-   await pro.invoice(api,uid);
+   await pro.invoice(api,uid,db);
   }
   return;
  }
@@ -730,7 +730,7 @@ async function main(){
     let ok=false;
     try{
      if(await starsEnabled()&&pro.validPayment(q.from?.id,q)){
-      const ent=await aiEntitlement(String(q.from.id));ok=!ent.legacy&&!ent.paid.pro&&ent.trial.plan!=='pro';
+      const ent=await aiEntitlement(String(q.from.id));ok=!ent.legacy&&!ent.paid.pro&&ent.trial.plan!=='pro'&&await pro.approveCheckout(db,String(q.from.id),q);
      }
     }catch(_){ok=false;}
     await api('answerPreCheckoutQuery',{pre_checkout_query_id:q.id,ok,...(ok?{}:{error_message:'To‘lovni hozir qabul qilib bo‘lmaydi.'})});
