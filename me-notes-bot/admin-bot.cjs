@@ -3,17 +3,15 @@ const admin=require('./admin-access.cjs');
 function createAdminBot({db,send,answerCallback,isAdmin=admin.isAdmin,lookupName=async()=>false}){
  function menu(){
   return {inline_keyboard:[
-   [{text:'👥 Foydalanuvchilar',callback_data:'adm:users:0'},
-    {text:'🎁 Qo‘lda bepul berilganlar',callback_data:'adm:grants:0'}],
-   [{text:'⭐ Obunalar va Stars savdosi',callback_data:'aip:admin'}],
+   [{text:'👥 Foydalanuvchilar',callback_data:'adm:users:0'}],
    [{text:'📢 E’lonlar va statistika',callback_data:'adm:community'}],
-   [{text:'ℹ️ Qanday huquq beriladi?',callback_data:'adm:help'}]
+
   ]};
  }
  function pretty(x){
   return '👤 '+x.name+'\n🆔 '+x.uid+'\n'+
    (x.registered?'✅ Botdan foydalanishni boshlagan':'⏳ Hali /start bosmagan')+'\n'+
-   (x.free_forever?'🎁 Doimiy bepul':'🕓 Doimiy bepul emas')+
+   '🎁 Bepul foydalanish'+
    (x.manually_granted?'\n📝 Admin tomonidan: '+x.granted_at.slice(0,16).replace('T',' ')+' UTC':'');
  }
  function previewKeyboard(uid,granted){
@@ -26,15 +24,8 @@ function createAdminBot({db,send,answerCallback,isAdmin=admin.isAdmin,lookupName
  }
  async function home(uid){
   const s=await admin.stats(db);
-  await send(uid,'🛡 ME Notes — yopiq admin panel\n\n'+
-    '👥 Ro‘yxatdan o‘tganlar: '+s.users+'\n'+
-    '🎁 Avtomatik bepul huquqlilar: '+s.automatic+'\n'+
-    '🎫 Qo‘lda bepul huquq berilgan IDlar: '+s.manual+
-    '\n\nBepul huquq berish: /grant TELEGRAM_ID\nFoydalanuvchini tekshirish: /find TELEGRAM_ID\n'+
-    '📢 E’lon: /elon Matn yoki rasmga reply + /elon\n'+
-    '📊 E’lon statistikasi: /elonlar\n'+
-    '👥 Guruh holati: /guruhholat\n\n'+
-    'Hisob ma’lumotlari va shaxsiy xarajatlar bu yerda ko‘rsatilmaydi.',{reply_markup:menu()});
+  const activity=await db.execute("SELECT COUNT(DISTINCT uid) n FROM mn_transactions WHERE day>=date('now','-29 days')").catch(()=>({rows:[{n:null}]}));
+  await send(uid,'🛡 ME Notes — admin panel\n\n👥 Ro‘yxatdan o‘tganlar: '+s.users+'\n📊 30 kun ichida yozuv kiritganlar: '+(activity.rows[0].n??'aniqlanmadi')+'\n🎁 Barcha uchun bepul\n\n/find ID — foydalanuvchi\n/elon — e’lon\n/elonlar — statistika\n/guruhholat — guruh\n\nShaxsiy xarajatlar reklama uchun ishlatilmaydi.',{reply_markup:menu()});
  }
  async function listing(uid,kind,page){
   let data=await admin.list(db,kind,page);
@@ -65,7 +56,7 @@ function createAdminBot({db,send,answerCallback,isAdmin=admin.isAdmin,lookupName
   const cmd=text.split(/\s+/)[0].replace(/@[\w]+$/,'').toLowerCase();
   if(cmd==='/admin'){await home(uid);return true;}
   if(cmd==='/users'){await listing(uid,'users',0);return true;}
-  if(cmd==='/grants'){await listing(uid,'grants',0);return true;}
+  if(cmd==='/grants'||cmd==='/grant'){await send(uid,'ME Notes barcha uchun bepul. Maxsus huquq kerak emas.',{reply_markup:menu()});return true;}
   if(cmd==='/grant'||cmd==='/find'){
    const target=text.split(/\s+/)[1];
    if(!admin.validUid(target)){
@@ -89,6 +80,7 @@ function createAdminBot({db,send,answerCallback,isAdmin=admin.isAdmin,lookupName
   if(!String(cmd||'').startsWith('adm:'))return false;
   if(!isAdmin(uid)){if(cbid)await answerCallback(cbid,'Ruxsat yo‘q');return true;}
   if(cbid)await answerCallback(cbid);
+  if(cmd==='adm:help'||cmd.startsWith('adm:grant:')||cmd.startsWith('adm:grants:')){await home(uid);return true;}
   if(cmd==='adm:home'){await home(uid);return true;}
   if(cmd==='adm:community'){
    await send(uid,'📢 ME Notes — e’lonlar boshqaruvi\n\n'+
