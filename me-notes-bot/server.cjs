@@ -13,6 +13,7 @@ const early=require('./early-access.cjs');
 const pro=require('./ai-pro.cjs');
 const Coach=require('./financial-coach.cjs');
 const Savings=require('./savings-tracker.cjs');
+const Reminders=require('./savings-reminders.cjs');
 const administrator=require('./admin-access.cjs');
 const {createAdminBot}=require('./admin-bot.cjs');
 const {createCommunityBot}=require('./community.cjs');
@@ -582,7 +583,7 @@ async function handleMessage(update){
    const plan=await monthlySalaryPlan(uid,w,month);
    const p=Savings.progress(plan?.savingsKey?plan[plan.savingsKey]:0,await Savings.read(db,uid,w.id,month));
    const extra='\n\n🌱 Haqiqatan ajratilgan (tasdiqlangan): '+F.money(p.confirmed)+(plan?'\nQolgan jamg‘arma rejasi: '+F.money(p.remaining):'')+(month===thisMonth()?'\nYangilash: /jamgarma 300000 (oylik jami summa)\nMaqsadlar: /maqsadlar':'');
-   await send(chat_id,salaryText(plan)+extra,{reply_markup:{inline_keyboard:[budgetButton()]}});return;
+   await send(chat_id,salaryText(plan)+extra,{reply_markup:{inline_keyboard:[budgetButton(),[{text:'🔔 Jamg‘arma eslatmasi',callback_data:'savingrem:menu:'+w.id}]]}});return;
   }
   const ledger=await financeApi.ledger(uid,w.id,month);
   const comparison=F.reportComparison({expense:ledger.totals.expense,budgets:ledger.categories});
@@ -737,6 +738,16 @@ async function handleCallback(update){
   return;
  }
  await api('answerCallbackQuery',{callback_query_id:cb.id});
+ if(cmd.startsWith('savingrem:')){
+  const [,action,wid]=cmd.split(':');
+  if(!['on','off','menu'].includes(action)||!/^[a-zA-Z0-9_-]{1,40}$/.test(wid||''))return;
+  const q=await db.execute({sql:'SELECT id,name FROM mn_workspaces w WHERE uid=? AND id=? AND NOT EXISTS(SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=w.id)',args:[uid,wid]});
+  if(!q.rows.length){await send(cb.message.chat.id,'Hisob topilmadi.');return;}
+  if(action!=='menu')await Reminders.set(db,uid,wid,action==='on');
+  const on=await Reminders.enabled(db,uid,wid);
+  await send(cb.message.chat.id,'🔔 Jamg‘arma eslatmasi — '+q.rows[0].name+'\n'+(on?'Yoqilgan':'O‘chiq')+'\nKuniga ko‘pi bilan bir marta, 19:00–22:00 (Toshkent). Faqat bajarilmagan reja bo‘lsa. Bepul server uyquda bo‘lsa eslatma kechikishi yoki o‘tib ketishi mumkin.',{reply_markup:{inline_keyboard:[[{text:on?'O‘chirish':'Yoqish',callback_data:'savingrem:'+(on?'off':'on')+':'+wid}],budgetButton()]}});
+  return;
+ }
  if(cmd==='help:coach'){await send(cb.message.chat.id,'💡 Moliyaviy tahlil uchun /murabbiy buyrug‘ini yuboring yoki Mini App → Hisobot → Moliyaviy murabbiy.');return;}
  if(cmd==='help:chat'){await send(cb.message.chat.id,help);return;}
  if(cmd==='help:accounts'){
@@ -759,6 +770,7 @@ async function handleCallback(update){
 async function main(){
  await init();
  await financeApi.init();
+ await Reminders.init(db);
  await pro.init(db);
  await pro.setSales(db,{armed:false});
  const cleanAi=()=>db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE state IN ('ready','pending') AND created_ms<?",args:[Date.now()-86400000]});
@@ -792,6 +804,16 @@ async function main(){
   }catch(e){console.error('Webhook handling failed:',String(e.message).slice(0,120));res.writeHead(503);res.end('retry');}
  }).listen(Number(process.env.PORT||10000),'0.0.0.0',async()=>{
   console.log('ME Notes Telegram chat listener started');
+  let reminderRunning=false;
+  const reminderCycle=async()=>{
+   if(reminderRunning)return;
+   reminderRunning=true;
+   try{await Reminders.tick(db,{loadPlan:monthlySalaryPlan,loadConfirmed:(uid,wid,month)=>Savings.read(db,uid,wid,month),notify:(uid,w,p)=>send(Number(uid),'🌱 Jamg‘arma eslatmasi — '+w.name+'\nReja: '+F.money(p.planned)+'\nTasdiqlangan: '+F.money(p.confirmed)+'\nYana '+F.money(p.remaining)+' ajratish kerak.',{reply_markup:{inline_keyboard:[budgetButton(),[{text:'Eslatmani o‘chirish',callback_data:'savingrem:off:'+w.id}]]}})});}
+   catch(e){console.error('Savings reminder cycle failed:',String(e.message).slice(0,100));}
+   finally{reminderRunning=false;}
+  };
+  setTimeout(reminderCycle,5000).unref();
+  setInterval(reminderCycle,15*60*1000).unref();
   // Faqat Render environmentda maxsus yoqilgandagina webhook almashtiriladi.
   // Daily encrypted recovery copies; catch missed days on service restart.
   // This is a logical, same-Turso-DB backup, not an external disaster copy.
