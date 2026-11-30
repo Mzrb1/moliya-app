@@ -13,6 +13,11 @@ async function init(db){
   'CREATE TABLE IF NOT EXISTS mn_pro_refunds(charge_id TEXT PRIMARY KEY,uid TEXT NOT NULL,refunded_ms INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS mn_pro_trial_codes(code_hash TEXT PRIMARY KEY, uid TEXT NOT NULL, plan TEXT NOT NULL CHECK(plan IN (\'free\',\'pro\')), days INTEGER NOT NULL CHECK(days BETWEEN 1 AND 30), redeem_by INTEGER NOT NULL, redeemed_ms INTEGER, expires_ms INTEGER, revoked_ms INTEGER)',
   'CREATE INDEX IF NOT EXISTS mn_pro_trials_uid ON mn_pro_trial_codes(uid,expires_ms)',
+  "CREATE TABLE IF NOT EXISTS mn_pro_promos(code_hash TEXT PRIMARY KEY,uid TEXT NOT NULL,plan TEXT NOT NULL CHECK(plan IN ('free','pro')),days INTEGER NOT NULL CHECK(days BETWEEN 1 AND 365),redeem_by INTEGER NOT NULL,redeemed_ms INTEGER,expires_ms INTEGER,revoked_ms INTEGER)",
+  'CREATE INDEX IF NOT EXISTS mn_pro_promos_uid ON mn_pro_promos(uid,expires_ms)',
+  "CREATE TABLE IF NOT EXISTS mn_pro_promo_requests(uid TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN ('pending','approved','rejected')),created_ms INTEGER NOT NULL,updated_ms INTEGER NOT NULL)",
+  'CREATE TABLE IF NOT EXISTS mn_pro_sales(id INTEGER PRIMARY KEY CHECK(id=1),start_day TEXT NOT NULL,armed INTEGER NOT NULL CHECK(armed IN (0,1)))',
+  "INSERT OR IGNORE INTO mn_pro_sales(id,start_day,armed) VALUES(1,'2026-12-20',0)",
   'CREATE TABLE IF NOT EXISTS mn_pro_support(id INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT NOT NULL,message TEXT NOT NULL,created_ms INTEGER NOT NULL,closed_ms INTEGER)',
   'CREATE TABLE IF NOT EXISTS mn_ai_consent(uid TEXT PRIMARY KEY, accepted_ms INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS mn_ai_groq_consent(uid TEXT PRIMARY KEY, accepted_ms INTEGER NOT NULL)',
@@ -28,23 +33,61 @@ async function status(db,uid,now=Date.now()){
 }
 const codeHash=code=>createHash('sha256').update(code).digest('hex');
 async function createTrialCode(db,uid,plan='pro',days=30,now=Date.now()){
- if(!/^[1-9][0-9]{0,15}$/.test(String(uid))||!Number.isSafeInteger(Number(uid))||!['free','pro'].includes(plan)||!Number.isInteger(days)||days<1||days>30)throw Error('Sinov kodi parametrlari noto‘g‘ri.');
+ if(!/^[1-9][0-9]{0,15}$/.test(String(uid))||!Number.isSafeInteger(Number(uid))||!['free','pro'].includes(plan)||!Number.isInteger(days)||days<1||days>365)throw Error('Sinov kodi parametrlari noto‘g‘ri.');
  const code='MN-'+randomBytes(16).toString('hex').toUpperCase();
- await db.execute({sql:'INSERT INTO mn_pro_trial_codes(code_hash,uid,plan,days,redeem_by) VALUES(?,?,?,?,?)',args:[codeHash(code),String(uid),plan,days,now+7*86400000]});
+ await db.execute({sql:'INSERT INTO '+(days<=30?'mn_pro_trial_codes':'mn_pro_promos')+'(code_hash,uid,plan,days,redeem_by) VALUES(?,?,?,?,?)',args:[codeHash(code),String(uid),plan,days,now+7*86400000]});
  return {code,plan,days};
 }
 async function trialStatus(db,uid,now=Date.now()){
- const r=await db.execute({sql:"SELECT plan,expires_ms FROM mn_pro_trial_codes WHERE uid=? AND redeemed_ms IS NOT NULL AND revoked_ms IS NULL AND expires_ms>? ORDER BY CASE WHEN plan='pro' THEN 0 ELSE 1 END,expires_ms DESC LIMIT 1",args:[String(uid),now]});
+ const r=await db.execute({sql:"SELECT plan,expires_ms FROM (SELECT uid,plan,expires_ms,redeemed_ms,revoked_ms FROM mn_pro_trial_codes UNION ALL SELECT uid,plan,expires_ms,redeemed_ms,revoked_ms FROM mn_pro_promos) WHERE uid=? AND redeemed_ms IS NOT NULL AND revoked_ms IS NULL AND expires_ms>? ORDER BY CASE WHEN plan='pro' THEN 0 ELSE 1 END,expires_ms DESC LIMIT 1",args:[String(uid),now]});
  return r.rows.length?{active:true,plan:String(r.rows[0].plan),expires:Number(r.rows[0].expires_ms)}:{active:false,plan:null,expires:0};
 }
 async function redeemTrialCode(db,uid,raw,now=Date.now()){
  const code=String(raw||'').trim().toUpperCase();
  if(!/^MN-[0-9A-F]{32}$/.test(code))return {redeemed:false};
- const r=await db.execute({sql:'UPDATE mn_pro_trial_codes SET redeemed_ms=?,expires_ms=?+days*86400000 WHERE code_hash=? AND uid=? AND redeemed_ms IS NULL AND revoked_ms IS NULL AND redeem_by>?',args:[now,now,codeHash(code),String(uid),now]});
- return {redeemed:r.rowsAffected===1,...await trialStatus(db,uid,now)};
+ const result=await db.batch(['mn_pro_trial_codes','mn_pro_promos'].map(t=>({sql:'UPDATE '+t+' SET redeemed_ms=?,expires_ms=?+days*86400000 WHERE code_hash=? AND uid=? AND redeemed_ms IS NULL AND revoked_ms IS NULL AND redeem_by>?',args:[now,now,codeHash(code),String(uid),now]})),'write');
+ return {redeemed:result.some(r=>r.rowsAffected===1),...await trialStatus(db,uid,now)};
 }
 async function revokeTrials(db,uid,now=Date.now()){
- return Number((await db.execute({sql:'UPDATE mn_pro_trial_codes SET revoked_ms=? WHERE uid=? AND revoked_ms IS NULL',args:[now,String(uid)]})).rowsAffected||0);
+ const result=await db.batch(['mn_pro_trial_codes','mn_pro_promos'].map(t=>({sql:'UPDATE '+t+' SET revoked_ms=? WHERE uid=? AND revoked_ms IS NULL',args:[now,String(uid)]})),'write');
+ return result.reduce((n,r)=>n+Number(r.rowsAffected||0),0);
+}
+function validGift(uid,days){return /^[1-9][0-9]{0,15}$/.test(String(uid))&&Number.isSafeInteger(Number(uid))&&Number.isInteger(days)&&days>=1&&days<=365;}
+async function grantPro(db,uid,days,now=Date.now()){
+ if(!validGift(uid,days))throw Error('ID yoki muddat noto‘g‘ri.');
+ await db.execute({sql:"INSERT INTO mn_pro_promos(code_hash,uid,plan,days,redeem_by,redeemed_ms,expires_ms) VALUES(?,?,'pro',?,?,?,?)",args:[codeHash(randomUUID()),String(uid),days,now,now,now+days*86400000]});
+ return trialStatus(db,uid,now);
+}
+async function requestPromo(db,uid,now=Date.now()){
+ const r=await db.execute({sql:"INSERT INTO mn_pro_promo_requests(uid,state,created_ms,updated_ms) VALUES(?,'pending',?,?) ON CONFLICT(uid) DO UPDATE SET state='pending',created_ms=excluded.created_ms,updated_ms=excluded.updated_ms WHERE state!='pending' AND updated_ms<=?",args:[String(uid),now,now,now-7*86400000]});
+ return r.rowsAffected===1;
+}
+async function promoRequests(db){
+ const r=await db.execute("SELECT r.uid,r.created_ms,COALESCE(p.display_name,'') name FROM mn_pro_promo_requests r LEFT JOIN mn_user_profiles p ON p.uid=r.uid WHERE r.state='pending' ORDER BY r.created_ms LIMIT 10");
+ return r.rows;
+}
+async function decidePromo(db,uid,days,now=Date.now()){
+ if(days===0){const r=await db.execute({sql:"UPDATE mn_pro_promo_requests SET state='rejected',updated_ms=? WHERE uid=? AND state='pending'",args:[now,String(uid)]});return r.rowsAffected===1;}
+ if(!validGift(uid,days))throw Error('ID yoki muddat noto‘g‘ri.');
+ const hash=codeHash(randomUUID());
+ const r=await db.batch([
+ {sql:"INSERT INTO mn_pro_promos(code_hash,uid,plan,days,redeem_by,redeemed_ms,expires_ms) SELECT ?,uid,'pro',?,?,?,? FROM mn_pro_promo_requests WHERE uid=? AND state='pending'",args:[hash,days,now,now,now+days*86400000,String(uid)]},
+ {sql:"UPDATE mn_pro_promo_requests SET state='approved',updated_ms=? WHERE uid=? AND state='pending' AND EXISTS(SELECT 1 FROM mn_pro_promos WHERE code_hash=?)",args:[now,String(uid),hash]}
+ ],'write');
+ return r[0].rowsAffected===1;
+}
+function validSaleDay(day){return typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day+'T00:00:00Z'))&&new Date(day+'T00:00:00Z').toISOString().slice(0,10)===day;}
+async function salesStatus(db,now=new Date()){
+ const r=await db.execute('SELECT start_day,armed FROM mn_pro_sales WHERE id=1'),x=r.rows[0];
+ const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+ const start=String(x?.start_day||'2026-12-20'),armed=Number(x?.armed)===1,ready=publicEnabled();
+ return {start,armed,ready,open:armed&&ready&&day>=start};
+}
+async function setSales(db,{start,armed}){
+ if(start!==undefined&&!validSaleDay(start))throw Error('Sana noto‘g‘ri.');
+ if(armed!==undefined&&typeof armed!=='boolean')throw Error('Holat noto‘g‘ri.');
+ await db.execute({sql:'UPDATE mn_pro_sales SET start_day=COALESCE(?,start_day),armed=COALESCE(?,armed) WHERE id=1',args:[start??null,armed===undefined?null:Number(armed)]});
+ return salesStatus(db);
 }
 async function recordStars(db,uid,p,now=Date.now()){
  if(!validPayment(uid,p)||typeof p.telegram_payment_charge_id!=='string'||!p.telegram_payment_charge_id||p.telegram_payment_charge_id.length>256)throw Error('Invalid Stars payment');
@@ -182,4 +225,4 @@ async function transcribeBytes({bytes,mime,key,model,engine='gemini',fetcher=fet
  }
  return parsed;
 }
-module.exports={createTrialCode,trialStatus,redeemTrialCode,revokeTrials,STAR_PRICE,CARD_PRICE,DAYS,FREE_LIMIT,PRO_LIMIT,paymentPayload,validPayment,voicePeriod,voiceLimit,init,status,recordStars,recordRefund,refundCharge,invoice,consent,hasConsent,reserve,finish,normalizeTranscript,structuredTranscript,transcribe,transcribeBytes,validateWav,publicEnabled,provider,providerName,configured,groqJSON};
+module.exports={grantPro,requestPromo,promoRequests,decidePromo,salesStatus,setSales,createTrialCode,trialStatus,redeemTrialCode,revokeTrials,STAR_PRICE,CARD_PRICE,DAYS,FREE_LIMIT,PRO_LIMIT,paymentPayload,validPayment,voicePeriod,voiceLimit,init,status,recordStars,recordRefund,refundCharge,invoice,consent,hasConsent,reserve,finish,normalizeTranscript,structuredTranscript,transcribe,transcribeBytes,validateWav,publicEnabled,provider,providerName,configured,groqJSON};
