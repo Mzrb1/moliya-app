@@ -1,10 +1,11 @@
 'use strict';
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
 const BOT='https://t.me/ME_notes_bot';
 const SHARE='https://t.me/share/url?url='+encodeURIComponent(BOT)+'&text='+encodeURIComponent('ME Notes — Pulingizni boshqarishni o‘rganing. Sodda. Qulay. Bepul.');
-const CAPTION='<b>ME Notes</b>\n\nPulingizni boshqarishni o‘rganing.\n\n<b>Sodda. Qulay. Bepul.</b>\n\nManAmaN mahsuloti';
+const BANNER=Buffer.from(readFileSync(join(__dirname,'promo-image.b64'),'utf8').trim(),'base64');
 function buildPromo(chat,photo){
- const base={chat_id:chat,parse_mode:'HTML',reply_markup:{inline_keyboard:[[{text:'Botni ochish',url:BOT}],[{text:'↗ Do‘stlarga ulashish',url:SHARE}]]}};
- return photo?{method:'sendPhoto',params:{...base,photo,caption:CAPTION}}:{method:'sendMessage',params:{...base,text:CAPTION,link_preview_options:{is_disabled:true}}};
+ return {method:'sendPhoto',params:{chat_id:chat,photo:photo||BANNER,reply_markup:{inline_keyboard:[[{text:'Botni ochish',url:BOT}],[{text:'↗ Do‘stlarga ulashish',url:SHARE}]]}}};
 }
 async function sendPromo(api,chat,message){
  const photos=message?.reply_to_message?.photo;

@@ -224,12 +224,17 @@ test('UI places ledger first and web sale preview stays isolated',()=>{
 test('Promotional message has only forwardable URL buttons and supports photo reply',async()=>{
  const {buildPromo,sendPromo}=require('./promo-card.cjs');
  const card=buildPromo(123);
- assert.equal(card.method,'sendMessage');assert.equal(card.params.chat_id,123);
- assert.match(card.params.text,/Sodda\. Qulay\. Bepul\./);
+ assert.equal(card.method,'sendPhoto');assert.equal(card.params.chat_id,123);
+ assert.ok(Buffer.isBuffer(card.params.photo));
+ assert.equal(require('node:crypto').createHash('sha256').update(card.params.photo).digest('hex'),'5891da85e5541f75f3be153a6ca2406f8def5576593d3c631bfe24d8fe21fa3a');
+ assert.equal(card.params.photo.readUInt32BE(16),774);assert.equal(card.params.photo.readUInt32BE(20),504);
+ assert.equal(card.params.caption,undefined);assert.equal(card.params.text,undefined);
+ const defaultResult=await sendPromo(async(method,params)=>({method,params}),123,{});
+ assert.deepEqual(defaultResult,card);
  const keys=card.params.reply_markup.inline_keyboard.flat();
  assert.equal(keys.length,2);assert.ok(keys.every(k=>Object.keys(k).length===2&&k.url.startsWith('https://t.me/')));
  assert.equal(keys[0].url,'https://t.me/ME_notes_bot');
  assert.equal(new URL(keys[1].url).searchParams.get('url'),keys[0].url);
  const result=await sendPromo(async(method,params)=>({method,params}),123,{reply_to_message:{photo:[{file_id:'small'},{file_id:'large'}]}});
- assert.equal(result.method,'sendPhoto');assert.equal(result.params.photo,'large');assert.deepEqual(result.params.reply_markup,card.params.reply_markup);
+ assert.equal(result.method,'sendPhoto');assert.equal(result.params.photo,'large');assert.equal(result.params.caption,undefined);assert.deepEqual(result.params.reply_markup,card.params.reply_markup);
 });
