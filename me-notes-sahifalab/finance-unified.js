@@ -836,12 +836,12 @@ function render(){
  if(!knownLedger)homePlan.textContent='Hisob yuklanmoqda…';
  else if(!data.plan)homePlan.textContent=data.allocationEnabled?'Oylik yoki avans kiritilgach taqsimot ko‘rinadi.':'Bu hisobda taqsimot o‘chiq.';
  else {
-  const source=$('allocation');
-  const summary=el('div','tiny','Reja va qolgan mablag‘lar Byudjet bo‘limida.');
-  homePlan.append(summary);
-  // Reuse the existing calculated plan UI, never recompute or alter the formula.
-  const rows=source.querySelectorAll('.line');
-  for(const row of [...rows].slice(0,5)){const copy=row.cloneNode(true);for(const control of copy.querySelectorAll('button,input,select,textarea,[id]'))control.remove();homePlan.append(copy);}
+  for(const [field,label] of F.SALARY_BUCKETS){
+   const usage=data.plan.walletUsage?.[field],planned=data.plan[field],row=el('div','line');
+   row.append(line(label,money(planned)));
+   if(usage){row.append(el('div','tiny','Qoldiq: '+money(usage.remaining)));const bar=el('div','bar'),fill=el('div','bar-fill'+(usage.spent>planned?' over':''));fill.style.width=(planned>0?Math.max(0,Math.min(100,usage.spent/planned*100)):0)+'%';bar.append(fill);row.append(bar);}
+   homePlan.append(row);
+  }
  }
 
  renderReport(data);renderSettings(data);renderMonthHistory(data);renderMonthReset(data);
