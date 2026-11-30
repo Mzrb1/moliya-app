@@ -46,6 +46,8 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 .report-mini-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:6px 0;font-size:13px}.report-mini-row strong{text-align:right;overflow-wrap:anywhere}.report-more{margin-top:3px}.report-more>summary{cursor:pointer;font-size:11px;color:var(--muted)}.report-more p{margin:4px 0}
 .report-card>summary{font-size:14px}.report-card>summary .tiny{display:block;margin-top:3px;font-weight:500}.report-compact-row{border-top:1px solid var(--stroke);padding:8px 0}.report-compact-row .tiny{font-size:11px}.report-compact-row .bar{height:5px;margin-top:4px}
 .report-compare-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}.report-compare-grid>div{min-width:0}.report-compare-grid strong{display:block;font-size:12px;overflow-wrap:anywhere}.report-compare-grid .tiny{font-size:11px}
+/* Release UX: keep daily entry first; secondary actions stay compact. */
+#quick-save{min-height:46px}#voice-privacy>summary{padding:7px 0;font-size:12px}#voice-status:empty,#mn-shortcut-status:empty,#trial-status:empty{display:none}#subscription-panel .card{margin:0;padding:12px}#subscription-panel .btn{width:100%}#subscription-panel .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#subscription-panel{scroll-margin-top:12px}#open-subscriptions{margin:6px 0 12px}.bottom button{min-height:48px}.report-more>summary{padding:5px 0;line-height:1.5}button[aria-expanded]{min-height:36px}@media(max-width:360px){#subscription-panel .field-grid{grid-template-columns:1fr}.header-action{padding:9px}.top .title{font-size:19px}}
 </style></head><body><main>
 <header class="top"><div class="logo">ME</div><div class="grow"><h1 class="title">ME Notes</h1><div class="sub">Moliya boshqaruvi</div></div><button class="header-action" type="button" id="open-settings" aria-label="Sozlamalar">⚙️</button></header>
 <div id="notices" role="status" aria-live="polite"></div><div id="sync-status" class="status">Ulanish tekshirilmoqda…</div>
@@ -70,14 +72,13 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
  <span class="tiny">Hisoblangan qoldiq · Bu bankdagi haqiqiy qoldiq emas</span><div class="value" id="net">—</div>
  <div class="metrics"><div class="metric"><span class="tiny">Kirim</span><span class="number green" id="income">—</span></div><div class="metric"><span class="tiny">Chiqim</span><span class="number red" id="expense">—</span></div></div>
 </div>
-<button id="open-subscriptions" class="btn alt" type="button" style="width:100%">⭐ Obunalar va sinov kodlari</button>
 <div class="card entry-card">
  <p id="first-entry-hint" class="entry-help hidden">👋 Ishni boshlash uchun <strong>+4 mln oylik</strong> deb yozib saqlang. Keyin 25 ming taksi yozib ko‘ring.</p>
 <div class="entry-quick"><h2>⚡ Tezkor yozuv</h2><button type="button" id="mn-home-shortcut" class="btn alt hidden">📲 Telefon ekraniga qo‘shish</button><p id="mn-shortcut-status" class="tiny" role="status"></p><p class="tiny quick-helper">Misol: <strong>+4 mln oylik</strong>, 25 ming taksi yoki tushlik 35000. Bir xabarda bir nechta yozuv ham mumkin.</p>
-<div class="voice-quick gap-top"><details class="report-more" id="voice-privacy"><summary>🔒 Mikrofon maxfiyligi</summary><p class="tiny">Mikrofon faqat siz ovozli yozuvni boshlaganingizda ochiladi. Yozuv tugashi, bekor qilinishi, boshqa hisobga o‘tish yoki sahifadan chiqishda mikrofon to‘xtatiladi. Maksimal yozuv — 30 soniya. Tahlil uchun ovoz, roziligingiz bilan, sozlangan AI xizmatiga (Google Gemini yoki Groq) yuboriladi. Xizmat nomi yozuvdan oldin ko‘rsatiladi. Karta raqami, parol yoki shaxsiy sirlarni aytmang. Telegram ruxsat oynasidagi matn Telegram’ga tegishli; ruxsat berish avtomatik yozuv boshlanishini anglatmaydi.</p></details><button type="button" id="voice-start" class="btn alt" style="width:100%">🎙 Ovozli yozuv</button><div id="voice-status" class="tiny gap-top" role="status"></div><p class="tiny">AI ishlamasa, matn maydoniga bosib telefon klaviaturangizdagi mikrofon orqali yozishingiz mumkin (agar qurilmangiz qo‘llasa). Klaviaturaning maxfiylik sozlamalarini tekshiring.</p><button type="button" id="voice-cancel" class="btn alt hidden">Bekor qilish</button><a id="voice-chat" class="tiny hidden" href="https://t.me/ME_notes_bot">Telegram chatida ovoz yuborish</a></div>
 <form id="quick-form"><textarea id="quick-text" maxlength="3000" placeholder="+4 mln oylik&#10;25 ming taksi&#10;Tushlik 35000" required></textarea>
 <p id="quick-month-hint" class="tiny gap-top hidden"></p>
-<div id="quick-preview" class="tiny gap-top"></div><button id="quick-save" class="btn gap-top" type="submit">Saqlash</button></form></div>
+<div id="quick-preview" class="tiny gap-top"></div><button id="quick-save" class="btn gap-top" type="submit">Saqlash</button></form>
+<div class="voice-quick gap-top"><details class="report-more" id="voice-privacy"><summary>🔒 Mikrofon maxfiyligi</summary><p class="tiny">Mikrofon faqat siz ovozli yozuvni boshlaganingizda ochiladi. Yozuv tugashi, bekor qilinishi, boshqa hisobga o‘tish yoki sahifadan chiqishda mikrofon to‘xtatiladi. Maksimal yozuv — 30 soniya. Tahlil uchun ovoz, roziligingiz bilan, sozlangan AI xizmatiga (Google Gemini yoki Groq) yuboriladi. Xizmat nomi yozuvdan oldin ko‘rsatiladi. Karta raqami, parol yoki shaxsiy sirlarni aytmang. Telegram ruxsat oynasidagi matn Telegram’ga tegishli; ruxsat berish avtomatik yozuv boshlanishini anglatmaydi.</p></details><button type="button" id="voice-start" class="btn alt" style="width:100%">🎙 Ovozli yozuv / sinov</button><div id="voice-status" class="tiny gap-top" role="status"></div><p class="tiny">AI ishlamasa, matn maydoniga bosib telefon klaviaturangizdagi mikrofon orqali yozishingiz mumkin (agar qurilmangiz qo‘llasa). Klaviaturaning maxfiylik sozlamalarini tekshiring.</p><button type="button" id="voice-cancel" class="btn alt hidden">Bekor qilish</button><a id="voice-chat" class="tiny hidden" href="https://t.me/ME_notes_bot">Telegram chatida ovoz yuborish</a></div></div>
 
 <details id="simple-panel" class="simple-panel"><summary>＋ Alohida summa va izoh bilan kiritish</summary>
  <form id="simple-form">
@@ -93,6 +94,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
  </form></details>
 </div>
 <div class="card recent-card"><div class="headline"><h2>So‘nggi yozuvlar</h2><button type="button" data-view="records" class="btn alt">Hammasi</button></div><div id="recent"></div></div>
+<button id="open-subscriptions" class="btn alt" type="button" style="width:100%">⭐ Obunalar va sinov kodlari</button>
 </section>
 <section id="view-records" class="hidden">
 <details class="card record-tools"><summary>✍️ Batafsil kiritish</summary>
@@ -117,13 +119,13 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 <div class="flex gap-top"><button type="submit" class="btn">O‘zgarishni saqlash</button><button type="button" id="edit-cancel" class="btn alt">Bekor</button></div></form></div>
 <div class="card"><h2>🧾 Yozuvlar</h2><div id="records"></div></div></section>
 <section id="view-report" class="hidden">
-<details class="card report-card" id="coach-panel"><summary>💡 Moliyaviy murabbiy <span class="tiny">7, 15 va 30 kunlik tahlil, maslahat va tejash kalkulyatori</span></summary><div class="gap-top"><button type="button" class="btn alt" id="coach-refresh">Tahlilni ochish / yangilash</button><div id="coach-result" aria-live="polite" class="gap-top"></div></div></details>
 <div class="card report-card"><div class="headline"><h2>📊 Oylik hisobot</h2><span id="report-period" class="tiny"></span></div>
 <div class="metrics"><div class="metric"><div class="tiny">Daromad</div><strong id="report-income" class="number green">—</strong></div><div class="metric"><div class="tiny">Xarajat</div><strong id="report-expense" class="number red">—</strong></div></div>
 <div class="report-mini-row"><span class="tiny">Oylik hisobiy farq</span><strong id="report-net">—</strong></div>
 <div class="report-mini-row"><span class="tiny">Oy oxiridagi hisobiy qoldiq</span><strong id="report-closing">—</strong></div>
 <details class="report-more"><summary>Qoldiq tafsilotlari</summary><div class="report-mini-row"><span class="tiny">Oydan oldingi qoldiq</span><strong id="report-opening">—</strong></div><p id="report-balance-note" class="tiny"></p></details>
 </div>
+<details class="card report-card" id="coach-panel"><summary>💡 Moliyaviy murabbiy <span class="tiny">7, 15 va 30 kunlik tahlil, maslahat va tejash kalkulyatori</span></summary><div class="gap-top"><button type="button" class="btn alt" id="coach-refresh">Tahlilni ochish / yangilash</button><div id="coach-result" aria-live="polite" class="gap-top"></div></div></details>
 <div class="card report-card"><h2>Xarajatlar va qolgan pul</h2><div id="report-categories"></div></div>
 <details class="card report-card" id="report-plan-details"><summary>Reja va haqiqiy xarajat <span id="report-plan-hint" class="tiny"></span></summary><div id="report-comparison" class="gap-top"></div></details>
 <details class="card report-card" id="report-compare-details"><summary>📈 Ikki oyni solishtirish</summary>
@@ -140,7 +142,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 <h2>🎁 Foydalanish huquqim</h2>
 <p id="early-access-status" class="tiny">Bepul foydalanish holati tekshirilmoqda…</p>
 <div class="gap-top" id="subscription-panel"><h2>⭐ Obunalar</h2><p id="pro-plan-status" class="tiny" role="status">Tarif tekshirilmoqda…</p>
-<div class="field-grid"><div class="card"><strong>Free</strong><p>0 so‘m</p><p class="tiny">Hisob-kitob va murabbiy. Rejada: oyiga 5 ovoz.</p></div><div class="card"><strong>AI Pro</strong><p>120 Stars / 30 kun</p><p class="tiny">Rejada: oyiga 300 ovoz.</p></div></div>
+<div class="field-grid"><div class="card"><strong>Free</strong><p>0 so‘m</p><p class="tiny">Hisob-kitob va murabbiy. AI ochilgach: oyiga 5 ovoz.</p></div><div class="card"><strong>AI Pro</strong><p>120 Stars / 30 kun</p><p class="tiny">AI ochilgach: oyiga 300 ovoz.</p></div></div>
 <p class="tiny"><span id="sale-description">Savdo holati tekshirilmoqda…</span></p>
 <form id="trial-redeem-form"><label for="trial-code">🎟 Obuna kodi</label><input id="trial-code" maxlength="35" placeholder="MN-..." autocomplete="off" required/><button id="trial-redeem" class="btn gap-top" type="submit">Kodni faollashtirish</button></form>
 <p id="trial-status" class="tiny" role="status"></p><button id="trial-refresh" type="button" class="btn alt gap-top">🔄 Tarifni yangilash</button>
@@ -217,7 +219,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js"></script><script src="finance-unified.js?v=48"></script><script>
+<script src="finance-core.js"></script><script src="finance-unified.js?v=49"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');

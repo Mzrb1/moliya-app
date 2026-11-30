@@ -132,9 +132,10 @@ function renderAccountAccess(){
  const plan=info.plan,planStatus=$('pro-plan-status');
  const adminPanel=$('trial-admin');if(adminPanel)adminPanel.classList.toggle('hidden',!info.is_admin);
  if(info.is_admin&&$('trial-target')&&!$('trial-target').value)$('trial-target').value=state.uid;
- if(planStatus)planStatus.textContent=plan?plan.name+(plan.ai_enabled?' · '+plan.left+'/'+plan.limit+' ovozli so‘rov qoldi':'')+(plan.expires?' · Pro muddati: '+new Date(plan.expires).toLocaleDateString('uz-UZ'):'')+(plan.ai_enabled?'':' · AI hozircha ochilmagan'):'Tarif holati yuklanmadi.';
- if(planStatus&&plan?.trial?.active)planStatus.textContent+=' · '+(plan.trial.plan==='pro'?'Pro':'Free')+' sinov: '+new Date(plan.trial.expires).toLocaleDateString('uz-UZ')+' gacha · rejalangan limit '+plan.trial_limit+' · to‘lovsiz';
- const sale=info.sales;if($('sale-description'))$('sale-description').textContent=sale?.open?'Stars savdosi ochiq.':'Savdo reja sanasi: '+(sale?.start||'2026-12-20')+'. Hozir to‘lov olinmaydi.';
+ if(planStatus)planStatus.textContent=plan?plan.name+(plan.ai_enabled?' · '+plan.left+'/'+plan.limit+' ovozli so‘rov qoldi':'')+(plan.expires?' · Pro muddati: '+new Date(plan.expires).toLocaleDateString('uz-UZ',{timeZone:'Asia/Tashkent'}):'')+(plan.ai_enabled?'':' · AI hozircha ochilmagan'):'Tarif holati yuklanmadi.';
+ if(planStatus&&plan?.trial?.active)planStatus.textContent+=' · '+(plan.trial.plan==='pro'?'Pro sovg‘a':'Free sinov')+': '+new Date(plan.trial.expires).toLocaleDateString('uz-UZ',{timeZone:'Asia/Tashkent'})+' gacha · to‘lovsiz';
+ const sale=info.sales;if($('sale-description'))$('sale-description').textContent=sale?.open?'Stars savdosi ochiq.':sale?'Savdo reja sanasi: '+sale.start+'. Hozir to‘lov olinmaydi.':'Savdo holati vaqtincha noma’lum.';
+ if(plan){$('open-subscriptions').textContent='⭐ Obunalar · '+plan.name;$('voice-start').textContent=plan.ai_enabled?'🎙 Ovozli yozuv':info.is_admin?'🎙 Ovozli AI sinovi':'🎙 Ovozli kiritish haqida';}
  $('sale-admin-chat')?.classList.toggle('hidden',!info.is_admin);
  const items=info.backups||[];
  $('daily-backup-status').textContent=!info.backup_enabled?
@@ -304,7 +305,7 @@ async function flush({refresh=true}={}){
   try{await fetchWorkspaces();await fetchLedger();await fetchMonthHistory();render();noteStatus();}catch(e){state.online=false;noteStatus();}
  }
 }
-function chooseView(name){
+function chooseView(name,{scroll=true}={}){
  if(name!=='home'&&typeof voiceJob!=='undefined'&&(voiceJob||voicePending))cancelVoice('Sahifa o‘zgardi. Ovozli yozuv to‘xtatildi.');
  state.views=name;
  for(const view of ['home','records','budget','report','settings'])$('view-'+view).classList.toggle('hidden',view!==name);
@@ -313,7 +314,7 @@ function chooseView(name){
   const data=compute();
   if(data)displayRows('records',data.items,150,data.closedAt);
  }
- window.scrollTo?.({top:0,behavior:'smooth'});
+ if(scroll)window.scrollTo?.({top:0,behavior:'auto'});
 }
 function line(name,value,detail){
  const row=el('div','line row between'),left=el('div');
@@ -1173,8 +1174,8 @@ function setup(){
  $('coach-refresh')?.addEventListener('click',openCoach);
  $('coach-panel')?.addEventListener('toggle',()=>{if($('coach-panel').open)openCoach();});
  document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>chooseView(btn.dataset.view)));
- $('open-settings').onclick=()=>chooseView('settings');
- $('open-subscriptions').onclick=()=>{chooseView('settings');$('subscription-panel').scrollIntoView({block:'start'});};
+ $('open-settings').onclick=()=>{chooseView('settings');fetchAccountStatus().catch(()=>{});};
+ $('open-subscriptions').onclick=()=>{chooseView('settings',{scroll:false});$('subscription-panel').scrollIntoView({block:'start',behavior:'auto'});fetchAccountStatus().catch(()=>{});};
  const goPro=(start)=>{const url='https://t.me/ME_notes_bot?start='+start;if(tg?.openTelegramLink){tg.openTelegramLink(url);tg.close?.();}else location.href=url;};
  $('pro-chat-buy').onclick=()=>goPro('pro_buy');
  $('promo-request').onclick=()=>goPro('promo_request');
