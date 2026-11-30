@@ -220,3 +220,16 @@ test('UI places ledger first and web sale preview stays isolated',()=>{
  assert.match(sales,/bepul/i);assert.doesNotMatch(sales,/18 000 so‘m|120 Stars|Payme|Click/);
  assert.doesNotMatch(sales,/<form\b|telegram-web-app\.js|<input\b/i);
 });
+
+test('Promotional message has only forwardable URL buttons and supports photo reply',async()=>{
+ const {buildPromo,sendPromo}=require('./promo-card.cjs');
+ const card=buildPromo(123);
+ assert.equal(card.method,'sendMessage');assert.equal(card.params.chat_id,123);
+ assert.match(card.params.text,/Sodda\. Qulay\. Bepul\./);
+ const keys=card.params.reply_markup.inline_keyboard.flat();
+ assert.equal(keys.length,2);assert.ok(keys.every(k=>Object.keys(k).length===2&&k.url.startsWith('https://t.me/')));
+ assert.equal(keys[0].url,'https://t.me/ME_notes_bot');
+ assert.equal(new URL(keys[1].url).searchParams.get('url'),keys[0].url);
+ const result=await sendPromo(async(method,params)=>({method,params}),123,{reply_to_message:{photo:[{file_id:'small'},{file_id:'large'}]}});
+ assert.equal(result.method,'sendPhoto');assert.equal(result.params.photo,'large');assert.deepEqual(result.params.reply_markup,card.params.reply_markup);
+});
