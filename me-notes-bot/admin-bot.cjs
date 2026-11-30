@@ -5,6 +5,7 @@ function createAdminBot({db,send,answerCallback,isAdmin=admin.isAdmin,lookupName
   return {inline_keyboard:[
    [{text:'👥 Foydalanuvchilar',callback_data:'adm:users:0'},
     {text:'🎁 Qo‘lda bepul berilganlar',callback_data:'adm:grants:0'}],
+   [{text:'⭐ Obunalar va Stars savdosi',callback_data:'aip:admin'}],
    [{text:'📢 E’lonlar va statistika',callback_data:'adm:community'}],
    [{text:'ℹ️ Qanday huquq beriladi?',callback_data:'adm:help'}]
   ]};
