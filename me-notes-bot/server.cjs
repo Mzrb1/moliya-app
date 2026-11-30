@@ -378,6 +378,10 @@ async function handleMessage(update){
  if(m.voice){await send(chat_id,'Ovozli yozuv hozircha mavjud emas. Har qatorda bittadan matn yozing, masalan: 25 ming taksi.');return;}
  if(typeof m.text!=='string')return;
  const text=m.text.trim(),command=text.split(/\s+/)[0].replace(/@[\w]+$/,'').toLowerCase();
+ if(command==='/reklama'){
+  if(!administrator.isAdmin(uid)){await send(chat_id,'Bu buyruq administrator uchun.');return;}
+  await require('./promo-card.cjs').sendPromo(api,chat_id,m);return;
+ }
  if(await adminBot.handleMessage(uid,text))return;
  if(command==='/share'){await send(chat_id,'ME Notes — bepul moliyaviy kundalik. Do‘stlaringizga ulashing!',{reply_markup:{inline_keyboard:[[{text:'↗ Ulashish',url:'https://t.me/share/url?url=https%3A%2F%2Ft.me%2FME_notes_bot&text=ME%20Notes%20%E2%80%94%20bepul%20moliyaviy%20kundalik'}]]}});return;}
  if(command==='/manaman'){await send(chat_id,'ManAmaN — Telegram savdo botlari, Mini App va Instagram avtomatlashtirish. Tanishing yoki ixtiyoriy bog‘laning.',{reply_markup:{inline_keyboard:[[{text:'ManAmaN bilan bog‘lanish',url:'https://t.me/manaman_service_bot'}]]}});return;}
