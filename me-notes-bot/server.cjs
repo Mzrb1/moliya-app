@@ -138,20 +138,17 @@ async function monthlySalaryPlan(uid,w,range=thisMonth()){
  const hard=Object.fromEntries(b.rows.map(row=>[row.category,Number(row.limit_amount)]));
  const prefs=await financeApi.preferences(w);
  const settings=await db.execute({sql:'SELECT enabled FROM mn_workspace_allocation WHERE workspace_id=? AND uid=?',args:[w.id,uid]});
- const temp={kind:w.kind,allocation_enabled:settings.rows.length?Number(settings.rows[0].enabled)===1:w.kind==='personal',categories:prefs.categories,keywords:prefs.keywords,transactions:q.rows.map(row=>({kind:String(row.kind),category:String(row.category),note:String(row.note||''),amount:Number(row.amount),date:String(row.day)})),budgets:{[range]:hard}};
+ const temp={kind:w.kind,allocation_rules:await financeApi.allocationRules(uid,w.id,range),allocation_enabled:settings.rows.length?Number(settings.rows[0].enabled)===1:w.kind==='personal',categories:prefs.categories,keywords:prefs.keywords,transactions:q.rows.map(row=>({kind:String(row.kind),category:String(row.category),note:String(row.note||''),amount:Number(row.amount),date:String(row.day)})),budgets:{[range]:hard}};
  return F.salaryAllocation(temp,range);
 }
 function salaryText(plan){
- if(!plan)return 'Hozircha bu oyda shaxsiy hisobga Maosh kategoriyasida daromad kiritilmagan. Misol: +5 mln oylik';
+ if(!plan)return 'Bu oyda kirim yo‘q yoki avtomatik taqsimot o‘chiq. Misol: +5 mln oylik';
  const f=F.money;
- let text='🧮 Oylik taqsimot ('+plan.month+')\n'+
-   '💰 Jami maosh: '+f(plan.salary)+'\n'+
-   '🤲 Ehson: '+f(plan.ehson)+'\n'+
-   '🌱 Kelajak: '+f(plan.kelajak)+'\n'+
-   '🎉 O‘yin-kulgi: '+f(plan.oyin)+'\n'+
-   '🏠 Ro‘zg‘or: '+f(plan.rozgor)+'\n'+
-   '💼 Biznes: '+f(plan.biznes)+'\n';
- if(plan.walletUsage)for(const [key,label] of F.SALARY_BUCKETS)text+='\n'+label+' sarflandi: '+f(plan.walletUsage[key].spent)+' · qoldiq: '+f(plan.walletUsage[key].remaining);
+ let text='🧮 Oylik taqsimot ('+plan.month+')\n💰 Jami kirim: '+f(plan.salary)+'\n';
+ for(const [key,label] of plan.buckets||F.SALARY_BUCKETS){
+  text+='\n'+label+': '+f(plan[key]);
+  const usage=plan.walletUsage?.[key];if(usage)text+=' · sarflandi: '+f(usage.spent)+' · qoldiq: '+f(usage.remaining);
+ }
  if(plan.hardShortfall>0)text+='\n⚠️ Ro‘zg‘or qat’iy limitlariga '+f(plan.hardShortfall)+' YETMAYDI. Qat’iy limitlar o‘zgarmadi.\n';
  if(plan.leisureShortfall>0)text+='\n⚠️ Dam olish qat’iy limitiga '+f(plan.leisureShortfall)+' YETMAYDI.\n';
  return text+'\nBu haqiqiy pul o‘tkazmasi yoki qo‘shimcha xarajat emas. Yangi Yagona moliya Mini App ushbu Turso hisobi bilan birga ishlaydi.';
@@ -221,7 +218,7 @@ async function saveTelegramList(update,uid,w,chat_id,raw){
   }
  }
  if(warnings.length)answer+='\n\n'+warnings.join('\n');
- if(result.some(F.salaryIncome)&&w.kind==='personal'){
+ if(result.some(F.salaryIncome)){
   answer+='\n\n🧮 Oylik reja yangilandi. /taqsimot';
  }
  answer+='\n↩️ Shu ro‘yxatni bekor qilish uchun pastdagi tugmani bosing.';
@@ -557,7 +554,7 @@ async function handleMessage(update){
     if(!changed){await send(chat_id,'Yozuv o‘zgarmadi: oy yopilgan yoki eski so‘rov.');return;}
    }
    const plan=await monthlySalaryPlan(uid,w),confirmed=await Savings.read(db,uid,w.id,thisMonth());
-   const p=Savings.progress(plan?.kelajak,confirmed);
+   const p=Savings.progress(plan?.savingsKey?plan[plan.savingsKey]:0,confirmed);
    await send(chat_id,'🌱 Jamg‘arma — '+w.name+' · '+thisMonth()+'\nReja: '+(plan?F.money(p.planned):'Belgilanmagan')+'\nTasdiqlangan: '+F.money(p.confirmed)+(plan?'\nQolgan reja: '+F.money(p.remaining):'')+'\n\nBank tekshirilmaydi. Bu oy ajratgan jami summani yangilang: /jamgarma 300000. Pul qayta xarajat sifatida yozilmaydi.');return;
   }
   if(command==='/maqsad'&&args){
@@ -575,9 +572,9 @@ async function handleMessage(update){
   if(!F.validMonth(month)){await send(chat_id,'Oy noto‘g‘ri. Misol: '+command+' 2026-10');return;}
   if(command==='/taqsimot'){
    const plan=await monthlySalaryPlan(uid,w,month);
-   const p=Savings.progress(plan?.kelajak,await Savings.read(db,uid,w.id,month));
+   const p=Savings.progress(plan?.savingsKey?plan[plan.savingsKey]:0,await Savings.read(db,uid,w.id,month));
    const extra='\n\n🌱 Haqiqatan ajratilgan (tasdiqlangan): '+F.money(p.confirmed)+(plan?'\nQolgan jamg‘arma rejasi: '+F.money(p.remaining):'')+(month===thisMonth()?'\nYangilash: /jamgarma 300000 (oylik jami summa)\nMaqsadlar: /maqsadlar':'');
-   await send(chat_id,salaryText(plan)+extra);return;
+   await send(chat_id,salaryText(plan)+extra,{reply_markup:{inline_keyboard:[[{text:'🎯 Byudjet va jamg‘arma',web_app:{url:FINANCE_MINI_APP_URL+'?view=budget'}}]]}});return;
   }
   const ledger=await financeApi.ledger(uid,w.id,month);
   const comparison=F.reportComparison({expense:ledger.totals.expense,budgets:ledger.categories});
@@ -645,7 +642,7 @@ async function handleMessage(update){
   if(limit>0&&before<limit&&after>=limit)warning='\n⛔ Limit tugadi yoki oshdi!';
   else if(limit>0&&before<.8*limit&&after>=.8*limit)warning='\n⚠️ Limitning 80% iga yetdingiz.';
  }
- const salaryInfo=(F.salaryIncome({...parsed,category:cat})&&w.kind==='personal')?'\n\n'+salaryText(await monthlySalaryPlan(uid,w))+'\n🌱 Pulni alohida hisobga o‘tkazganingizdan keyin shu oy ajratgan JAMI summani /jamgarma 300000 shaklida tasdiqlang.':'';
+ const salaryInfo=(parsed.kind==='income')?'\n\n'+salaryText(await monthlySalaryPlan(uid,w))+'\n🌱 Pulni alohida hisobga o‘tkazganingizdan keyin shu oy ajratgan JAMI summani /jamgarma 300000 shaklida tasdiqlang.':'';
  await send(chat_id,(parsed.kind==='income'?'✅ Daromad':'✅ Xarajat')+' saqlandi\n📁 '+w.name+'\n🏷 '+cat+'\n💰 '+F.money(parsed.amount)+'\n📝 '+parsed.note+warning+salaryInfo+'\n↩️ Xato bo‘lsa, pastdagi tugmani bosing.',{reply_markup:undo.singleButton(savedId)});
 }
 async function handleCallback(update){
@@ -753,7 +750,6 @@ async function handleCallback(update){
 async function main(){
  await init();
  await financeApi.init();
- await Savings.init(db);
  await pro.init(db);
  await pro.setSales(db,{armed:false});
  const cleanAi=()=>db.execute({sql:"UPDATE mn_ai_voice_requests SET transcript=NULL,state='done' WHERE state IN ('ready','pending') AND created_ms<?",args:[Date.now()-86400000]});
