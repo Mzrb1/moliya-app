@@ -352,7 +352,6 @@ function renderPlan(data){
  };
  $('allocation-scope').textContent='Shu hisobdagi barcha haqiqiy kirimlar (oylik, avans, xizmat va boshqa daromad) taqsimlanadi. Bu pul o‘tkazmasi emas.';
  const p=data.plan;
- if(enabled)renderAllocationControls(container,data);
  const incomeRows=data.items.filter(x=>x.kind==='income');
  const unmatched=incomeRows.filter(x=>!F.salaryIncome(x));
  const maybeSalary=enabled?data.items.filter(x=>isSalaryNote(x.note)&&x.kind==='expense'):[];
@@ -364,6 +363,7 @@ function renderPlan(data){
   'Oylik kiritish uchun Asosiy sahifada «+4 mln oylik» deb yozing.';
  if(!p){
   if(!enabled)return;
+  renderAllocationControls(container,data);
   if(editableSalary){
    const fix=el('button','btn alt','💰 Oylik deb to‘g‘rilash');
    fix.type='button';
@@ -387,8 +387,9 @@ function renderPlan(data){
  container.append(el('div','value',money(p.salary)));
  for(const [field,label] of (data.plan.buckets||F.SALARY_BUCKETS)){container.append(line(label,money(p[field])));const usage=p.walletUsage?.[field];if(usage)container.append(el('div','tiny','Sarflandi: '+money(usage.spent)+' · Qoldiq: '+money(usage.remaining)));}
  if(maybeSalary.length){const fix=el('button','btn alt',editableSalary?'⚠️ Avans/maoshni kirimga to‘g‘rilash':'⚠️ Avans yoki maosh yozuvini tekshirish');fix.type='button';fix.onclick=()=>{if(!editableSalary){chooseView('records');return;}if(!confirm('«'+editableSalary.note+'» '+money(editableSalary.amount)+' yozuvini daromadga o‘zgartirasizmi? Yangi yozuv qo‘shilmaydi.'))return;try{enqueue({action:'edit',transaction_id:editableSalary.id,entry:{kind:'income',category:'Maosh',amount:editableSalary.amount,note:editableSalary.note,date:editableSalary.date}});alertMessage('Kirim to‘g‘rilandi. Taqsimot yangilandi.',true);}catch(e){alertMessage(e.message);}};container.append(fix);}
- if(p.hardShortfall>0)container.append(el('div','notice','⚠️ Qat’iy Ro‘zg‘or limitlari uchun '+money(p.hardShortfall)+' yetishmaydi. Qat’iy limitlar avtomatik kamaytirilmaydi.'));
+ if(p.hardShortfall>0)container.append(el('div','notice','⚠️ Qat’iy limitlar uchun '+money(p.hardShortfall)+' yetishmaydi. Qat’iy limitlar avtomatik kamaytirilmaydi.'));
  if(p.leisureShortfall>0)container.append(el('div','notice','⚠️ Dam olish limitiga '+money(p.leisureShortfall)+' yetishmaydi.'));
+ renderAllocationControls(container,data);
 }
 function renderAllocationControls(container,data){
  const writable=!data.closedAt&&state.month===F.today().slice(0,7);
@@ -407,7 +408,7 @@ function renderAllocationControls(container,data){
  function refreshOptions(){
   const opts=records.map(r=>({id:r.id,label:r.name.value.trim()||'Yangi bo‘lim'}));
   const setOpts=(select,optional,fallback)=>{
-   const value=select.value||fallback||'';
+   const value=select.options.length?select.value:(fallback||'');
    select.replaceChildren();
    if(optional){const o=el('option','','Tanlanmagan');o.value='';select.append(o);}
    for(const x of opts){const o=el('option','',x.label);o.value=x.id;select.append(o);}
