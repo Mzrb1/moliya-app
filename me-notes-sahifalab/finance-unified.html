@@ -70,6 +70,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
  <span class="tiny">Hisoblangan qoldiq · Bu bankdagi haqiqiy qoldiq emas</span><div class="value" id="net">—</div>
  <div class="metrics"><div class="metric"><span class="tiny">Kirim</span><span class="number green" id="income">—</span></div><div class="metric"><span class="tiny">Chiqim</span><span class="number red" id="expense">—</span></div></div>
 </div>
+<button id="open-subscriptions" class="btn alt" type="button" style="width:100%">⭐ Obunalar va sinov kodlari</button>
 <div class="card entry-card">
  <p id="first-entry-hint" class="entry-help hidden">👋 Ishni boshlash uchun <strong>+4 mln oylik</strong> deb yozib saqlang. Keyin 25 ming taksi yozib ko‘ring.</p>
 <div class="entry-quick"><h2>⚡ Tezkor yozuv</h2><button type="button" id="mn-home-shortcut" class="btn alt hidden">📲 Telefon ekraniga qo‘shish</button><p id="mn-shortcut-status" class="tiny" role="status"></p><p class="tiny quick-helper">Misol: <strong>+4 mln oylik</strong>, 25 ming taksi yoki tushlik 35000. Bir xabarda bir nechta yozuv ham mumkin.</p>
@@ -138,7 +139,13 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 <div class="card" id="account-early-access">
 <h2>🎁 Foydalanish huquqim</h2>
 <p id="early-access-status" class="tiny">Bepul foydalanish holati tekshirilmoqda…</p>
-<div class="gap-top"><strong>AI tarifi</strong><p id="pro-plan-status" class="tiny">Tarif tekshirilmoqda…</p><p class="tiny">Free: oyiga 5 ovozli so‘rov. AI Pro: 120 Stars / 30 kun, har kalendar oyida 300 ovozli so‘rov. Ovozli AI faollashgach ishlaydi.</p><p class="tiny">Sinov kodini bot chatida /kod KOD orqali faollashtiring. Tarif: /pro. Hozir haqiqiy to‘lov olinmaydi.</p><a id="pro-chat-buy" class="btn alt hidden" href="https://t.me/ME_notes_bot">Botda /pro orqali obuna</a></div>
+<div class="gap-top" id="subscription-panel"><h2>⭐ Obunalar</h2><p id="pro-plan-status" class="tiny" role="status">Tarif tekshirilmoqda…</p>
+<div class="field-grid"><div class="card"><strong>Free</strong><p>0 so‘m</p><p class="tiny">Hisob-kitob va murabbiy. Rejada: oyiga 5 ovoz.</p></div><div class="card"><strong>AI Pro</strong><p>120 Stars / 30 kun</p><p class="tiny">Rejada: oyiga 300 ovoz.</p></div></div>
+<p class="tiny">Hozir sinov kodlari ishlaydi. Haqiqiy AI ovoz va to‘lov hozircha yopiq.</p>
+<form id="trial-redeem-form"><label for="trial-code">🎟 Obuna kodi</label><input id="trial-code" maxlength="35" placeholder="MN-..." autocomplete="off" required/><button id="trial-redeem" class="btn gap-top" type="submit">Kodni faollashtirish</button></form>
+<p id="trial-status" class="tiny" role="status"></p><button id="trial-refresh" type="button" class="btn alt gap-top">🔄 Tarifni yangilash</button>
+<details class="report-more hidden gap-top" id="trial-admin"><summary>🛡 Admin kod yaratish</summary><form id="trial-issue-form"><label for="trial-target">Telegram ID</label><input id="trial-target" type="text" inputmode="numeric" maxlength="16" required/><label for="trial-plan">Tarif</label><select id="trial-plan"><option value="free">Free</option><option value="pro" selected>Pro</option></select><label for="trial-days">Muddat (kun)</label><input id="trial-days" type="number" min="1" max="30" step="1" value="30" required/><button id="trial-issue" type="submit" class="btn gap-top">Kod yaratish</button></form><label for="trial-issued-code">Yaratilgan kod (nusxalang)</label><input id="trial-issued-code" readonly/><p id="trial-issue-status" role="status" class="tiny"></p></details>
+<a id="pro-chat-buy" class="btn alt hidden" href="https://t.me/ME_notes_bot">Botda /pro orqali obuna</a></div>
 <p class="tiny">30-noyabr 2026 soat 23:59 gacha (Toshkent vaqti) ro‘yxatdan o‘tganlarga doimiy bepul huquq saqlanadi.</p>
 </div>
 <details class="card" id="private-backups">
@@ -210,7 +217,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js"></script><script src="finance-unified.js"></script><script>
+<script src="finance-core.js"></script><script src="finance-unified.js?v=47"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');

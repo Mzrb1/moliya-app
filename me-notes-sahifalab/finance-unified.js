@@ -130,7 +130,9 @@ function renderAccountAccess(){
   '✅ Doimiy bepul foydalanish huquqi saqlangan ('+(grant.reason==='legacy'?'oldingi foydalanuvchi':'erta qo‘shilgan foydalanuvchi')+').':
   'Hozirgi rejim: bepul sinov. Doimiy bepul huquq ushbu akkauntga belgilanmagan.';
  const plan=info.plan,planStatus=$('pro-plan-status');
- if(planStatus)planStatus.textContent=plan?plan.name+' · '+plan.left+'/'+plan.limit+' ovozli so‘rov qoldi'+(plan.expires?' · Pro muddati: '+new Date(plan.expires).toLocaleDateString('uz-UZ'):'')+(plan.ai_enabled?'':' · AI hozircha ochilmagan'):'Tarif holati yuklanmadi.';
+ const adminPanel=$('trial-admin');if(adminPanel)adminPanel.classList.toggle('hidden',!info.is_admin);
+ if(info.is_admin&&$('trial-target')&&!$('trial-target').value)$('trial-target').value=state.uid;
+ if(planStatus)planStatus.textContent=plan?plan.name+(plan.ai_enabled?' · '+plan.left+'/'+plan.limit+' ovozli so‘rov qoldi':'')+(plan.expires?' · Pro muddati: '+new Date(plan.expires).toLocaleDateString('uz-UZ'):'')+(plan.ai_enabled?'':' · AI hozircha ochilmagan'):'Tarif holati yuklanmadi.';
  if(planStatus&&plan?.trial?.active)planStatus.textContent+=' · '+(plan.trial.plan==='pro'?'Pro':'Free')+' sinov: '+new Date(plan.trial.expires).toLocaleDateString('uz-UZ')+' gacha · rejalangan limit '+plan.trial_limit+' · to‘lovsiz';
  const pay=$('pro-chat-buy');if(pay){pay.classList.toggle('hidden',!plan?.stars_enabled||plan?.name!=='Free');}
  const items=info.backups||[];
@@ -1171,6 +1173,23 @@ function setup(){
  $('coach-panel')?.addEventListener('toggle',()=>{if($('coach-panel').open)openCoach();});
  document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>chooseView(btn.dataset.view)));
  $('open-settings').onclick=()=>chooseView('settings');
+ $('open-subscriptions').onclick=()=>{chooseView('settings');$('subscription-panel').scrollIntoView({block:'start'});};
+ $('trial-refresh').onclick=async()=>{try{await fetchAccountStatus();$('trial-status').textContent='Tarif yangilandi.';}catch(e){$('trial-status').textContent=e.message;}};
+ $('trial-redeem-form').onsubmit=async e=>{
+  e.preventDefault();const btn=$('trial-redeem'),status=$('trial-status');if(btn.disabled)return;
+  const code=$('trial-code').value.trim().toUpperCase();if(!/^MN-[0-9A-F]{32}$/.test(code)){status.textContent='MN- bilan boshlanuvchi to‘liq kodni kiriting.';return;}
+  btn.disabled=true;status.textContent='Tekshirilmoqda…';
+  try{const ans=await request('/trial-redeem',{method:'POST',body:{code}});$('trial-code').value='';status.textContent='✅ '+ans.trial.plan.toUpperCase()+' sinovi faollashdi. To‘lov olinmadi.';try{await fetchAccountStatus();}catch(_){} }
+  catch(err){status.textContent=err.message||'Kod faollashmadi.';}finally{btn.disabled=false;}
+ };
+ $('trial-issue-form').onsubmit=async e=>{
+  e.preventDefault();const btn=$('trial-issue'),status=$('trial-issue-status');if(btn.disabled)return;
+  const uid=$('trial-target').value.trim(),plan=$('trial-plan').value,days=Number($('trial-days').value);
+  if(!/^[1-9][0-9]{0,15}$/.test(uid)||!Number.isSafeInteger(Number(uid))||!Number.isInteger(days)||days<1||days>30){status.textContent='Telegram ID va muddatni tekshiring.';return;}
+  btn.disabled=true;$('trial-issued-code').value='';status.textContent='Kod yaratilmoqda…';
+  try{const ans=await request('/trial-issue',{method:'POST',body:{uid,plan,days}});$('trial-issued-code').value=ans.issued.code;status.textContent='✅ Kod tayyor. Faqat tanlangan ID uchun, 7 kun ichida ishlating.';}
+  catch(err){status.textContent=err.message||'Kod yaratilmadi.';}finally{btn.disabled=false;}
+ };
  $('month').onchange=()=>changeMonth($('month').value);
  $('compare-run').onclick=runMonthCompare;
  for(const id of ['compare-a','compare-b'])$(id).onchange=()=>{compareTicket++;$('compare-result').replaceChildren();$('compare-run').disabled=false;};
