@@ -7,7 +7,7 @@ const diary=read('me-notes-sahifalab/sahifalab-archive.html');
 const chat=read('me-notes-bot/server.cjs');
 test('Production home has no beta badge and retains four finance tabs',()=>{
  assert.doesNotMatch(finance,/Yagona moliya · Sinov/);
- assert.match(finance,/Moliya boshqaruvi/);
+ assert.match(finance,/Bepul moliyaviy kundalik/);
  for(const view of ['home','records','budget','report','settings'])assert.ok(finance.includes('id="view-'+view+'"'));
  assert.doesNotMatch(finance,/id="export-data"/);
  assert.match(finance,/id="archive-export"/);
