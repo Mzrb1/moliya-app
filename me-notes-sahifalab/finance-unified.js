@@ -87,9 +87,10 @@ function compute(){
    if(lst)prefs.keywords[op.kind][op.category]=lst.filter(x=>x!==op.word);
   }
  }
- const shadow={kind:w.kind,allocation_enabled:allocationEnabled,categories:prefs.categories,keywords:prefs.keywords,transactions:items,budgets:{[state.month]:budgets}};
+ const allocationRules=snapshot.allocation_rules||null;
+ const shadow={kind:w.kind,allocation_rules:allocationRules,allocation_enabled:allocationEnabled,categories:prefs.categories,keywords:prefs.keywords,transactions:items,budgets:{[state.month]:budgets}};
  const summary=F.summary(shadow,state.month);
- return {items,summary,allocationEnabled,plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
+ return {items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),savingsGoals:snapshot.savings_goals||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
 }
 function noteStatus(text){
  $('sync-status').textContent=text||((state.connecting?'⏳ Serverga ulanmoqda…':state.online?'🟢 Telegram bilan ulangan':'🟠 Offline / ulanmagan')+
@@ -202,7 +203,7 @@ async function fetchLedger(){
  // Pin an asynchronous response to the requested account and month, not the
  // account/month currently selected when it eventually arrives.
  if(data.workspace?.id!==wid||data.month!==month)throw Error('Serverdan boshqa oy yoki hisob kelgan');
- state.base[wid+'|'+month]={transactions:data.transactions,budgets:data.budgets,allocation_enabled:data.allocation_enabled,closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,
+ state.base[wid+'|'+month]={transactions:data.transactions,budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,savings_goals:data.savings_goals||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,
   category_options:data.category_options||F.BASE[workspace.kind],
   keywords:data.keywords||{income:{},expense:{}}};
  save();
@@ -349,9 +350,7 @@ function renderPlan(data){
    alertMessage('Faqat «'+data.w.name+'» hisobining taqsimot sozlamasi o‘zgartirildi.',true);
   }catch(err){alertMessage(err.message);}
  };
- $('allocation-scope').textContent=data.w.kind==='business'
-  ?'Faqat «Maosh» deb belgilangan kirim bo‘linadi. Savdo va xizmat tushumi bo‘linmaydi; bu haqiqiy pul o‘tkazmasi emas.'
-  :'Shu hisobdagi maosh, avans va ish mukofotlari taqsimlanadi. Boshqa hisoblardagi pullar o‘zgarmaydi.';
+ $('allocation-scope').textContent='Shu hisobdagi barcha haqiqiy kirimlar (oylik, avans, xizmat va boshqa daromad) taqsimlanadi. Bu pul o‘tkazmasi emas.';
  const p=data.plan;
  const incomeRows=data.items.filter(x=>x.kind==='income');
  const unmatched=incomeRows.filter(x=>!F.salaryIncome(x));
@@ -364,6 +363,7 @@ function renderPlan(data){
   'Oylik kiritish uchun Asosiy sahifada «+4 mln oylik» deb yozing.';
  if(!p){
   if(!enabled)return;
+  renderAllocationControls(container,data);
   if(editableSalary){
    const fix=el('button','btn alt','💰 Oylik deb to‘g‘rilash');
    fix.type='button';
@@ -385,10 +385,98 @@ function renderPlan(data){
   return;
  }
  container.append(el('div','value',money(p.salary)));
- for(const [field,label] of F.SALARY_BUCKETS){container.append(line(label,money(p[field])));const usage=p.walletUsage?.[field];if(usage)container.append(el('div','tiny','Sarflandi: '+money(usage.spent)+' · Qoldiq: '+money(usage.remaining)));}
+ for(const [field,label] of (data.plan.buckets||F.SALARY_BUCKETS)){container.append(line(label,money(p[field])));const usage=p.walletUsage?.[field];if(usage)container.append(el('div','tiny','Sarflandi: '+money(usage.spent)+' · Qoldiq: '+money(usage.remaining)));}
  if(maybeSalary.length){const fix=el('button','btn alt',editableSalary?'⚠️ Avans/maoshni kirimga to‘g‘rilash':'⚠️ Avans yoki maosh yozuvini tekshirish');fix.type='button';fix.onclick=()=>{if(!editableSalary){chooseView('records');return;}if(!confirm('«'+editableSalary.note+'» '+money(editableSalary.amount)+' yozuvini daromadga o‘zgartirasizmi? Yangi yozuv qo‘shilmaydi.'))return;try{enqueue({action:'edit',transaction_id:editableSalary.id,entry:{kind:'income',category:'Maosh',amount:editableSalary.amount,note:editableSalary.note,date:editableSalary.date}});alertMessage('Kirim to‘g‘rilandi. Taqsimot yangilandi.',true);}catch(e){alertMessage(e.message);}};container.append(fix);}
- if(p.hardShortfall>0)container.append(el('div','notice','⚠️ Qat’iy Ro‘zg‘or limitlari uchun '+money(p.hardShortfall)+' yetishmaydi. Qat’iy limitlar avtomatik kamaytirilmaydi.'));
+ if(p.hardShortfall>0)container.append(el('div','notice','⚠️ Qat’iy limitlar uchun '+money(p.hardShortfall)+' yetishmaydi. Qat’iy limitlar avtomatik kamaytirilmaydi.'));
  if(p.leisureShortfall>0)container.append(el('div','notice','⚠️ Dam olish limitiga '+money(p.leisureShortfall)+' yetishmaydi.'));
+ renderAllocationControls(container,data);
+}
+function renderAllocationControls(container,data){
+ const writable=!data.closedAt&&state.month===F.today().slice(0,7);
+ const button=(label,fn,disabled=false)=>{const b=el('button','btn alt',label);b.type='button';b.disabled=disabled;b.onclick=fn;return b;};
+ const input=(type,value,placeholder)=>{const x=el('input');x.type=type;x.value=value??'';x.placeholder=placeholder||'';return x;};
+ const doSave=async(b,action,extra)=>{
+  b.disabled=true;
+  try{await directAccountOp(action,data.w.id,extra);alertMessage('Serverda saqlandi.',true);}
+  catch(e){alertMessage(e.message);b.disabled=false;}
+ };
+ const settings=el('details','line'),head=el('summary','strong','⚙️ Bo‘lim va foizlarni tahrirlash');settings.append(head);
+ settings.append(el('p','tiny','Foizlar jami 100%. Standart ketma-ket formulaga mos umumiy foizlar ko‘rsatiladi. O‘zgarish joriy va keyingi oylarga amal qiladi.'));
+ const initial=structuredClone(data.allocationRules||F.defaultAllocationRules()),rows=el('div'),maps=el('div');
+ const savings=el('select');savings.setAttribute('aria-label','Jamg‘arma bo‘limi');
+ const records=[],mapSelects=[];
+ function refreshOptions(){
+  const opts=records.map(r=>({id:r.id,label:r.name.value.trim()||'Yangi bo‘lim'}));
+  const setOpts=(select,optional,fallback)=>{
+   const value=select.options.length?select.value:(fallback||'');
+   select.replaceChildren();
+   if(optional){const o=el('option','','Tanlanmagan');o.value='';select.append(o);}
+   for(const x of opts){const o=el('option','',x.label);o.value=x.id;select.append(o);}
+   if(opts.some(x=>x.id===value)||optional&&value==='')select.value=value;
+   else select.value=opts[0]?.id||'';
+  };
+  setOpts(savings,true,initial.savings);
+  for(const m of mapSelects)setOpts(m.select,false,m.fallback);
+ }
+ function addRow(b){
+  const wrapper=el('div','line'),name=input('text',b.label,'Bo‘lim nomi'),pct=input('number',b.bps/100,'Foiz');
+  name.maxLength=40;pct.min='0';pct.max='100';pct.step='0.01';name.setAttribute('aria-label','Bo‘lim nomi');pct.setAttribute('aria-label','Foiz');
+  name.disabled=pct.disabled=!writable;
+  const record={id:b.id,name,pct,wrapper};records.push(record);
+  name.oninput=refreshOptions;
+  wrapper.append(name,pct,button('− Olib tashlash',()=>{if(records.length<=1){alertMessage('Kamida bitta bo‘lim qolsin');return;}records.splice(records.indexOf(record),1);wrapper.remove();refreshOptions();},!writable));
+  rows.append(wrapper);refreshOptions();
+ }
+ for(const b of initial.buckets)addRow(b);
+ for(const cat of data.prefs.categories.expense){
+  const select=el('select'),fallback=Object.prototype.hasOwnProperty.call(initial.mapping,cat)?initial.mapping[cat]:F.expenseBucket({category:cat,note:''},data.w);
+  select.setAttribute('aria-label',cat+' bo‘limi');select.disabled=!writable;
+  mapSelects.push({cat,select,fallback});const row=el('div','line');row.append(el('div','tiny',cat),select);maps.append(row);
+ }
+ refreshOptions();savings.value=initial.savings||'';savings.disabled=!writable;
+ const add=button('+ Bo‘lim qo‘shish',()=>{if(records.length>=12){alertMessage('12 ta bo‘lim chegarasi');return;}addRow({id:'custom_'+crypto.randomUUID().replace(/-/g,'').slice(0,20),label:'',bps:0});},!writable);
+ const mapping=el('details');mapping.append(el('summary','strong','Xarajat kategoriyalarini bo‘limlarga bog‘lash'),maps);
+ const saveBtn=button('✓ Taqsimotni saqlash',()=>{
+  try{
+   const buckets=records.map(r=>{if(r.pct.value.trim()==='')throw Error('Foizni kiriting');return {id:r.id,label:r.name.value,bps:Math.round(Number(r.pct.value)*100)};});
+   const rules=F.validateAllocationRules({buckets,savings:savings.value||null,mapping:Object.fromEntries(mapSelects.map(m=>[m.cat,m.select.value]))});
+   doSave(saveBtn,'allocation_rules',{month:state.month,rules});
+  }catch(e){alertMessage(e.message);}
+ },!writable);
+ settings.append(rows,add,el('div','tiny','Jamg‘arma uchun asosiy bo‘lim'),savings,mapping,saveBtn);
+ container.append(settings);
+ const p=data.plan,planned=p?.savingsKey?Number(p[p.savingsKey]):null,actual=data.savingsConfirmed;
+ const panel=el('div','line');panel.append(el('h3','','🌱 Jamg‘arma'),line('Reja',planned===null?'Belgilanmagan':money(planned)),line('Tasdiqlangan',money(actual)));
+ if(planned!==null){
+  panel.append(line('Qolgan reja',money(Math.max(0,planned-actual))));
+  const bar=el('div','bar'),fill=el('div','bar-fill');fill.style.width=(planned>0?Math.min(100,actual/planned*100):0)+'%';bar.append(fill);panel.append(bar);
+  if(actual<planned)panel.append(el('p','tiny','Eslatma: rejani bajarish uchun yana '+money(planned-actual)+' qoldi.'));
+ }
+ const actualInput=input('number',actual,'Shu oy ajratgan jami');actualInput.min='0';actualInput.step='1';actualInput.disabled=!writable;
+ const confirmBtn=button('✓ Jamg‘armani tasdiqlash',()=>{
+  const n=Number(actualInput.value);
+  if(actualInput.value===''||!Number.isSafeInteger(n)||n<0||n>99999999999999){alertMessage('To‘g‘ri jami summani kiriting');return;}
+  doSave(confirmBtn,'savings_confirm',{month:state.month,amount:n});
+ },!writable);
+ panel.append(el('p','tiny','Shu oy haqiqatda ajratgan jami pul. Bankka o‘tkazma yoki qo‘shimcha xarajat emas.'),actualInput,confirmBtn);
+ container.append(panel);
+ const goalPanel=el('div','line');goalPanel.append(el('h3','','🎯 Moliyaviy maqsadlar'));
+ const form=el('details');form.append(el('summary','strong','+ Yangi maqsad / tahrirlash'));
+ const name=input('text','','Maqsad nomi'),target=input('number','','Maqsad summasi'),saved=input('number','0','Yig‘ilgan jami');
+ name.maxLength=60;target.min='1';saved.min='0';
+ for(const g of data.savingsGoals){
+  const pct=Math.min(100,Math.floor(g.saved/g.target*100));
+  goalPanel.append(line(g.name,money(g.saved)+' / '+money(g.target),pct+'% · Qoldi '+money(Math.max(0,g.target-g.saved))));
+  const bar=el('div','bar'),fill=el('div','bar-fill');fill.style.width=pct+'%';bar.append(fill);goalPanel.append(bar);
+  goalPanel.append(button('Tahrirlash',()=>{name.value=g.name;target.value=g.target;saved.value=g.saved;form.open=true;name.focus();}));
+ }
+ const saveGoal=button('✓ Maqsadni saqlash',()=>{
+  const g={name:name.value.trim(),target:Number(target.value),saved:Number(saved.value)};
+  if(!g.name||g.name.includes('|')||!Number.isSafeInteger(g.target)||g.target<=0||!Number.isSafeInteger(g.saved)||g.saved<0||g.target>99999999999999||g.saved>99999999999999){alertMessage('Maqsad nomi va summalarni tekshiring');return;}
+  doSave(saveGoal,'savings_goal',{goal:g});
+ });
+ form.append(name,target,saved,saveGoal);goalPanel.append(form,el('p','tiny','Bir xil nom mavjud maqsadni yangilaydi. Maqsadlar balansga qo‘shilmaydi.'));
+ container.append(goalPanel);
 }
 function renderBudgets(data){
  const dest=$('limits');dest.replaceChildren();
@@ -834,9 +922,9 @@ function render(){
  renderPlan(data);renderBudgets(data);
  const homePlan=$('home-allocation');homePlan.replaceChildren();
  if(!knownLedger)homePlan.textContent='Hisob yuklanmoqda…';
- else if(!data.plan)homePlan.textContent=data.allocationEnabled?'Oylik yoki avans kiritilgach taqsimot ko‘rinadi.':'Bu hisobda taqsimot o‘chiq.';
+ else if(!data.plan)homePlan.textContent=data.allocationEnabled?'Kirim kiritilgach taqsimot ko‘rinadi.':'Bu hisobda taqsimot o‘chiq.';
  else {
-  for(const [field,label] of F.SALARY_BUCKETS){
+  for(const [field,label] of (data.plan.buckets||F.SALARY_BUCKETS)){
    const usage=data.plan.walletUsage?.[field],planned=data.plan[field],row=el('div','line');
    row.append(line(label,money(planned)));
    if(usage){row.append(el('div','tiny','Qoldiq: '+money(usage.remaining)));const bar=el('div','bar'),fill=el('div','bar-fill'+(usage.spent>planned?' over':''));fill.style.width=(planned>0?Math.max(0,Math.min(100,usage.spent/planned*100)):0)+'%';bar.append(fill);row.append(bar);}
@@ -1216,7 +1304,7 @@ function setup(){
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./finance-sw.js').catch(()=>{});
  restore();
  if(!initData||!cacheUid){$('welcome').classList.remove('hidden');$('sync-status').textContent='Telegram tasdiqlangan sessiyasi kerak';return;}
- render();pull();
+ render();if(new URLSearchParams(location.search).get('view')==='budget')chooseView('budget');pull();
 }
 setup();
 })();

@@ -5,6 +5,7 @@ const {validateInitData}=require('./miniapp-auth.cjs');
 const {closedMonthPermitted,monthOfDay,monthRange}=require('./month-guard.cjs');
 const early=require('./early-access.cjs');
 const Coach=require('./financial-coach.cjs');
+const Savings=require('./savings-tracker.cjs');
 const Pro=require('./ai-pro.cjs');
 const admin=require('./admin-access.cjs');
 const backup=require('./automatic-backup.cjs');
@@ -68,6 +69,8 @@ function makeFinanceApi({db,botToken,ensure}){
   'CREATE TABLE IF NOT EXISTS mn_workspace_archive (workspace_id TEXT PRIMARY KEY,uid TEXT NOT NULL,archived_at TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS mn_workspace_allocation (workspace_id TEXT PRIMARY KEY,uid TEXT NOT NULL,enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),updated_at TEXT NOT NULL)'
  ],'write');
+  await db.execute('CREATE TABLE IF NOT EXISTS mn_allocation_rules(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,rules TEXT NOT NULL,PRIMARY KEY(uid,workspace_id,month))');
+  await Savings.init(db);
   await early.initEarlyAccess(db);
   await backup.init(db);
   await admin.init(db);
@@ -82,6 +85,10 @@ function makeFinanceApi({db,botToken,ensure}){
  async function allocationEnabled(uid,w){
   const rs=await db.execute({sql:'SELECT enabled FROM mn_workspace_allocation WHERE uid=? AND workspace_id=?',args:[uid,w.id]});
   return rs.rows.length?Number(rs.rows[0].enabled)===1:w.kind==='personal';
+ }
+ async function allocationRules(uid,wid,month){
+  const r=await db.execute({sql:'SELECT rules FROM mn_allocation_rules WHERE uid=? AND workspace_id=? AND month<=? ORDER BY month DESC LIMIT 1',args:[uid,wid,month]});
+  return r.rows.length?F.validateAllocationRules(JSON.parse(r.rows[0].rules)):null;
  }
  async function preferences(w){
   const cats=JSON.parse(JSON.stringify(F.BASE[w.kind]));
@@ -178,18 +185,18 @@ function makeFinanceApi({db,botToken,ensure}){
   const transactions=rows.rows.map(r=>({id:String(r.id),kind:r.kind,category:String(r.category),amount:Number(r.amount),note:String(r.note||''),date:String(r.day)}));
   const budgets=Object.fromEntries(bs.rows.map(r=>[String(r.category),Number(r.limit_amount)]));
   const prefs=await preferences(w);
-  const allocation_enabled=await allocationEnabled(uid,w);
-  const shadow={kind:w.kind,allocation_enabled,categories:prefs.categories,keywords:prefs.keywords,budgets:{[month]:budgets},transactions};
+  const [allocation_enabled,allocation_rules,savings_confirmed,goalRows]=await Promise.all([allocationEnabled(uid,w),allocationRules(uid,wid,month),Savings.read(db,uid,wid,month),Savings.goals(db,uid,wid)]);
+  const shadow={kind:w.kind,allocation_enabled,allocation_rules,categories:prefs.categories,keywords:prefs.keywords,budgets:{[month]:budgets},transactions};
   const summary=F.summary(shadow,month);
   const closedAt=await closed(uid,wid,month);
   const plan=F.salaryAllocation(shadow,month);
   return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,more:false,
-    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled};
+    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled,allocation_rules,savings_confirmed,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
  }
  async function execute(uid,body){
   const opId=body?.op_id,wid=body?.workspace_id,action=body?.action;
   if(!validId(opId)||typeof wid!=='string'||wid.length>128)throw Error('Amal ID yoki hisob noto‘g‘ri');
-  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle'].includes(action))throw Error('Amal turi noto‘g‘ri');
+  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal'].includes(action))throw Error('Amal turi noto‘g‘ri');
   const previous=await db.execute({sql:'SELECT uid FROM mn_api_ops WHERE id=?',args:[opId]});
   if(previous.rows.length){
    if(previous.rows[0].uid!==uid)throw forbidden('Amal boshqa foydalanuvchiga tegishli');
@@ -234,6 +241,26 @@ function makeFinanceApi({db,botToken,ensure}){
      args:[uid,source,x.source_id,wid,transactionId]});
    }
    result={attempted:entries.length};
+  }else if(action==='allocation_rules'||action==='savings_confirm'||action==='savings_goal'){
+   steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
+   if(action==='allocation_rules'){
+    if(body.month!==F.today().slice(0,7))throw Error('Taqsimotni faqat joriy oyda o‘zgartiring');
+    await assertMonthWritable(uid,wid,body.month);
+    const rules=F.validateAllocationRules(body.rules);
+    if(Object.keys(rules.mapping).some(cat=>!prefs.categories.expense.includes(cat)))throw Error('Kategoriya topilmadi');
+    steps.push({sql:'INSERT INTO mn_allocation_rules(uid,workspace_id,month,rules) VALUES(?,?,?,?) ON CONFLICT(uid,workspace_id,month) DO UPDATE SET rules=excluded.rules',args:[uid,wid,body.month,JSON.stringify(rules)]});
+   }else if(action==='savings_confirm'){
+    if(body.month!==F.today().slice(0,7))throw Error('Jamg‘armani faqat joriy oyda tahrirlang');
+    await assertMonthWritable(uid,wid,body.month);
+    const n=Savings.amount(body.amount);if(n===null)throw Error('Jamg‘arma summasi noto‘g‘ri');
+    steps.push({sql:'INSERT INTO mn_savings_confirmations(uid,workspace_id,month,amount,update_id) VALUES(?,?,?,?,0) ON CONFLICT(uid,workspace_id,month) DO UPDATE SET amount=excluded.amount',args:[uid,wid,body.month,n]});
+   }else{
+    const g=body.goal&&Savings.parseGoal([body.goal.name,body.goal.target,body.goal.saved].join('|'));
+    if(!g)throw Error('Maqsad noto‘g‘ri');
+    const list=await Savings.goals(db,uid,wid);
+    if(list.length>=20&&!list.some(x=>x.name===g.name))throw Error('20 ta maqsad chegarasi');
+    steps.push({sql:'INSERT INTO mn_savings_goals(uid,workspace_id,name,target,saved,update_id) SELECT ?,?,?,?,?,0 WHERE EXISTS(SELECT 1 FROM mn_savings_goals WHERE uid=? AND workspace_id=? AND name=?) OR (SELECT COUNT(*) FROM mn_savings_goals WHERE uid=? AND workspace_id=?)<20 ON CONFLICT(uid,workspace_id,name) DO UPDATE SET target=excluded.target,saved=excluded.saved',args:[uid,wid,g.name,g.target,g.saved,uid,wid,g.name,uid,wid]});
+   }
   }else if(action==='allocation_toggle'){
    if(typeof body.enabled!=='boolean')throw Error('Taqsimot holati noto‘g‘ri');
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
@@ -508,6 +535,6 @@ function makeFinanceApi({db,botToken,ensure}){
    json(res,404,{ok:false,error:'API topilmadi'},headers);return true;
   }catch(e){respondError(res,e,headers);return true;}
  }
- return {init,handle,ledger,execute,preferences,monthHistory,exportMonth,closed,resetBackup,workspaces};
+ return {init,handle,ledger,execute,preferences,allocationRules,monthHistory,exportMonth,closed,resetBackup,workspaces};
 }
 module.exports={makeFinanceApi,prepareEntries,updateId,ORIGIN};

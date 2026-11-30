@@ -1,0 +1,45 @@
+'use strict';
+// Savings confirmations are separate from cash-flow transactions.
+// A confirmation is a user-reported monthly total, not a bank transfer.
+function amount(value){
+ const s=String(value).trim();
+ if(!/^\d{1,14}$/.test(s))return null;
+ const n=Number(s);return Number.isSafeInteger(n)&&n>=0?n:null;
+}
+function progress(planned,confirmed){
+ const p=Math.max(0,Number(planned)||0),c=Math.max(0,Number(confirmed)||0);
+ return {planned:p,confirmed:c,remaining:Math.max(0,p-c),percent:p?Math.min(100,Math.floor(c/p*100)):null};
+}
+async function init(db){
+ await db.batch([
+  'CREATE TABLE IF NOT EXISTS mn_savings_confirmations(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,amount INTEGER NOT NULL CHECK(amount>=0),update_id INTEGER NOT NULL,PRIMARY KEY(uid,workspace_id,month))',
+  'CREATE TABLE IF NOT EXISTS mn_savings_goals(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,name TEXT NOT NULL,target INTEGER NOT NULL CHECK(target>0),saved INTEGER NOT NULL CHECK(saved>=0),update_id INTEGER NOT NULL,PRIMARY KEY(uid,workspace_id,name))'
+ ],'write');
+}
+async function read(db,uid,wid,month){
+ const r=await db.execute({sql:'SELECT amount FROM mn_savings_confirmations WHERE uid=? AND workspace_id=? AND month=?',args:[uid,wid,month]});
+ return Number(r.rows[0]?.amount||0);
+}
+async function set(db,uid,wid,month,n,updateId){
+ if(amount(n)===null||!Number.isSafeInteger(updateId))throw Error('Invalid savings confirmation');
+ // Atomic guard prevents stale or duplicate webhook deliveries from overwriting a newer total.
+ const r=await db.execute({sql:'INSERT INTO mn_savings_confirmations(uid,workspace_id,month,amount,update_id) SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM mn_closed_months WHERE workspace_id=? AND month=?) ON CONFLICT(uid,workspace_id,month) DO UPDATE SET amount=excluded.amount,update_id=excluded.update_id WHERE excluded.update_id>mn_savings_confirmations.update_id',args:[uid,wid,month,n,updateId,wid,month]});
+ return Number(r.rowsAffected)>0;
+}
+function parseGoal(s){
+ const parts=String(s).split('|').map(x=>x.trim());
+ if(parts.length!==3)return null;
+ const [name,t,c]=parts,target=amount(t),saved=amount(c);
+ if(!name||name.length>60||/[\x00-\x1f]/.test(name)||target===null||target===0||saved===null)return null;
+ return {name,target,saved};
+}
+async function goals(db,uid,wid){
+ const r=await db.execute({sql:'SELECT name,target,saved FROM mn_savings_goals WHERE uid=? AND workspace_id=? ORDER BY name LIMIT 20',args:[uid,wid]});
+ return r.rows;
+}
+async function saveGoal(db,uid,wid,g,updateId){
+ if(!parseGoal([g.name,g.target,g.saved].join('|'))||!Number.isSafeInteger(updateId))throw Error('Invalid goal');
+ const r=await db.execute({sql:'INSERT INTO mn_savings_goals(uid,workspace_id,name,target,saved,update_id) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM mn_savings_goals WHERE uid=? AND workspace_id=? AND name=?) OR (SELECT COUNT(*) FROM mn_savings_goals WHERE uid=? AND workspace_id=?)<20 ON CONFLICT(uid,workspace_id,name) DO UPDATE SET target=excluded.target,saved=excluded.saved,update_id=excluded.update_id WHERE excluded.update_id>mn_savings_goals.update_id',args:[uid,wid,g.name,g.target,g.saved,updateId,uid,wid,g.name,uid,wid]});
+ return Number(r.rowsAffected)>0;
+}
+module.exports={amount,progress,init,read,set,parseGoal,goals,saveGoal};

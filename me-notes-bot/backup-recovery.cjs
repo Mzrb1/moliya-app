@@ -16,6 +16,9 @@ async function restoreMissing(db,uid,day,body,{key}={}){
   ['mn_keyword_aliases',['workspace_id','kind','category','word']],
   ['mn_budgets',['workspace_id','month','category','limit_amount']],
   ['mn_workspace_allocation',['workspace_id','uid','enabled','updated_at']],
+  ['mn_allocation_rules',['uid','workspace_id','month','rules']],
+  ['mn_savings_confirmations',['uid','workspace_id','month','amount','update_id']],
+  ['mn_savings_goals',['uid','workspace_id','name','target','saved','update_id']],
   ['mn_transactions',['id','uid','workspace_id','update_id','kind','category','amount','note','day','created']]
  ];
  const statements=[];
