@@ -113,3 +113,31 @@ test('trial codes are account-bound, one-use, hashed, expire and never grant pai
   await assert.rejects(P.createTrialCode(db,'123','pro',31,now),/noto‘g‘ri/);
  }finally{db.close();}
 });
+
+test('Mini App trial endpoints enforce signed account and admin ownership',async()=>{
+ const {createHmac}=require('node:crypto'),{Readable}=require('node:stream');
+ const {makeFinanceApi}=require('./miniapp-api.cjs'),admin=require('./admin-access.cjs'),early=require('./early-access.cjs');
+ const db=createClient({url:':memory:'}),token='fake-test-token',old=process.env.ME_NOTES_ADMIN_IDS;
+ process.env.ME_NOTES_ADMIN_IDS='123';
+ try{
+  await db.execute('CREATE TABLE mn_users(uid TEXT PRIMARY KEY)');
+  await P.init(db);await admin.init(db);await early.initEarlyAccess(db);
+  const api=makeFinanceApi({db,botToken:token,ensure:async()=>{}});
+  async function call(uid,path,body,invalid=false){
+   const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:uid})});
+   const key=createHmac('sha256','WebAppData').update(token).digest();
+   p.set('hash',invalid?'0'.repeat(64):createHmac('sha256',key).update([...p].map(([k,v])=>k+'='+v).sort().join('\n')).digest('hex'));
+   const req=Readable.from([Buffer.from(JSON.stringify(body))]);req.method='POST';req.url='/api/v1/'+path;req.headers={'x-telegram-init-data':p.toString()};
+   let status,data;await api.handle(req,{writeHead:s=>{status=s;},end:s=>{data=JSON.parse(s);}});return {status,data};
+  }
+  assert.equal((await call(124,'trial-issue',{uid:'124',plan:'pro',days:30})).status,403);
+  assert.equal((await call(123,'trial-issue',{uid:'124',plan:'pro',days:30},true)).status,401);
+  const issued=await call(123,'trial-issue',{uid:'124',plan:'pro',days:30});
+  assert.equal(issued.status,200);
+  const code=issued.data.issued.code;
+  assert.equal((await call(123,'trial-redeem',{code})).status,400);
+  assert.equal((await call(124,'trial-redeem',{code})).status,200);
+  assert.equal((await call(124,'trial-redeem',{code})).status,400);
+  assert.equal((await P.status(db,'124')).pro,false);
+ }finally{db.close();if(old===undefined)delete process.env.ME_NOTES_ADMIN_IDS;else process.env.ME_NOTES_ADMIN_IDS=old;}
+});
