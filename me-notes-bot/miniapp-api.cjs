@@ -185,14 +185,13 @@ function makeFinanceApi({db,botToken,ensure}){
   const transactions=rows.rows.map(r=>({id:String(r.id),kind:r.kind,category:String(r.category),amount:Number(r.amount),note:String(r.note||''),date:String(r.day)}));
   const budgets=Object.fromEntries(bs.rows.map(r=>[String(r.category),Number(r.limit_amount)]));
   const prefs=await preferences(w);
-  const allocation_enabled=await allocationEnabled(uid,w);
-  const allocation_rules=await allocationRules(uid,wid,month);
+  const [allocation_enabled,allocation_rules,savings_confirmed,goalRows]=await Promise.all([allocationEnabled(uid,w),allocationRules(uid,wid,month),Savings.read(db,uid,wid,month),Savings.goals(db,uid,wid)]);
   const shadow={kind:w.kind,allocation_enabled,allocation_rules,categories:prefs.categories,keywords:prefs.keywords,budgets:{[month]:budgets},transactions};
   const summary=F.summary(shadow,month);
   const closedAt=await closed(uid,wid,month);
   const plan=F.salaryAllocation(shadow,month);
   return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,more:false,
-    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled,allocation_rules,savings_confirmed:await Savings.read(db,uid,wid,month),savings_goals:(await Savings.goals(db,uid,wid)).map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
+    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled,allocation_rules,savings_confirmed,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
  }
  async function execute(uid,body){
   const opId=body?.op_id,wid=body?.workspace_id,action=body?.action;
