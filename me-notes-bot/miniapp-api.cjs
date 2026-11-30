@@ -450,6 +450,19 @@ function makeFinanceApi({db,botToken,ensure}){
     await db.execute({sql:"UPDATE mn_ai_voice_requests SET state='done',transcript=NULL WHERE uid=? AND update_id=?",args:[uid,rid]});
     json(res,200,{ok:true,transcript,pilot},headers);return true;
    }
+   if(req.method==='POST'&&req.url==='/api/v1/trial-redeem'){
+    const body=await readJson(req);
+    const result=await Pro.redeemTrialCode(db,uid,body?.code);
+    if(!result.redeemed)throw Error('Kod noto‘g‘ri, ishlatilgan yoki muddati tugagan.');
+    json(res,200,{ok:true,trial:result},headers);return true;
+   }
+   if(req.method==='POST'&&req.url==='/api/v1/trial-issue'){
+    if(!admin.isAdmin(uid))throw forbidden('Faqat administrator uchun.');
+    const body=await readJson(req);
+    if(!admin.validUid(body?.uid)||!['free','pro'].includes(body?.plan)||!Number.isInteger(body?.days)||body.days<1||body.days>30)throw Error('ID, tarif yoki muddat noto‘g‘ri.');
+    const result=await Pro.createTrialCode(db,String(body.uid),body.plan,body.days);
+    json(res,200,{ok:true,issued:result},headers);return true;
+   }
    if(req.method==='GET'&&req.url==='/api/v1/account-status'){
     const membership=await early.status(db,uid),trial=await Pro.trialStatus(db,uid);
     const copies=await backup.list(db,uid);
@@ -457,7 +470,7 @@ function makeFinanceApi({db,botToken,ensure}){
     const privileged=membership?.free_forever||admin.isAdmin(uid);
     const limit=Pro.voiceLimit(paid.pro||privileged);
     const usage=await db.execute({sql:"SELECT used FROM mn_ai_voice_usage WHERE uid=? AND period=?",args:[uid,Pro.voicePeriod()]}).catch(()=>({rows:[]}));
-    json(res,200,{ok:true,early_access:membership,plan:{name:privileged?'Doimiy bepul':paid.pro?'AI Pro':'Free',trial,trial_limit:trial.active?Pro.voiceLimit(trial.plan==='pro'):null,limit,left:Math.max(0,limit-Number(usage.rows[0]?.used||0)),expires:paid.expires,ai_enabled:Pro.publicEnabled(),stars_enabled:Pro.publicEnabled()&&process.env.ME_NOTES_STARS_ENABLED==='true'},backups:copies.slice(0,31),
+    json(res,200,{ok:true,early_access:membership,is_admin:admin.isAdmin(uid),plan:{name:privileged?'Doimiy bepul':paid.pro?'AI Pro':'Free',trial,trial_limit:trial.active?Pro.voiceLimit(trial.plan==='pro'):null,limit,left:Math.max(0,limit-Number(usage.rows[0]?.used||0)),expires:paid.expires,ai_enabled:Pro.publicEnabled(),stars_enabled:Pro.publicEnabled()&&process.env.ME_NOTES_STARS_ENABLED==='true'},backups:copies.slice(0,31),
       backup_enabled:!!backup.keyFromEnv(),backup_location:'same_database',retention_days:backup.DAYS},headers);return true;
    }
    if(req.method==='GET'&&req.url?.startsWith('/api/v1/backup-export?')){
