@@ -46,7 +46,7 @@ const KEYWORD_RULES={
   {categories:['Reklama'],words:["reklama","target","targeting","ads","smm","blogger","banner","baner","promoushn","reklama posti"]}
  ],
  income:[
-  {categories:['Maosh'],words:["oylik","maosh","avans","ish haqi","ish xaqi","ishdagi oylik","premiya","premia","bonus","mukofot"]},
+  {categories:['Maosh'],words:["oylik","maosh","avans","ish haqi","ish xaqi","ishdagi oylik","premiya","premia","premya","bonus","mukofot"]},
   {categories:["Sovg'a"],words:["sovg'a","sovga","hadya","bonus","mukofot","bayram puli"]},
   {categories:["Oilaviy kirim"],words:["oilaviy kirim","oilaviy daromad","erim","turmush o'rtog'im","nafaqa","pensiya","oilaviy yordam"]},
   {categories:["Savdo tushumi"],words:["savdo","sotuv","tushum","kassa","xaridor","terminal","sotildi","realizatsiya","naqd savdo"]},
@@ -109,10 +109,12 @@ function current(s){return s.workspaces.find(w=>w.id===s.active)||null;}
 function setActive(s,workspaceId){if(!s.workspaces.some(w=>w.id===workspaceId))throw Error('Hisob topilmadi');s.active=workspaceId;}
 // Qoidaga asoslangan (AI xarajatisiz) bir-xabar parser.
 // Qiymat xabar boshida yoki oxirida bo‘lishi mumkin; xatoli raqam hech qachon saqlanmaydi.
-function isSalaryNote(note){return /^(?:oylik|oyligim|maosh|maoshim|ish haqi|ish xaqi|ish haqim|avans|avansim|premiya|premia|bonus|mukofot|ishdagi oylik|ishdagi mukofot)(?: (?:oldim|oldik|tushdi|keldi|berildi|olindi))?$/.test(normalizeKeyword(note));}
+function isSalaryNote(note){return /^(?:oylik|oyligim|maosh|maoshim|ish haqi|ish xaqi|ish haqim|avans|avansim|premiya|premia|premya|bonus|mukofot|ishdagi oylik|ishdagi mukofot)(?: (?:oldim|oldik|tushdi|keldi|berildi|olindi))?$/.test(normalizeKeyword(note));}
 function parseFast(raw,workspaceKind){
- const input=String(raw??'').trim().replace(/\s+/g,' ');
+ let input=String(raw??'').trim().replace(/\s+/g,' ');
  if(!input||input.length>260)return null;
+ // An explicitly positive amount without a description is still income.
+ if(/^\+\s*(?:\d{1,3}(?:[ .]\d{3})+|\d+)(?:[.,]\d{1,2})?\s*(?:ming|mln|million|k)?\s*(?:so‘m|soʻm|so'm|som)?$/i.test(input))input+=' Kirim';
  const numeric=String.raw`(?:\d{1,3}(?:[ .]\d{3})+|\d+)(?:[.,]\d{1,2})?`;
  const unit=String.raw`(?:ming|mln|million|millionta|k)`;
  const currency=String.raw`(?:so‘m|soʻm|so'm|som)`;
