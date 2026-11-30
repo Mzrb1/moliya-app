@@ -105,7 +105,7 @@ async function choose(uid,expanded=false){
  }
  return {inline_keyboard:keyboard};
 }
-const starsEnabled=()=>process.env.ME_NOTES_STARS_ENABLED==='true'&&aiEnabled();
+const starsEnabled=async()=>(await pro.salesStatus(db)).open;
 const aiEnabled=pro.publicEnabled;
 const help='📒 ME Notes — tezkor yozuv\n\n25 ming taksi\ntushlik 35000\n+3 mln oylik\n\n'+
  '📋 Bir nechta xarajatni har qatorda yozing (20 tagacha):\nTushlik 98000\n18 ming yo‘lga\n\n'+
@@ -223,20 +223,22 @@ async function saveTelegramList(update,uid,w,chat_id,raw){
 async function aiEntitlement(uid){
  const [paid,legacy,trial]=await Promise.all([pro.status(db,uid),early.status(db,uid),pro.trialStatus(db,uid)]);
  const privileged=!!legacy?.free_forever||administrator.isAdmin(uid);
- return {paid,trial,legacy:privileged,limit:pro.voiceLimit(paid.pro||privileged)};
+ return {paid,trial,legacy:privileged,limit:pro.voiceLimit(paid.pro||privileged||trial.plan==='pro')};
 }
 async function proMenu(uid,chat){
- const ent=await aiEntitlement(uid),isAdmin=administrator.isAdmin(uid);
+ const ent=await aiEntitlement(uid),isAdmin=administrator.isAdmin(uid),sales=await pro.salesStatus(db);
  const usage=await db.execute({sql:'SELECT used FROM mn_ai_voice_usage WHERE uid=? AND period=?',args:[uid,pro.voicePeriod()]});
  const left=Math.max(0,ent.limit-Number(usage.rows[0]?.used||0));
- let msg='⭐ ME Notes — Obunalar\nAsosiy tarif: '+(ent.legacy?'Doimiy bepul':ent.paid.pro?'AI Pro':'Free');
+ let msg='⭐ ME Notes — Obunalar\nAsosiy tarif: '+(ent.legacy?'Doimiy bepul':ent.paid.pro?'AI Pro':ent.trial.plan==='pro'?'Sovg‘a Pro':'Free');
  if(ent.trial.active)msg+='\nSinov: '+ent.trial.plan.toUpperCase()+' · '+new Date(ent.trial.expires).toLocaleDateString('uz-UZ',{timeZone:'Asia/Tashkent'})+' gacha (to‘lovsiz).';
  if(ent.paid.pro)msg+='\nPro muddati: '+new Date(ent.paid.expires).toLocaleDateString('uz-UZ',{timeZone:'Asia/Tashkent'});
  msg+='\n'+(aiEnabled()?'Ovozli so‘rov: '+left+'/'+ent.limit:'Ovozli AI: faqat sinov; haqiqiy yozuv yopiq.');
  const buttons=[[{text:'🆓 Free',callback_data:'aip:freeinfo'},{text:'⭐ AI Pro',callback_data:'aip:proinfo'}],[{text:'🎟 Kodni faollashtirish',callback_data:'aip:redeem'}]];
- if(Coach.freeAvailable()&&(isAdmin||ent.trial.active))buttons.push([{text:'✨ Gemini maslahat',callback_data:'aip:coach'}]);
+ if(Coach.freeAvailable()&&(isAdmin||ent.legacy||ent.trial.active||ent.paid.pro))buttons.push([{text:'✨ Gemini maslahat',callback_data:'aip:coach'}]);
  if(isAdmin)buttons.push([{text:'🧪 Free kod (o‘zimga)',callback_data:'aip:self:free'},{text:'🧪 Pro kod (o‘zimga)',callback_data:'aip:self:pro'}],[{text:'🎫 Boshqa foydalanuvchiga kod',callback_data:'aip:issue'}]);
- if(starsEnabled()&&!ent.legacy&&!ent.paid.pro)buttons.push([{text:'120 ⭐ — 30 kun',callback_data:'aip:buy'}]);
+ msg+='\nSavdo: '+(sales.open?'ochiq':sales.start+' · reja, hali ochilmagan');
+ buttons.push([{text:'⭐ Pro xaridi — 120 Stars',callback_data:'aip:buy'}],[{text:'🎁 Bepul Pro so‘rash',callback_data:'aip:request'}]);
+ if(isAdmin)buttons.push([{text:'🛡 Obuna boshqaruvi',callback_data:'aip:admin'}]);
  buttons.push([{text:'🔄 Yangilash',callback_data:'aip:menu'}]);
  await send(chat,msg,{reply_markup:{inline_keyboard:buttons}});
 }
@@ -247,12 +249,26 @@ async function redeemTrial(uid,chat,code){
  await proMenu(uid,chat);
 }
 async function sendFreeCoach(uid,chat){
- if(!(administrator.isAdmin(uid)||(await pro.trialStatus(db,uid)).active)||!Coach.freeAvailable()){await send(chat,'Gemini sinovi uchun administrator bergan kod kerak.');return;}
+ const ent=await aiEntitlement(uid);
+ if(!(ent.legacy||ent.trial.active||ent.paid.pro)||!Coach.freeAvailable()){await send(chat,'Gemini sinovi uchun administrator bergan kod kerak.');return;}
  try{
   const w=await active(uid),prefs=await financeApi.preferences(w),report=await Coach.load(db,uid,w.id,prefs.categories.expense);
   const result=await Coach.freeAdvice(db,uid,report);
   await send(chat,'✨ Gemini Free — maslahatlar\n'+result.tips.map((t,i)=>(i+1)+'. '+t).join('\n')+'\n\n'+result.notice);
  }catch(e){await send(chat,'AI sinovi: '+String(e.message||'Xatolik').slice(0,160));}
+}
+async function salesMenu(chat){
+ const s=await pro.salesStatus(db);
+ const [pay,req,gifts]=await Promise.all([
+ db.execute("SELECT COUNT(*) n,COALESCE(SUM(stars),0) stars FROM mn_pro_star_payments p WHERE NOT EXISTS(SELECT 1 FROM mn_pro_refunds r WHERE r.charge_id=p.charge_id)"),
+ db.execute("SELECT COUNT(*) n FROM mn_pro_promo_requests WHERE state='pending'"),
+ db.execute({sql:'SELECT COUNT(DISTINCT uid) n FROM (SELECT uid,expires_ms,revoked_ms FROM mn_pro_promos UNION ALL SELECT uid,expires_ms,revoked_ms FROM mn_pro_trial_codes) WHERE expires_ms>? AND revoked_ms IS NULL',args:[Date.now()]})]);
+ await send(chat,'🛡 Obuna boshqaruvi\nSana: '+s.start+'\nSavdo: '+(s.open?'ochiq':s.armed?'rejalashtirilgan':'pauza')+'\nAI tayyorligi: '+(s.ready?'sozlangan':'maxfiylik va API sozlamalari kutilmoqda')+'\nStars: '+pay.rows[0].stars+' · '+pay.rows[0].n+' to‘lov\nFaol sovg‘a/sinov: '+gifts.rows[0].n+'\nPromo so‘rovlar: '+req.rows[0].n+'\n/prokod ID pro 60 — shaxsiy kod\n/promogrant ID 60 TASDIQ — bevosita sovg‘a\n/probekor ID TASDIQ — bekor qilish\n/prosavdo sana YYYY-MM-DD — boshqa sana\n/procharges ID · /prorefund · /paytickets',{reply_markup:{inline_keyboard:[[{text:'🎁 Promo so‘rovlar',callback_data:'aip:requests'}],[{text:'20-dekabr',callback_data:'aip:date:2026-12-20'},{text:'5-yanvar',callback_data:'aip:date:2027-01-05'}],[{text:'Savdoni rejalashtirish',callback_data:'aip:arm'},{text:'Savdoni to‘xtatish',callback_data:'aip:pause'}],[{text:'🎟 Kod yaratish',callback_data:'aip:issue'}],[{text:'🔄 Yangilash',callback_data:'aip:admin'}]]}});
+}
+async function promoQueue(chat){
+ const rows=await pro.promoRequests(db);
+ if(!rows.length){await send(chat,'Yangi promo so‘rov yo‘q.');return;}
+ for(const r of rows)await send(chat,'🎁 Pro so‘rovi\n'+(r.name||'Ism olinmagan')+'\nID: '+r.uid+'\nShartlarni bajarganini tekshirib tasdiqlang.',{reply_markup:{inline_keyboard:[[{text:'30 kun',callback_data:'aip:gift:'+r.uid+':30'},{text:'60 kun',callback_data:'aip:gift:'+r.uid+':60'},{text:'Rad etish',callback_data:'aip:gift:'+r.uid+':0'}]]}});
 }
 // One-shot administrator-only audio probe; no financial entries are created.
 const aiVoiceProbes=new Map();
@@ -406,7 +422,7 @@ async function handleMessage(update){
  if(command==='/pro'||command==='/tarif'){await proMenu(uid,chat_id);return;}
  if(command==='/prokod'&&administrator.isAdmin(uid)){
   const [,target,plan='pro',rawDays='30']=text.split(/\s+/);
-  if(!administrator.validUid(target)||!['free','pro'].includes(plan)||!/^[0-9]{1,2}$/.test(rawDays)||Number(rawDays)<1||Number(rawDays)>30){await send(chat_id,'Misol: /prokod ID pro 30 yoki /prokod ID free 7');return;}
+  if(!administrator.validUid(target)||!['free','pro'].includes(plan)||!/^[0-9]{1,3}$/.test(rawDays)||Number(rawDays)<1||Number(rawDays)>365){await send(chat_id,'Misol: /prokod ID pro 30 yoki /prokod ID free 7');return;}
   const x=await pro.createTrialCode(db,target,plan,Number(rawDays));
   await send(chat_id,'🎟 '+x.plan.toUpperCase()+' sinov kodi · '+x.days+' kun\nFaqat belgilangan ID uchun; 7 kun ichida faollashtiriladi. To‘lov olinmaydi.\nFoydalanuvchiga yuboring:\n/kod '+x.code);return;
  }
@@ -420,6 +436,22 @@ async function handleMessage(update){
   if(!administrator.validUid(target)||confirm!=='TASDIQ'){await send(chat_id,'Misol: /probekor ID TASDIQ');return;}
   const count=await pro.revokeTrials(db,target);
   await send(chat_id,count+' ta sinov kodi bekor qilindi. Doimiy bepul va haqiqiy to‘lov huquqlari o‘zgarmadi.');return;
+ }
+ if(command==='/promogrant'&&administrator.isAdmin(uid)){
+  const [,target,rawDays,confirm]=text.split(/\s+/),days=Number(rawDays);
+  if(!administrator.validUid(target)||!Number.isInteger(days)||days<1||days>365||confirm!=='TASDIQ'){await send(chat_id,'Misol: /promogrant ID 60 TASDIQ');return;}
+  await pro.grantPro(db,target,days);
+  await send(chat_id,'✅ '+days+' kunlik Pro sovg‘a berildi. To‘lov olinmadi.');
+  await send(Number(target),'🎁 Sizga '+days+' kunlik bepul Pro berildi! /pro').catch(()=>{});return;
+ }
+ if(command==='/promolar'&&administrator.isAdmin(uid)){await promoQueue(chat_id);return;}
+ if(command==='/prosavdo'&&administrator.isAdmin(uid)){
+  const [,action,value,confirm]=text.split(/\s+/);
+  if(action==='sana'&&value){try{await pro.setSales(db,{start:value});}catch(e){await send(chat_id,e.message);return;}}
+  else if(action==='yoq'&&value==='TASDIQ')await pro.setSales(db,{armed:true});
+  else if(action==='ochir'&&value==='TASDIQ')await pro.setSales(db,{armed:false});
+  else if(action){await send(chat_id,'/prosavdo sana 2027-01-05 yoki /prosavdo yoq TASDIQ yoki /prosavdo ochir TASDIQ');return;}
+  await salesMenu(chat_id);return;
  }
  if(command==='/terms'){
   await send(chat_id,'ME Notes AI Pro: 120 Stars / 30 kun. Avtomatik uzaytirilmaydi. Har kalendar oyida Free uchun 5, Pro va doimiy bepul huquqlilar uchun 300 ta ovozli so‘rov. So‘rov yuborilishi limitdan hisoblanadi. AI natijasi tekshirilishi kerak; xatolik bo‘lishi mumkin. AI xizmatlari faqat maxfiylik talablari bajarilganda ochiladi. To‘lov muammosi va qaytarish so‘rovi: /paysupport.');return;
@@ -458,7 +490,7 @@ async function handleMessage(update){
    db.execute("SELECT COUNT(*) n FROM mn_pro_refunds"),
    db.execute({sql:'SELECT COALESCE(SUM(used),0) n FROM mn_ai_voice_usage WHERE period=?',args:[pro.voicePeriod()]})
   ]);
-  await send(chat_id,'AI Pro boshqaruvi\nAI: '+(aiEnabled()?'faol':'o‘chiq')+'\nStars: '+(starsEnabled()?'faol':'o‘chiq')+'\nTo‘lovlar: '+p.rows[0].n+' · '+p.rows[0].stars+' Stars\nQaytarishlar: '+r.rows[0].n+'\nBu oy ovozli so‘rovlar: '+v.rows[0].n+'\nYordam: /paytickets\nTo‘lov tarixi: /procharges ID');return;
+  await send(chat_id,'AI Pro boshqaruvi\nAI: '+(aiEnabled()?'faol':'o‘chiq')+'\nStars: '+((await starsEnabled())?'faol':'o‘chiq')+'\nTo‘lovlar: '+p.rows[0].n+' · '+p.rows[0].stars+' Stars\nQaytarishlar: '+r.rows[0].n+'\nBu oy ovozli so‘rovlar: '+v.rows[0].n+'\nYordam: /paytickets\nTo‘lov tarixi: /procharges ID');return;
  }
  if(administrator.isAdmin(uid)&&command==='/procharges'){
   const target=text.split(/\s+/)[1];if(!administrator.validUid(target)){await send(chat_id,'Misol: /procharges 123456789');return;}
@@ -582,12 +614,45 @@ async function handleCallback(update){
    await send(cb.message.chat.id,'Boshqa foydalanuvchi uchun: Mini App → Obunalar → Admin kod yaratish. Yoki /prokod ID pro 30.');return;
   }
   if(cmd==='aip:consent:'+pro.provider()&&aiEnabled()){await pro.consent(db,uid,true);await send(cb.message.chat.id,'✅ Ovozli AI roziligi saqlandi. 30 soniyagacha xabar yuboring.');}
-  if(cmd==='aip:buy'&&starsEnabled()){
+  if(cmd==='aip:request'){
+   const ent=await aiEntitlement(uid);
+   if(ent.legacy||ent.paid.pro||ent.trial.plan==='pro'){await send(cb.message.chat.id,'Sizda Pro huquqi bor. /pro');return;}
+   await send(cb.message.chat.id,'Admin belgilagan shartlarni bajargan bo‘lsangiz, so‘rov yuboring. Tasdiqlash avtomatik emas.',{reply_markup:{inline_keyboard:[[{text:'So‘rov yuborish',callback_data:'aip:requestconfirm'}],[{text:'Orqaga',callback_data:'aip:menu'}]]}});return;
+  }
+  if(cmd==='aip:requestconfirm'){
+   const ent=await aiEntitlement(uid);
+   if(ent.legacy||ent.paid.pro||ent.trial.plan==='pro'){await send(cb.message.chat.id,'Sizda Pro huquqi bor. /pro');return;}
+   const ok=await pro.requestPromo(db,uid);
+   await send(cb.message.chat.id,ok?'✅ So‘rov administratorga yuborildi.':'So‘rov avval yuborilgan yoki 7 kunlik kutish muddati tugamagan.');
+   if(ok)for(const id of String(process.env.ME_NOTES_ADMIN_IDS||'').split(/[,;\s]+/).filter(administrator.validUid)){await send(Number(id),'🎁 Yangi Pro so‘rovi. /promolar',{reply_markup:{inline_keyboard:[[{text:'Ko‘rib chiqish',callback_data:'aip:requests'}]]}}).catch(()=>{});}
+   return;
+  }
+  if(cmd==='aip:admin'||cmd==='aip:requests'||cmd==='aip:arm'||cmd==='aip:armconfirm'||cmd==='aip:pause'||cmd.startsWith('aip:date:')||cmd.startsWith('aip:gift:')){
+   if(!administrator.isAdmin(uid))return;
+   if(cmd==='aip:requests'){await promoQueue(cb.message.chat.id);return;}
+   if(cmd==='aip:arm'){await send(cb.message.chat.id,'Tasdiqlasangiz, belgilangan sanada va AI tayyor bo‘lgandagina haqiqiy Stars savdosi ochiladi.',{reply_markup:{inline_keyboard:[[{text:'Tasdiqlash',callback_data:'aip:armconfirm'},{text:'Bekor',callback_data:'aip:admin'}]]}});return;}
+   if(cmd==='aip:armconfirm')await pro.setSales(db,{armed:true});
+   if(cmd==='aip:pause')await pro.setSales(db,{armed:false});
+   if(cmd.startsWith('aip:date:'))await pro.setSales(db,{start:cmd.slice(9)});
+   if(cmd.startsWith('aip:gift:')){
+    const [, ,target,rawDays]=cmd.split(':'),days=Number(rawDays);
+    if(!administrator.validUid(target)||![0,30,60].includes(days))return;
+    const ok=await pro.decidePromo(db,target,days);
+    await send(cb.message.chat.id,ok?'✅ So‘rov ko‘rib chiqildi.':'So‘rov allaqachon ko‘rib chiqilgan.');
+    if(ok)await send(Number(target),days?'🎁 '+days+' kunlik bepul Pro berildi. /pro':'Promo so‘rovi hozircha tasdiqlanmadi.').catch(()=>{});return;
+   }
+   await salesMenu(cb.message.chat.id);return;
+  }
+  if(cmd==='aip:buy'){
+   const s=await pro.salesStatus(db),ent=await aiEntitlement(uid);
+   if(ent.legacy||ent.paid.pro||ent.trial.plan==='pro'){await send(cb.message.chat.id,'Sizda Pro huquqi bor. /pro');return;}
+   if(!s.open){await send(cb.message.chat.id,'⭐ AI Pro — 120 Stars / 30 kun.\nSavdo reja sanasi: '+s.start+'. Hozir to‘lov olinmaydi.',{reply_markup:{inline_keyboard:[[{text:'🎁 Bepul Pro so‘rash',callback_data:'aip:request'}],[{text:'Orqaga',callback_data:'aip:menu'}]]}});return;}
+
    await send(cb.message.chat.id,'120 Stars / 30 kun. Avtomatik uzaytirilmaydi. 300 ovozli so‘rov har kalendar oyiga; so‘rovlar limitga kiradi. AI xato qilishi mumkin. Shartlar: /terms. To‘lov yordami va qaytarish: /paysupport. Davom etish orqali shartlarni o‘qiganingizni va roziligingizni tasdiqlaysiz.',{reply_markup:{inline_keyboard:[[{text:'Roziman — 120 Stars',callback_data:'aip:accept'},{text:'Bekor',callback_data:'aip:menu'}]]}});return;
   }
-  if(cmd==='aip:accept'&&starsEnabled()){
+  if(cmd==='aip:accept'&&await starsEnabled()){
    const ent=await aiEntitlement(uid);
-   if(ent.legacy||ent.paid.pro){await proMenu(uid,cb.message.chat.id);return;}
+   if(ent.legacy||ent.paid.pro||ent.trial.plan==='pro'){await proMenu(uid,cb.message.chat.id);return;}
    await pro.invoice(api,uid);
   }
   return;
@@ -653,7 +718,7 @@ async function main(){
    if(!Number.isSafeInteger(update.update_id)){res.writeHead(400);res.end();return;}
    if(update.pre_checkout_query){
     const q=update.pre_checkout_query;
-    const ok=starsEnabled()&&pro.validPayment(q.from?.id,q);
+    const ok=await starsEnabled()&&pro.validPayment(q.from?.id,q);
     await api('answerPreCheckoutQuery',{pre_checkout_query_id:q.id,ok,...(ok?{}:{error_message:'To‘lovni hozir qabul qilib bo‘lmaydi.'})});
    }
    if(update.message)await handleMessage(update);
