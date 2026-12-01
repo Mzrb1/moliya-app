@@ -119,7 +119,7 @@ const aiEnabled=()=>false;
 const help='📒 ME Notes — tezkor yozuv\n\n25 ming taksi\ntushlik 35000\n+3 mln oylik\n\n'+
  '📋 Bir nechta xarajatni har qatorda yozing (20 tagacha):\nTushlik 98000\n18 ming yo‘lga\n\n'+
  '📁 /hisob — hisobni almashtirish\n📊 /hisobot yoki /hisobot 2026-10 — kerakli oy\n🧮 /taqsimot yoki /taqsimot 2026-10 — oylik reja\n'+
- '🌱 /jamgarma — jamg‘arma holati; /jamgarma 300000 — oylik jami tasdiq\n🎯 /maqsadlar — jamg‘arma maqsadlari\n📅 /qoldiq — oy boshidagi qoldiqni tasdiqlash\n📈 /investitsiyalar — sarmoya va natija\n'+
+ '🌱 /jamgarma — jamg‘arma holati; /jamgarma 300000 — oylik jami tasdiq\n🎯 /maqsadlar — jamg‘arma maqsadlari\n📅 /qoldiq — oy boshidagi qoldiqni tasdiqlash\n👛 /hamyonlar — bo‘limlar va yig‘ilgan tarix\n📈 /investitsiyalar — sarmoya va natija\n'+
  '🎯 /limit Transport 100000 — limit\n↩️ /bekor — oxirgi yozuvni avval ko‘rsatib, tasdiq bilan bekor qilish\n'+
  'ℹ️ /yordam — yordam\n'+
  '👥 /guruh — hamjamiyatga qo‘shilish\n🔔 /obuna — yangilik va reklama xabarnomalari\n'+
@@ -160,6 +160,20 @@ async function futureView(chat,uid,w){
  const rows=await Savings.investments(db,uid,w.id),sum=Savings.investmentSummary(rows);
  const msg='🎯 Kelajak — '+w.name+'\n\n📈 Investitsiyalar\nKiritilgan: '+F.money(sum.principal)+'\nJoriy qiymat: '+F.money(sum.value)+'\nFoyda/zarar: '+(sum.profit<0?'−':'+')+F.money(Math.abs(sum.profit))+'\n'+rows.map(r=>r.name+': '+F.money(r.principal)+' → '+F.money(r.value)).join('\n')+'\n\nQo‘shish yoki bir xil nom bilan yangilash: /investitsiya Oltin | 2000000 | 2200000\nQiymatlar qo‘lda kiritiladi. Bu bank o‘tkazmasi emas va balansga qo‘shilmaydi.';
  await send(chat,msg,{reply_markup:{inline_keyboard:[[{text:'🌱 Jamg‘arma va maqsadlar',web_app:{url:FINANCE_MINI_APP_URL+'?view=budget'}}]]}});
+}
+async function walletText(uid,w,month){
+ const ledger=await financeApi.ledger(uid,w.id,month);
+ if(!ledger.allocation_enabled)return 'Bu hisobda avtomatik taqsimot o‘chiq. Mini App → Byudjet.';
+ const shadow={kind:w.kind,allocation_rules:ledger.allocation_rules,allocation_enabled:true,categories:ledger.category_options,transactions:ledger.transactions,budgets:{[month]:ledger.budgets}};
+ const current=F.walletMonth(shadow,month,ledger.savings_confirmed);
+ const past=new Map(ledger.wallet_history.map(b=>[b.id,b]));
+ let msg='👛 Hamyonlar — '+w.name+' · '+month;
+ for(const b of current){
+  const h=past.get(b.id),prior=b.savings?(h?.totalConfirmed||0):(h?.totalExpense||0);
+  msg+='\n\n'+b.label+'\nReja: '+F.money(b.planned)+' · '+(b.savings?'Ajratildi: ':'To‘landi: ')+F.money(b.paid)+'\nQoldiq: '+F.money(b.remaining)+'\nOldingi oylar: '+F.money(prior)+'\nJami '+(b.savings?'tasdiqlangan: ':'sarflangan: ')+F.money(prior+b.paid);
+  if(b.savings&&b.expense)msg+='\nAlohida xarajat yozuvlari: '+F.money(b.expense);
+ }
+ return msg+'\n\nJami — tarixiy summa, bank balansi emas. Jamg‘arma: /jamgarma 300000 (shu oyning jami).';
 }
 async function savingsReminder(uid,w,plan){
  if(!plan?.savingsKey)return '';
@@ -616,6 +630,11 @@ async function handleMessage(update){
   for(const row of rows){const p=Savings.progress(row.target,row.saved);msg+='\n\n'+row.name+' · '+p.percent+'%\n'+F.money(p.confirmed)+' / '+F.money(p.planned)+'\nQoldi: '+F.money(p.remaining);}
   await send(chat_id,msg+'\n\nQo‘shish yoki yangilash (bir xil nom):\n/maqsad Zaxira | 10000000 | 2500000\nBu summalar hisobiy balansni o‘zgartirmaydi.');return;
  }
+ if(command==='/hamyonlar'){
+  const month=text.split(/\s+/)[1]||thisMonth();
+  if(!F.validMonth(month)){await send(chat_id,'Misol: /hamyonlar 2026-11');return;}
+  await send(chat_id,(await walletText(uid,w,month)).slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;
+ }
  if(command==='/taqsimot'||command==='/hisobot'){
   const month=(text.split(/\s+/)[1]||thisMonth());
   if(!F.validMonth(month)){await send(chat_id,'Oy noto‘g‘ri. Misol: '+command+' 2026-10');return;}
@@ -623,7 +642,7 @@ async function handleMessage(update){
    const plan=await monthlySalaryPlan(uid,w,month);
    const p=Savings.progress(plan?.savingsKey?plan[plan.savingsKey]:0,await Savings.read(db,uid,w.id,month));
    const extra='\n\n🌱 Haqiqatan ajratilgan (tasdiqlangan): '+F.money(p.confirmed)+(plan?'\nQolgan jamg‘arma rejasi: '+F.money(p.remaining):'')+(month===thisMonth()?'\nYangilash: /jamgarma 300000 (oylik jami summa)\nMaqsadlar: /maqsadlar':'');
-   await send(chat_id,salaryText(plan)+extra,{reply_markup:{inline_keyboard:[budgetButton()]}});return;
+   await send(chat_id,(await walletText(uid,w,month)+extra).slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;
   }
   const ledger=await financeApi.ledger(uid,w.id,month);
   const comparison=F.reportComparison({expense:ledger.totals.expense,budgets:ledger.categories});
@@ -682,18 +701,21 @@ async function handleMessage(update){
   amount:parsed.amount,note:parsed.note,day:today()
  });
  if(!savedId)return; // durable duplicate webhook marker survives cancellation
- let warning='';
+ let warning='',walletInfo='';
  if(parsed.kind==='expense'){
   const q=await db.execute({sql:'SELECT limit_amount FROM mn_budgets WHERE workspace_id=? AND month=? AND category=?',args:[w.id,thisMonth(),cat]});
   const fixed=Number(q.rows[0]?.limit_amount||0);
    const plan=await monthlySalaryPlan(uid,w);
    const limit=fixed>0?fixed:(plan?.targets[cat]?.limit||0),after=before+parsed.amount;
+   const rules=await financeApi.allocationRules(uid,w.id,thisMonth());
+   const id=F.walletBucket({kind:w.kind,allocation_rules:rules},{category:cat,note:parsed.note});
+   if(plan&&plan.walletUsage[id]){const name=plan.buckets.find(b=>b[0]===id)?.[1]||id;walletInfo='\n👛 Bo‘lim: '+name+'\nBo‘limda sarflandi: '+F.money(plan.walletUsage[id].spent)+'\nXarajat bo‘yicha qoldiq: '+F.money(plan.walletUsage[id].remaining);if(plan.walletUsage[id].remaining<0)walletInfo+='\n⚠️ Bo‘lim rejasi oshdi.';}
   if(limit>0&&before<limit&&after>=limit)warning='\n⛔ Limit tugadi yoki oshdi!';
   else if(limit>0&&before<.8*limit&&after>=.8*limit)warning='\n⚠️ Limitning 80% iga yetdingiz.';
  }
  const planForIncome=parsed.kind==='income'?await monthlySalaryPlan(uid,w):null;
  const salaryInfo=planForIncome?'\n\n'+salaryText(planForIncome)+await savingsReminder(uid,w,planForIncome):'';
- await send(chat_id,(parsed.kind==='income'?'✅ Daromad':'✅ Xarajat')+' saqlandi\n📁 '+w.name+'\n🏷 '+cat+'\n💰 '+F.money(parsed.amount)+'\n📝 '+parsed.note+warning+salaryInfo+'\n↩️ Xato bo‘lsa, pastdagi tugmani bosing.',{reply_markup:{inline_keyboard:[...undo.singleButton(savedId).inline_keyboard,...(parsed.kind==='income'?[budgetButton()]:[])]}});
+ await send(chat_id,(parsed.kind==='income'?'✅ Daromad':'✅ Xarajat')+' saqlandi\n📁 '+w.name+'\n🏷 '+cat+'\n💰 '+F.money(parsed.amount)+'\n📝 '+parsed.note+warning+walletInfo+salaryInfo+'\n↩️ Xato bo‘lsa, pastdagi tugmani bosing.',{reply_markup:{inline_keyboard:[...undo.singleButton(savedId).inline_keyboard,...(parsed.kind==='income'?[budgetButton()]:[])]}});
 }
 async function handleCallback(update){
  const cb=update.callback_query;
