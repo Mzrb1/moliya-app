@@ -618,7 +618,8 @@ async function handleMessage(update){
    }
    const plan=await monthlySalaryPlan(uid,w),confirmed=await Savings.read(db,uid,w.id,thisMonth());
    const p=Savings.progress(plan?.savingsKey?plan[plan.savingsKey]:0,confirmed);
-   await send(chat_id,'🌱 Jamg‘arma — '+w.name+' · '+thisMonth()+'\nReja: '+(plan?F.money(p.planned):'Belgilanmagan')+'\nTasdiqlangan: '+F.money(p.confirmed)+(plan?'\nQolgan reja: '+F.money(p.remaining):'')+'\n\nBank tekshirilmaydi. Bu oy ajratgan jami summani yangilang: /jamgarma 300000. Pul qayta xarajat sifatida yozilmaydi.');return;
+   const prior=(await financeApi.walletHistory(uid,w.id,thisMonth())).reduce((n,b)=>n+b.totalConfirmed,0);
+   await send(chat_id,'🌱 Jamg‘arma — '+w.name+' · '+thisMonth()+'\nReja: '+(plan?F.money(p.planned):'Belgilanmagan')+'\nTasdiqlangan: '+F.money(p.confirmed)+(plan?'\nQolgan reja: '+F.money(p.remaining):'')+'\nOldingi oylar: '+F.money(prior)+'\nJami tasdiqlangan: '+F.money(prior+confirmed)+'\n\nBank tekshirilmaydi. Bu oy ajratgan jami summani yangilang: /jamgarma 300000. Pul qayta xarajat sifatida yozilmaydi.');return;
   }
   if(command==='/maqsad'&&args){
    const goal=Savings.parseGoal(args);
