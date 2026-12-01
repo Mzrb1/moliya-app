@@ -204,10 +204,11 @@ test('Bir oydagi bir nechta maosh qo‘shilib hisoblanadi',()=>{
  assert.equal(p.sourceCount,2);
  assert.equal(p.ehson,125000);
 });
-test('Sovg‘a va boshqa daromad avtomatik taqsimlanmaydi',()=>{
+test('Sovg‘a va boshqa daromad ham avtomatik taqsimlanadi',()=>{
  const {w}=fixture();
  F.addTransaction(w,{kind:'income',amount:5000000,date:'2026-11-13',category:"Sovg'a"});
- assert.equal(F.salaryAllocation(w,'2026-11'),null);
+ assert.equal(F.salaryAllocation(w,'2026-11').salary,5000000);
+ assert.equal(F.salaryAllocation(w,'2026-11').sourceCount,1);
 });
 test('Faqat shaxsiy hisobda ishga tushadi; oilaviy va biznes mustaqil',()=>{
  for(const type of ['family','business']){
