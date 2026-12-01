@@ -468,13 +468,13 @@ test('Workspace opt-in salary allocation is isolated across personal, family and
  await api.execute('111',{op_id:'ws_alloc_business_toggle_1',workspace_id:business,action:'allocation_toggle',enabled:true});
  biz=await api.ledger('111',business,month);
  assert.equal(biz.allocation_enabled,true);
- assert.equal(biz.plan.salary,2500000,'Sales income must not be split as personal salary');
+ assert.equal(biz.plan.salary,11500000,'Opt-in business allocation includes all income in that workspace');
  assert.equal(biz.totals.income,11500000,'Split must not create or move transactions');
  personal=await api.ledger('111','personal-111',month);
  assert.equal(personal.plan.salary,4000000);
  await api.execute('111',{op_id:'ws_alloc_family_toggle_0',workspace_id:family,action:'allocation_toggle',enabled:false});
  assert.equal((await api.ledger('111',family,month)).plan,null);
- assert.equal((await api.ledger('111',business,month)).plan.salary,2500000);
+ assert.equal((await api.ledger('111',business,month)).plan.salary,11500000);
  db.close();
 });
 test('Toggling allocation is owned, strictly boolean, idempotent and preserved on archive',async()=>{
@@ -491,5 +491,22 @@ test('Toggling allocation is owned, strictly boolean, idempotent and preserved o
  await api.execute('111',{op_id:'ws_alloc_guard_restore_01',workspace_id:'personal-111',action:'workspace_restore',target_workspace_id:family,confirm:'TIKLA'});
  assert.equal((await api.ledger('111',family,'2026-11')).allocation_enabled,true);
  assert.equal((await api.ledger('222','personal-222','2026-11')).allocation_enabled,true);
+ db.close();
+});
+
+test('Investment records are isolated, updateable and not cash-flow',async()=>{
+ const {db,api}=await freshDb();
+ const w='personal-111',month='2026-11';
+ const before=await api.ledger('111',w,month);
+ await api.execute('111',{op_id:'investment_test_op_001',workspace_id:w,action:'investment_save',investment:{name:'Oltin',principal:2000000,value:2200000}});
+ let after=await api.ledger('111',w,month);
+ assert.deepEqual(after.investments,[{name:'Oltin',principal:2000000,value:2200000}]);
+ assert.deepEqual(after.totals,before.totals);
+ await api.execute('111',{op_id:'investment_test_op_002',workspace_id:w,action:'investment_save',investment:{name:'Oltin',principal:2000000,value:1800000}});
+ after=await api.ledger('111',w,'2026-12');
+ assert.equal(after.investments[0].value,1800000);
+ const other=(await api.execute('111',{op_id:'investment_test_ws_001',workspace_id:w,action:'new_workspace',new_kind:'family',name:'Investment Test'})).workspace_id;
+ assert.deepEqual((await api.ledger('111',other,month)).investments,[]);
+ await assert.rejects(()=>api.execute('111',{op_id:'investment_test_op_003',workspace_id:w,action:'investment_save',investment:{name:'Bad',principal:100,value:-1}}));
  db.close();
 });
