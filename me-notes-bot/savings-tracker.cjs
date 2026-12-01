@@ -12,6 +12,7 @@ function progress(planned,confirmed){
 }
 async function init(db){
  await db.batch([
+  'CREATE TABLE IF NOT EXISTS mn_month_opening(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,suggested INTEGER NOT NULL,confirmed INTEGER,update_id INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(uid,workspace_id,month))',
   'CREATE TABLE IF NOT EXISTS mn_savings_confirmations(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,amount INTEGER NOT NULL CHECK(amount>=0),update_id INTEGER NOT NULL,PRIMARY KEY(uid,workspace_id,month))',
   'CREATE TABLE IF NOT EXISTS mn_investments(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,name TEXT NOT NULL,principal INTEGER NOT NULL CHECK(principal>0),value INTEGER NOT NULL CHECK(value>=0),update_id INTEGER NOT NULL,PRIMARY KEY(uid,workspace_id,name))',
   'CREATE TABLE IF NOT EXISTS mn_savings_goals(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,name TEXT NOT NULL,target INTEGER NOT NULL CHECK(target>0),saved INTEGER NOT NULL CHECK(saved>=0),update_id INTEGER NOT NULL,PRIMARY KEY(uid,workspace_id,name))'
@@ -67,4 +68,26 @@ async function saveInvestment(db,uid,wid,g,updateId){
  if(!Number.isSafeInteger(updateId))throw Error('Invalid update');
  const r=await db.execute(investmentStatement(uid,wid,g,updateId));return Number(r.rowsAffected)>0;
 }
-module.exports={amount,progress,init,read,set,parseGoal,goals,saveGoal,parseInvestment,investments,investmentSummary,investmentStatement,saveInvestment};
+// An opening confirmation is a balance checkpoint, never an income or expense.
+function openingAmount(raw){
+ const s=String(raw).trim();if(!/^-?\d{1,14}$/.test(s))return null;
+ const n=Number(s);return Number.isSafeInteger(n)?n:null;
+}
+function openingQuery(uid,wid,month){
+ return {sql:"WITH anchor AS (SELECT month,confirmed FROM mn_month_opening WHERE uid=? AND workspace_id=? AND month<=? AND confirmed IS NOT NULL ORDER BY month DESC LIMIT 1) SELECT COALESCE((SELECT confirmed FROM anchor),0)+COALESCE((SELECT SUM(CASE WHEN kind='income' THEN amount WHEN kind='expense' THEN -amount ELSE 0 END) FROM mn_transactions WHERE uid=? AND workspace_id=? AND day<? AND day>=COALESCE((SELECT month||'-01' FROM anchor),'')),0) AS net, (EXISTS(SELECT 1 FROM mn_transactions WHERE uid=? AND workspace_id=? AND day<?) OR EXISTS(SELECT 1 FROM anchor)) AS has_history, (SELECT confirmed FROM mn_month_opening WHERE uid=? AND workspace_id=? AND month=?) AS confirmed",args:[uid,wid,month,uid,wid,month+'-01',uid,wid,month+'-01',uid,wid,month]};
+}
+async function openingInfo(db,uid,wid,month){
+ const r=await db.execute(openingQuery(uid,wid,month));return r.rows[0];
+}
+function openingWrite(uid,wid,month,n,updateId=0){
+ if(openingAmount(n)===null||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error('Qoldiq noto‘g‘ri');
+ return {sql:"INSERT INTO mn_month_opening(uid,workspace_id,month,suggested,confirmed,update_id) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM mn_workspaces WHERE id=? AND uid=? AND NOT EXISTS(SELECT 1 FROM mn_workspace_archive WHERE workspace_id=?)) AND NOT EXISTS(SELECT 1 FROM mn_closed_months WHERE workspace_id=? AND month=?) ON CONFLICT(uid,workspace_id,month) DO UPDATE SET confirmed=excluded.confirmed,update_id=MAX(mn_month_opening.update_id,excluded.update_id)"+(updateId?" WHERE excluded.update_id>mn_month_opening.update_id":""),args:[uid,wid,month,n,n,updateId,wid,uid,wid,wid,month]};
+}
+async function claimOpeningPrompt(db,uid,wid,month,n){
+ const r=await db.execute({sql:"INSERT OR IGNORE INTO mn_month_opening(uid,workspace_id,month,suggested,confirmed,update_id) SELECT ?,?,?,?,NULL,0 WHERE NOT EXISTS(SELECT 1 FROM mn_closed_months WHERE workspace_id=? AND month=?)",args:[uid,wid,month,n,wid,month]});
+ return Number(r.rowsAffected)>0;
+}
+async function acceptOpeningPrompt(db,uid,wid,month,updateId){
+ const r=await db.execute({sql:"UPDATE mn_month_opening SET confirmed=suggested,update_id=? WHERE uid=? AND workspace_id=? AND month=? AND confirmed IS NULL AND NOT EXISTS(SELECT 1 FROM mn_closed_months WHERE workspace_id=? AND month=?) AND EXISTS(SELECT 1 FROM mn_workspaces WHERE id=? AND uid=? AND NOT EXISTS(SELECT 1 FROM mn_workspace_archive WHERE workspace_id=?))",args:[updateId,uid,wid,month,wid,month,wid,uid,wid]});return Number(r.rowsAffected)>0;
+}
+module.exports={amount,progress,init,read,set,parseGoal,goals,saveGoal,parseInvestment,investments,investmentSummary,investmentStatement,saveInvestment,openingAmount,openingQuery,openingInfo,openingWrite,claimOpeningPrompt,acceptOpeningPrompt};

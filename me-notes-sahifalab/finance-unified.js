@@ -203,7 +203,7 @@ async function fetchLedger(){
  // Pin an asynchronous response to the requested account and month, not the
  // account/month currently selected when it eventually arrives.
  if(data.workspace?.id!==wid||data.month!==month)throw Error('Serverdan boshqa oy yoki hisob kelgan');
- state.base[wid+'|'+month]={transactions:data.transactions,budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,savings_goals:data.savings_goals||[],investments:data.investments||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,
+ state.base[wid+'|'+month]={transactions:data.transactions,budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,savings_goals:data.savings_goals||[],investments:data.investments||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,opening_confirmation:data.opening_confirmation||null,
   category_options:data.category_options||F.BASE[workspace.kind],
   keywords:data.keywords||{income:{},expense:{}}};
  save();
@@ -690,7 +690,7 @@ function renderReport(data){
  const pending=state.queue.some(op=>op.workspace_id===state.active);
  $('report-opening').textContent=known?money(opening):'—';
  $('report-closing').textContent=known?money(opening+data.summary.net):'—';
- $('report-balance-note').textContent=(!state.online||pending?'Sinxronlashdan keyin qoldiq aniqlashtiriladi. ':'')+'Faqat yozilgan kirim va chiqimlar bo‘yicha hisobiy qoldiq, bank balansi emas. O‘tgan oy qoldig‘i yangi daromadga qo‘shilmaydi.';
+ $('report-balance-note').textContent=(!state.online||pending?'Sinxronlashdan keyin qoldiq aniqlashtiriladi. ':'')+'Yozilgan kirim-chiqim va tasdiqlangan boshlang‘ich qoldiq bo‘yicha hisob, bank balansi emas. O‘tgan oy qoldig‘i yangi daromadga qo‘shilmaydi.';
  $('report-period').textContent=state.month+(data.closedAt?' · Yopilgan arxiv':state.month<F.today().slice(0,7)?' · O‘tgan oy arxivi':'');
  $('report-income').textContent=cached()?money(data.summary.income):'—';
  $('report-expense').textContent=cached()?money(data.summary.expense):'—';
@@ -951,6 +951,18 @@ function render(){
   }
  }
 
+ const snap=cached(),opening=snap?.opening_confirmation;
+ if(quickIsCurrent&&opening&&(opening.has_history||opening.confirmed!==null)){
+  const panel=el('div','line');
+  panel.append(el('h3','','📅 Oy boshidagi qoldiq'),line(opening.confirmed===null?'O‘tgan oydan hisobiy qoldiq':'Tasdiqlangan boshlang‘ich qoldiq',money(snap.opening_balance)));
+  const details=el('details');details.append(el('summary','strong',opening.confirmed===null?'Qoldiqni tasdiqlash yoki o‘zgartirish':'Qoldiqni tahrirlash'));
+  if(opening.confirmed===null)details.open=true;
+  const inp=el('input');inp.type='number';inp.step='1';inp.value=String(snap.opening_balance);inp.setAttribute('aria-label','Oy boshidagi haqiqiy qoldiq');
+  const btn=el('button','btn alt','✓ Qoldiqni tasdiqlash');btn.type='button';btn.disabled=!!data.closedAt;
+  btn.onclick=async()=>{const n=Number(inp.value);if(!/^-?\d{1,14}$/.test(inp.value)||!Number.isSafeInteger(n)){alertMessage('Qoldiqni butun so‘mda kiriting');return;}btn.disabled=true;try{await directAccountOp('opening_confirm',data.w.id,{month:state.month,amount:n});alertMessage('Qoldiq tasdiqlandi. Daromadga qo‘shilmadi.',true);}catch(e){alertMessage(e.message);btn.disabled=false;}};
+  details.append(el('p','tiny','Oy boshidagi haqiqiy qoldiqni kiriting, bugungi qoldiqni emas. Yangi daromad sifatida taqsimlanmaydi.'),inp,btn);
+  panel.append(details);homePlan.prepend(panel);
+ }
  renderReport(data);renderSettings(data);renderMonthHistory(data);renderMonthReset(data);
  fillCategory('manual-category',$('manual-kind').value,undefined,data);
  if(editingId)fillCategory('edit-category',$('edit-kind').value,undefined,data);

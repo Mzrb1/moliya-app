@@ -510,3 +510,15 @@ test('Investment records are isolated, updateable and not cash-flow',async()=>{
  await assert.rejects(()=>api.execute('111',{op_id:'investment_test_op_003',workspace_id:w,action:'investment_save',investment:{name:'Bad',principal:100,value:-1}}));
  db.close();
 });
+
+test('Opening confirmation is a balance checkpoint, not new income or a duplicate allocation',async()=>{
+ const {db,api}=await freshDb();const w='personal-111',month=require('../../me-notes-sahifalab/finance-core.js').today().slice(0,7);
+ const [y,m]=month.split('-').map(Number),prev=(m===1?y-1:y)+'-'+String(m===1?12:m-1).padStart(2,'0'),next=(m===12?y+1:y)+'-'+String(m===12?1:m+1).padStart(2,'0');
+ await api.execute('111',{op_id:'opening_prior_entry_1',workspace_id:w,action:'add',entry:{kind:'income',amount:750000,date:prev+'-01',category:'Maosh',note:'oylik'}});
+ let before=await api.ledger('111',w,month);assert.equal(before.totals.opening_balance,750000);assert.equal(before.opening_confirmation.confirmed,null);
+ const op={op_id:'opening_confirm_test_1',workspace_id:w,action:'opening_confirm',month,amount:700000};await api.execute('111',op);await api.execute('111',op);
+ await api.execute('111',{op_id:'opening_current_entry_1',workspace_id:w,action:'add',entry:{kind:'income',amount:3560000,date:month+'-01',category:'Maosh',note:'oylik'}});
+ const result=await api.ledger('111',w,month);assert.equal(result.totals.opening_balance,700000);assert.equal(result.totals.income,3560000);assert.equal(result.plan.salary,3560000);assert.equal(result.totals.closing_balance,4260000);assert.equal(result.opening_confirmation.confirmed,700000);
+ assert.equal((await api.ledger('111',w,next)).totals.opening_balance,4260000);assert.equal((await api.ledger('111',w,prev)).totals.closing_balance,750000);
+ await assert.rejects(()=>api.execute('111',{...op,op_id:'opening_invalid_test_1',month:prev}));db.close();
+});
