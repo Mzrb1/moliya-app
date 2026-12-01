@@ -119,7 +119,7 @@ const aiEnabled=()=>false;
 const help='📒 ME Notes — tezkor yozuv\n\n25 ming taksi\ntushlik 35000\n+3 mln oylik\n\n'+
  '📋 Bir nechta xarajatni har qatorda yozing (20 tagacha):\nTushlik 98000\n18 ming yo‘lga\n\n'+
  '📁 /hisob — hisobni almashtirish\n📊 /hisobot yoki /hisobot 2026-10 — kerakli oy\n🧮 /taqsimot yoki /taqsimot 2026-10 — oylik reja\n'+
- '🌱 /jamgarma — jamg‘arma holati; /jamgarma 300000 — oylik jami tasdiq\n🎯 /maqsadlar — jamg‘arma maqsadlari\n📈 /investitsiyalar — sarmoya va natija\n'+
+ '🌱 /jamgarma — jamg‘arma holati; /jamgarma 300000 — oylik jami tasdiq\n🎯 /maqsadlar — jamg‘arma maqsadlari\n📅 /qoldiq — oy boshidagi qoldiqni tasdiqlash\n📈 /investitsiyalar — sarmoya va natija\n'+
  '🎯 /limit Transport 100000 — limit\n↩️ /bekor — oxirgi yozuvni avval ko‘rsatib, tasdiq bilan bekor qilish\n'+
  'ℹ️ /yordam — yordam\n'+
  '👥 /guruh — hamjamiyatga qo‘shilish\n🔔 /obuna — yangilik va reklama xabarnomalari\n'+
@@ -376,6 +376,21 @@ async function confirmVoice(uid,cb,cmd){
  }
  await clear();
 }
+async function openingPrompt(chat,uid,w,force=false){
+ if(!w)return;
+ const month=thisMonth(),info=await Savings.openingInfo(db,uid,w.id,month);
+ if(!force&&(!Number(info.has_history)||info.confirmed!==null))return;
+ if(force){
+  await send(chat,'📅 '+month+' · '+w.name+'\nBoshlang‘ich qoldiq: '+F.money(Number(info.net))+(info.confirmed!==null?' (tasdiqlangan)':' (hisobiy)')+'\nHaqiqiy oy boshidagi qoldiqni yozing: /qoldiq 750000. Bu yangi daromad emas.');return;
+ }
+ const n=Number(info.net);
+ if(Savings.openingAmount(n)===null||!await Savings.claimOpeningPrompt(db,uid,w.id,month,n))return;
+ try{
+  await send(chat,'📅 Yangi oy — '+month+'\n📂 '+w.name+'\nO‘tgan oydan hisobiy qoldiq: '+F.money(n)+'\nOy boshida haqiqatan shuncha pul qolganmi? Jamg‘arma va investitsiyani alohida qayd eting; bu qoldiq yangi daromadga qo‘shilmaydi.',{reply_markup:{inline_keyboard:[[{text:'✅ Ha, tasdiqlash',callback_data:'carry:y:'+w.id+':'+month}],[{text:'✏️ Boshqa summa',callback_data:'carry:e:'+w.id+':'+month},{text:'Keyinroq',callback_data:'carry:l:'+w.id+':'+month}]]}});
+ }catch(err){
+  await db.execute({sql:'DELETE FROM mn_month_opening WHERE uid=? AND workspace_id=? AND month=? AND confirmed IS NULL',args:[uid,w.id,month]});throw err;
+ }
+}
 async function handleMessage(update){
  const m=update.message;
  if(!m)return;
@@ -399,6 +414,17 @@ async function handleMessage(update){
  if(m.voice){await send(chat_id,'Ovozli yozuv hozircha mavjud emas. Har qatorda bittadan matn yozing, masalan: 25 ming taksi.');return;}
  if(typeof m.text!=='string')return;
  const text=m.text.trim(),command=text.split(/\s+/)[0].replace(/@[\w]+$/,'').toLowerCase();
+ if(command==='/qoldiq'){
+  if(!w)return;
+  const raw=text.split(/\s+/).slice(1).join(' ');
+  if(!raw){await openingPrompt(chat_id,uid,w,true);return;}
+  const n=Savings.openingAmount(raw);
+  if(n===null){await send(chat_id,'Qoldiqni butun so‘mda kiriting: /qoldiq 750000');return;}
+  const result=await db.execute(Savings.openingWrite(uid,w.id,thisMonth(),n,update.update_id));
+  await send(chat_id,Number(result.rowsAffected)?'✅ Oy boshidagi qoldiq: '+F.money(n)+'\nYangi daromad sifatida yozilmadi.':'Qoldiq o‘zgarmadi: oy yopilgan yoki so‘rov eskirgan.');return;
+ }
+ // A monthly question must never prevent the original income or expense from saving.
+ if(w)try{await openingPrompt(chat_id,uid,w);}catch(e){console.error('Opening prompt failed:',String(e.message).slice(0,100));}
  if(command==='/reklama'){
   if(!administrator.isAdmin(uid)){await send(chat_id,'Bu buyruq administrator uchun.');return;}
   await require('./promo-card.cjs').sendPromo(api,chat_id,m);return;
@@ -752,6 +778,18 @@ async function handleCallback(update){
   return;
  }
  await api('answerCallbackQuery',{callback_query_id:cb.id});
+ if(cmd.startsWith('carry:')){
+  const [,action,wid,month]=cmd.split(':');
+  if(month!==thisMonth()||!['y','e','l'].includes(action)){await send(cb.message.chat.id,'Bu eski oy tugmasi. /qoldiq orqali joriy oyni tekshiring.');return;}
+  const w=await active(uid);
+  if(!w||w.id!==wid){await send(cb.message.chat.id,'Avval ushbu hisobni tanlang: /hisob');return;}
+  if(action==='y'){
+   const ok=await Savings.acceptOpeningPrompt(db,uid,wid,month,update.update_id);
+   await send(cb.message.chat.id,ok?'✅ Oy boshidagi qoldiq tasdiqlandi. Yangi kirimga qo‘shilmadi.':'Qoldiq allaqachon tasdiqlangan yoki oy yopilgan.');
+  }else if(action==='e')await send(cb.message.chat.id,'Oy boshidagi haqiqiy qoldiqni yozing, masalan: /qoldiq 750000. Faol hisob: '+w.name);
+  else await send(cb.message.chat.id,'Istalgan vaqtda /qoldiq orqali tasdiqlashingiz mumkin.');
+  return;
+ }
  if(cmd==='future:menu'){const w=await active(uid);if(w)await futureView(cb.message.chat.id,uid,w);return;}
  if(cmd==='help:coach'){await send(cb.message.chat.id,'💡 Moliyaviy tahlil uchun /murabbiy buyrug‘ini yuboring yoki Mini App → Hisobot → Moliyaviy murabbiy.');return;}
  if(cmd==='help:chat'){await send(cb.message.chat.id,help);return;}
@@ -765,6 +803,7 @@ async function handleCallback(update){
   if(!q.rows.length)return;
   await db.execute({sql:'UPDATE mn_users SET active=? WHERE uid=?',args:[id,uid]});
   await send(cb.message.chat.id,'✅ Tanlangan hisob: '+q.rows[0].name);
+  try{await openingPrompt(cb.message.chat.id,uid,await active(uid));}catch(e){console.error('Opening prompt failed');}
  }
  if(cmd.startsWith('new:')){
   // Old Telegram messages may contain obsolete quick-create callback buttons.
