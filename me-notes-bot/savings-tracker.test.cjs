@@ -24,3 +24,17 @@ test('confirmation is scoped and monotonic',async()=>{
  assert.match(q.sql,/excluded\.update_id>mn_savings_confirmations\.update_id/);
  assert.match(q.sql,/mn_closed_months/);
 });
+
+test('investment validation and signed gain',()=>{
+ assert.deepEqual(S.parseInvestment('Oltin | 2000000 | 2200000'),{name:'Oltin',principal:2000000,value:2200000});
+ assert.equal(S.parseInvestment('Oltin | 0 | 10'),null);
+ assert.equal(S.parseInvestment('Oltin | 10 | -1'),null);
+ assert.deepEqual(S.investmentSummary([{principal:100,value:90},{principal:200,value:240}]),{principal:300,value:330,profit:30});
+ assert.equal(S.investmentSummary([{principal:100,value:0}]).profit,-100);
+});
+test('investment write scoped to owner and workspace with replay guard',()=>{
+ const q=S.investmentStatement('a','w',{name:'Oltin',principal:100,value:90},123);
+ assert.deepEqual(q.args,['a','w','Oltin',100,90,123,'w','a','a','w','Oltin','a','w']);
+ assert.match(q.sql,/w.id=\? AND w.uid=\?/);
+ assert.match(q.sql,/excluded.update_id>mn_investments.update_id/);
+});

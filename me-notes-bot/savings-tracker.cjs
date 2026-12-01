@@ -13,6 +13,7 @@ function progress(planned,confirmed){
 async function init(db){
  await db.batch([
   'CREATE TABLE IF NOT EXISTS mn_savings_confirmations(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,amount INTEGER NOT NULL CHECK(amount>=0),update_id INTEGER NOT NULL,PRIMARY KEY(uid,workspace_id,month))',
+  'CREATE TABLE IF NOT EXISTS mn_investments(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,name TEXT NOT NULL,principal INTEGER NOT NULL CHECK(principal>0),value INTEGER NOT NULL CHECK(value>=0),update_id INTEGER NOT NULL,PRIMARY KEY(uid,workspace_id,name))',
   'CREATE TABLE IF NOT EXISTS mn_savings_goals(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,name TEXT NOT NULL,target INTEGER NOT NULL CHECK(target>0),saved INTEGER NOT NULL CHECK(saved>=0),update_id INTEGER NOT NULL,PRIMARY KEY(uid,workspace_id,name))'
  ],'write');
 }
@@ -42,4 +43,28 @@ async function saveGoal(db,uid,wid,g,updateId){
  const r=await db.execute({sql:'INSERT INTO mn_savings_goals(uid,workspace_id,name,target,saved,update_id) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM mn_savings_goals WHERE uid=? AND workspace_id=? AND name=?) OR (SELECT COUNT(*) FROM mn_savings_goals WHERE uid=? AND workspace_id=?)<20 ON CONFLICT(uid,workspace_id,name) DO UPDATE SET target=excluded.target,saved=excluded.saved,update_id=excluded.update_id WHERE excluded.update_id>mn_savings_goals.update_id',args:[uid,wid,g.name,g.target,g.saved,updateId,uid,wid,g.name,uid,wid]});
  return Number(r.rowsAffected)>0;
 }
-module.exports={amount,progress,init,read,set,parseGoal,goals,saveGoal};
+// User-reported holdings only: never create cash-flow entries or add them to the ledger balance.
+function parseInvestment(s){
+ const parts=String(s).split('|').map(x=>x.trim());
+ if(parts.length!==3)return null;
+ const [name,p,v]=parts,principal=amount(p),value=amount(v);
+ if(!name||name.length>60||/[\x00-\x1f]/.test(name)||principal===null||principal===0||value===null)return null;
+ return {name,principal,value};
+}
+async function investments(db,uid,wid){
+ const r=await db.execute({sql:'SELECT name,principal,value FROM mn_investments WHERE uid=? AND workspace_id=? ORDER BY name LIMIT 20',args:[uid,wid]});
+ return r.rows.map(x=>({name:String(x.name),principal:Number(x.principal),value:Number(x.value)}));
+}
+function investmentSummary(rows){
+ return rows.reduce((a,x)=>({principal:a.principal+x.principal,value:a.value+x.value,profit:a.profit+x.value-x.principal}),{principal:0,value:0,profit:0});
+}
+function investmentStatement(uid,wid,g,updateId=null){
+ if(!parseInvestment([g.name,g.principal,g.value].join('|')))throw Error('Investitsiya ma’lumoti noto‘g‘ri');
+ const guard=updateId===null?'':' WHERE excluded.update_id>mn_investments.update_id';
+ return {sql:'INSERT INTO mn_investments(uid,workspace_id,name,principal,value,update_id) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM mn_workspaces w WHERE w.id=? AND w.uid=? AND NOT EXISTS(SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=w.id)) AND (EXISTS(SELECT 1 FROM mn_investments WHERE uid=? AND workspace_id=? AND name=?) OR (SELECT COUNT(*) FROM mn_investments WHERE uid=? AND workspace_id=?)<20) ON CONFLICT(uid,workspace_id,name) DO UPDATE SET principal=excluded.principal,value=excluded.value,update_id=MAX(mn_investments.update_id,excluded.update_id)'+guard,args:[uid,wid,g.name,g.principal,g.value,updateId??0,wid,uid,uid,wid,g.name,uid,wid]};
+}
+async function saveInvestment(db,uid,wid,g,updateId){
+ if(!Number.isSafeInteger(updateId))throw Error('Invalid update');
+ const r=await db.execute(investmentStatement(uid,wid,g,updateId));return Number(r.rowsAffected)>0;
+}
+module.exports={amount,progress,init,read,set,parseGoal,goals,saveGoal,parseInvestment,investments,investmentSummary,investmentStatement,saveInvestment};

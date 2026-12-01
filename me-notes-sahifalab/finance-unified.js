@@ -90,7 +90,7 @@ function compute(){
  const allocationRules=snapshot.allocation_rules||null;
  const shadow={kind:w.kind,allocation_rules:allocationRules,allocation_enabled:allocationEnabled,categories:prefs.categories,keywords:prefs.keywords,transactions:items,budgets:{[state.month]:budgets}};
  const summary=F.summary(shadow,state.month);
- return {items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),savingsGoals:snapshot.savings_goals||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
+ return {items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),savingsGoals:snapshot.savings_goals||[],investments:snapshot.investments||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
 }
 function noteStatus(text){
  $('sync-status').textContent=text||((state.connecting?'⏳ Serverga ulanmoqda…':state.online?'🟢 Telegram bilan ulangan':'🟠 Offline / ulanmagan')+
@@ -203,7 +203,7 @@ async function fetchLedger(){
  // Pin an asynchronous response to the requested account and month, not the
  // account/month currently selected when it eventually arrives.
  if(data.workspace?.id!==wid||data.month!==month)throw Error('Serverdan boshqa oy yoki hisob kelgan');
- state.base[wid+'|'+month]={transactions:data.transactions,budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,savings_goals:data.savings_goals||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,
+ state.base[wid+'|'+month]={transactions:data.transactions,budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,savings_goals:data.savings_goals||[],investments:data.investments||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,
   category_options:data.category_options||F.BASE[workspace.kind],
   keywords:data.keywords||{income:{},expense:{}}};
  save();
@@ -477,6 +477,25 @@ function renderAllocationControls(container,data){
  });
  form.append(name,target,saved,saveGoal);goalPanel.append(form,el('p','tiny','Bir xil nom mavjud maqsadni yangilaydi. Maqsadlar balansga qo‘shilmaydi.'));
  container.append(goalPanel);
+ const inv=el('div','line');inv.append(el('h3','','📈 Investitsiyalar'));
+ const sums=data.investments.reduce((a,r)=>({principal:a.principal+r.principal,value:a.value+r.value}),{principal:0,value:0});
+ const gain=sums.value-sums.principal;
+ inv.append(line('Kiritilgan sarmoya',money(sums.principal)),line('Joriy qiymat',money(sums.value)),line('Foyda / zarar',(gain<0?'−':'+')+money(Math.abs(gain))));
+ const invForm=el('details');invForm.append(el('summary','strong','+ Investitsiya / tahrirlash'));
+ const invName=input('text','','Nomi: masalan, oltin'),principal=input('number','','Kiritilgan jami'),value=input('number','','Joriy qiymat');
+ invName.maxLength=60;principal.min='1';value.min='0';
+ for(const r of data.investments){
+  const g=r.value-r.principal;
+  inv.append(line(r.name,money(r.value),(g<0?'−':'+')+money(Math.abs(g))));
+  inv.append(button('Tahrirlash',()=>{invName.value=r.name;principal.value=r.principal;value.value=r.value;invForm.open=true;invName.focus();}));
+ }
+ const saveInv=button('✓ Investitsiyani saqlash',()=>{
+  const g={name:invName.value.trim(),principal:Number(principal.value),value:Number(value.value)};
+  if(!g.name||g.name.includes('|')||principal.value===''||value.value===''||!Number.isSafeInteger(g.principal)||g.principal<=0||!Number.isSafeInteger(g.value)||g.value<0||g.principal>99999999999999||g.value>99999999999999){alertMessage('Nom va summalarni tekshiring');return;}
+  doSave(saveInv,'investment_save',{investment:g});
+ });
+ invForm.append(invName,principal,value,saveInv);inv.append(invForm,el('p','tiny','Joriy qiymat qo‘lda yangilanadi. Bir xil nom avvalgi yozuvni yangilaydi. Bu summa balansga qo‘shilmaydi; bank yoki birja bilan bog‘lanmagan.'));
+ container.append(inv);
 }
 function renderBudgets(data){
  const dest=$('limits');dest.replaceChildren();

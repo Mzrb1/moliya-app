@@ -98,6 +98,7 @@ async function choose(uid,expanded=false){
   [{text:'💡 Moliyaviy murabbiy',callback_data:'help:coach'}],
   [{text:'❓ Yordam',callback_data:'help:chat'},{text:'↗ Ulashish',url:'https://t.me/share/url?url=https%3A%2F%2Ft.me%2FME_notes_bot&text=ME%20Notes%20%E2%80%94%20bepul%20moliyaviy%20kundalik'}]
  ];
+ keyboard.push([{text:'🎯 Kelajak',callback_data:'future:menu'}]);
  keyboard.push([{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}]);
  if(administrator.isAdmin(uid))keyboard.push([{text:'🛡 Admin boshqaruvi',callback_data:'adm:home'}]);
  if(expanded){
@@ -118,7 +119,7 @@ const aiEnabled=()=>false;
 const help='📒 ME Notes — tezkor yozuv\n\n25 ming taksi\ntushlik 35000\n+3 mln oylik\n\n'+
  '📋 Bir nechta xarajatni har qatorda yozing (20 tagacha):\nTushlik 98000\n18 ming yo‘lga\n\n'+
  '📁 /hisob — hisobni almashtirish\n📊 /hisobot yoki /hisobot 2026-10 — kerakli oy\n🧮 /taqsimot yoki /taqsimot 2026-10 — oylik reja\n'+
- '🌱 /jamgarma — jamg‘arma holati; /jamgarma 300000 — oylik jami tasdiq\n🎯 /maqsadlar — jamg‘arma maqsadlari\n'+
+ '🌱 /jamgarma — jamg‘arma holati; /jamgarma 300000 — oylik jami tasdiq\n🎯 /maqsadlar — jamg‘arma maqsadlari\n📈 /investitsiyalar — sarmoya va natija\n'+
  '🎯 /limit Transport 100000 — limit\n↩️ /bekor — oxirgi yozuvni avval ko‘rsatib, tasdiq bilan bekor qilish\n'+
  'ℹ️ /yordam — yordam\n'+
  '👥 /guruh — hamjamiyatga qo‘shilish\n🔔 /obuna — yangilik va reklama xabarnomalari\n'+
@@ -155,6 +156,11 @@ function salaryText(plan){
 }
 
 const budgetButton=()=>[{text:'🎯 Byudjet va jamg‘arma',web_app:{url:FINANCE_MINI_APP_URL+'?view=budget'}}];
+async function futureView(chat,uid,w){
+ const rows=await Savings.investments(db,uid,w.id),sum=Savings.investmentSummary(rows);
+ const msg='🎯 Kelajak — '+w.name+'\n\n📈 Investitsiyalar\nKiritilgan: '+F.money(sum.principal)+'\nJoriy qiymat: '+F.money(sum.value)+'\nFoyda/zarar: '+(sum.profit<0?'−':'+')+F.money(Math.abs(sum.profit))+'\n'+rows.map(r=>r.name+': '+F.money(r.principal)+' → '+F.money(r.value)).join('\n')+'\n\nQo‘shish yoki bir xil nom bilan yangilash: /investitsiya Oltin | 2000000 | 2200000\nQiymatlar qo‘lda kiritiladi. Bu bank o‘tkazmasi emas va balansga qo‘shilmaydi.';
+ await send(chat,msg,{reply_markup:{inline_keyboard:[[{text:'🌱 Jamg‘arma va maqsadlar',web_app:{url:FINANCE_MINI_APP_URL+'?view=budget'}}]]}});
+}
 async function savingsReminder(uid,w,plan){
  if(!plan?.savingsKey)return '';
  const p=Savings.progress(plan[plan.savingsKey],await Savings.read(db,uid,w.id,plan.month));
@@ -551,6 +557,15 @@ async function handleMessage(update){
  }
  if(command==='/hisob'){await send(chat_id,'Faol hisob: '+w.name+'\nHisobni tanlang yoki boshqaring:',{reply_markup:await choose(uid,true)});return;}
  if(command==='/yordam'||command==='/help'){await send(chat_id,help);return;}
+ if(command==='/kelajak'||command==='/investitsiyalar'||command==='/investitsiya'){
+  if(!w){await send(chat_id,'Faol hisob topilmadi.');return;}
+  if(command==='/investitsiya'){
+   const g=Savings.parseInvestment(text.slice(command.length).trim());
+   if(!g){await send(chat_id,'Misol: /investitsiya Oltin | 2000000 | 2200000\nNom | Kiritilgan jami | Joriy qiymat');return;}
+   if(!await Savings.saveInvestment(db,uid,w.id,g,update.update_id)){await send(chat_id,'Yozuv saqlanmadi: limit, eski so‘rov yoki hisob yopilgan.');return;}
+  }
+  await futureView(chat_id,uid,w);return;
+ }
  if(command==='/jamgarma'||command==='/maqsad'||command==='/maqsadlar'){
   const args=text.slice(text.indexOf(' ')>=0?text.indexOf(' '):text.length).trim();
   if(!w){await send(chat_id,'Faol hisob topilmadi.');return;}
@@ -737,6 +752,7 @@ async function handleCallback(update){
   return;
  }
  await api('answerCallbackQuery',{callback_query_id:cb.id});
+ if(cmd==='future:menu'){const w=await active(uid);if(w)await futureView(cb.message.chat.id,uid,w);return;}
  if(cmd==='help:coach'){await send(cb.message.chat.id,'💡 Moliyaviy tahlil uchun /murabbiy buyrug‘ini yuboring yoki Mini App → Hisobot → Moliyaviy murabbiy.');return;}
  if(cmd==='help:chat'){await send(cb.message.chat.id,help);return;}
  if(cmd==='help:accounts'){

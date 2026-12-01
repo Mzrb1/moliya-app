@@ -10,7 +10,7 @@ test('Each single-message receipt gets a specific callback button, not a slash c
  assert.match(code,/WHERE uid=\? AND id=\?/);
 });
 test('Multi-line confirmation has an exact message update callback',()=>{
- assert.match(bot,/reply_markup:undo\.listButton\(update\.update_id\)/);
+ assert.match(bot,/reply_markup:\{inline_keyboard:\[\.\.\.undo\.listButton\(update\.update_id\)\.inline_keyboard/);
  assert.match(code,/callback_data:'undo:list:'\+updateId/);
  assert.match(code,/mn_processed_lists WHERE uid=\? AND update_id=\?/);
 });

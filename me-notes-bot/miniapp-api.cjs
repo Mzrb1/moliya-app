@@ -185,18 +185,18 @@ function makeFinanceApi({db,botToken,ensure}){
   const transactions=rows.rows.map(r=>({id:String(r.id),kind:r.kind,category:String(r.category),amount:Number(r.amount),note:String(r.note||''),date:String(r.day)}));
   const budgets=Object.fromEntries(bs.rows.map(r=>[String(r.category),Number(r.limit_amount)]));
   const prefs=await preferences(w);
-  const [allocation_enabled,allocation_rules,savings_confirmed,goalRows]=await Promise.all([allocationEnabled(uid,w),allocationRules(uid,wid,month),Savings.read(db,uid,wid,month),Savings.goals(db,uid,wid)]);
+  const [allocation_enabled,allocation_rules,savings_confirmed,goalRows,investmentRows]=await Promise.all([allocationEnabled(uid,w),allocationRules(uid,wid,month),Savings.read(db,uid,wid,month),Savings.goals(db,uid,wid),Savings.investments(db,uid,wid)]);
   const shadow={kind:w.kind,allocation_enabled,allocation_rules,categories:prefs.categories,keywords:prefs.keywords,budgets:{[month]:budgets},transactions};
   const summary=F.summary(shadow,month);
   const closedAt=await closed(uid,wid,month);
   const plan=F.salaryAllocation(shadow,month);
   return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,more:false,
-    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled,allocation_rules,savings_confirmed,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
+    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled,allocation_rules,savings_confirmed,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
  }
  async function execute(uid,body){
   const opId=body?.op_id,wid=body?.workspace_id,action=body?.action;
   if(!validId(opId)||typeof wid!=='string'||wid.length>128)throw Error('Amal ID yoki hisob noto‘g‘ri');
-  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal'].includes(action))throw Error('Amal turi noto‘g‘ri');
+  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save'].includes(action))throw Error('Amal turi noto‘g‘ri');
   const previous=await db.execute({sql:'SELECT uid FROM mn_api_ops WHERE id=?',args:[opId]});
   if(previous.rows.length){
    if(previous.rows[0].uid!==uid)throw forbidden('Amal boshqa foydalanuvchiga tegishli');
@@ -241,7 +241,7 @@ function makeFinanceApi({db,botToken,ensure}){
      args:[uid,source,x.source_id,wid,transactionId]});
    }
    result={attempted:entries.length};
-  }else if(action==='allocation_rules'||action==='savings_confirm'||action==='savings_goal'){
+  }else if(action==='allocation_rules'||action==='savings_confirm'||action==='savings_goal'||action==='investment_save'){
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
    if(action==='allocation_rules'){
     if(body.month!==F.today().slice(0,7))throw Error('Taqsimotni faqat joriy oyda o‘zgartiring');
@@ -249,6 +249,12 @@ function makeFinanceApi({db,botToken,ensure}){
     const rules=F.validateAllocationRules(body.rules);
     if(Object.keys(rules.mapping).some(cat=>!prefs.categories.expense.includes(cat)))throw Error('Kategoriya topilmadi');
     steps.push({sql:'INSERT INTO mn_allocation_rules(uid,workspace_id,month,rules) VALUES(?,?,?,?) ON CONFLICT(uid,workspace_id,month) DO UPDATE SET rules=excluded.rules',args:[uid,wid,body.month,JSON.stringify(rules)]});
+   }else if(action==='investment_save'){
+    const g=body.investment&&Savings.parseInvestment([body.investment.name,body.investment.principal,body.investment.value].join('|'));
+    if(!g)throw Error('Investitsiya ma’lumoti noto‘g‘ri');
+    const list=await Savings.investments(db,uid,wid);
+    if(list.length>=20&&!list.some(x=>x.name===g.name))throw Error('20 ta investitsiya chegarasi');
+    steps.push(Savings.investmentStatement(uid,wid,g));
    }else if(action==='savings_confirm'){
     if(body.month!==F.today().slice(0,7))throw Error('Jamg‘armani faqat joriy oyda tahrirlang');
     await assertMonthWritable(uid,wid,body.month);
