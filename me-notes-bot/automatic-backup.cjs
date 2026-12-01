@@ -14,6 +14,7 @@ const TABLES=[
  ['mn_workspace_allocation',"SELECT workspace_id,uid,enabled,updated_at FROM mn_workspace_allocation WHERE uid=?"],
  ['mn_allocation_rules',"SELECT uid,workspace_id,month,rules FROM mn_allocation_rules WHERE uid=?"],
  ['mn_savings_confirmations',"SELECT uid,workspace_id,month,amount,update_id FROM mn_savings_confirmations WHERE uid=?"],
+ ['mn_investments',"SELECT uid,workspace_id,name,principal,value,update_id FROM mn_investments WHERE uid=?"],
  ['mn_savings_goals',"SELECT uid,workspace_id,name,target,saved,update_id FROM mn_savings_goals WHERE uid=?"],
  ['mn_extra_categories',"SELECT x.workspace_id,x.kind,x.name FROM mn_extra_categories x JOIN mn_workspaces w ON w.id=x.workspace_id WHERE w.uid=?"],
  ['mn_keyword_aliases',"SELECT x.workspace_id,x.kind,x.category,x.word FROM mn_keyword_aliases x JOIN mn_workspaces w ON w.id=x.workspace_id WHERE w.uid=?"],
