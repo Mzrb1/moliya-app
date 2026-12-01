@@ -260,6 +260,41 @@ function expenseBucket(t,w){
  }
  return w?.kind==='business'?'biznes':'rozgor';
 }
+// Wallet history uses the allocation rules effective in each recorded month.
+// Confirmed savings are a separate series, not an additional expense.
+function walletBucket(w,t){
+ const rules=w.allocation_rules?validateAllocationRules(w.allocation_rules):null;
+ return rules?allocationBucket(w,t,rules):expenseBucket(t,w);
+}
+function walletMonth(w,month,confirmed=0){
+ const plan=salaryAllocation(w,month),rules=w.allocation_rules?validateAllocationRules(w.allocation_rules):defaultAllocationRules();
+ const result=rules.buckets.map(b=>({id:b.id,label:b.label,planned:plan?Number(plan[b.id]||0):0,expense:0,confirmed:0,month}));
+ const byId=new Map(result.map(b=>[b.id,b]));
+ for(const t of w.transactions||[]){
+  if(t.kind!=='expense'||t.date.slice(0,7)!==month)continue;
+  const b=byId.get(walletBucket(w,t));if(b)b.expense+=Number(t.amount);
+ }
+ if(rules.savings&&byId.has(rules.savings))byId.get(rules.savings).confirmed=Number(confirmed)||0;
+ return result.map(b=>({...b,savings:b.id===rules.savings,paid:b.id===rules.savings?b.confirmed:b.expense,remaining:b.planned-(b.id===rules.savings?b.confirmed:b.expense)}));
+}
+function walletHistory(w,selected,transactions,ruleRows,confirmationRows){
+ const months=new Map(), confirmations=new Map(confirmationRows.map(r=>[String(r.month),Number(r.amount)]));
+ for(const t of transactions){const m=t.date.slice(0,7);if(m>selected)continue;if(!months.has(m))months.set(m,[]);months.get(m).push(t);}
+ for(const m of confirmations.keys())if(m<=selected&&!months.has(m))months.set(m,[]);
+ const rules=[...ruleRows].sort((a,b)=>String(a.month).localeCompare(String(b.month)));
+ const out=Object.create(null);
+ for(const [month,rows] of [...months.entries()].sort((a,b)=>a[0].localeCompare(b[0]))){
+  const rule=rules.filter(r=>r.month<=month).at(-1)?.rules||null;
+  const shadow={...w,allocation_rules:rule,transactions:rows,budgets:{}};
+  for(const b of walletMonth(shadow,month,confirmations.get(month)||0)){
+   if(!b.expense&&!b.confirmed)continue;
+   const history=out[b.id]??={id:b.id,label:b.label,totalExpense:0,totalConfirmed:0,months:[]};
+   history.label=b.label;history.totalExpense+=b.expense;history.totalConfirmed+=b.confirmed;
+   history.months.push({month,expense:b.expense,confirmed:b.confirmed});
+  }
+ }
+ return Object.values(out);
+}
 function salaryAllocation(w,month){
  if(!validMonth(month))throw Error('Oy noto‘g‘ri');
  if(!allocationEnabled(w))return null;
@@ -428,5 +463,5 @@ function validate(raw){
  return result;
 }
 function csv(w){const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[['Sana','Hisob','Turi','Kategoriya','Summa','Izoh'],...w.transactions.map(t=>[t.date,w.name,t.kind==='income'?'Daromad':'Xarajat',t.category,t.amount,t.note])].map(r=>r.map(quote).join(';')).join('\r\n');}
-return {KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
+return {KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
 });

@@ -172,6 +172,16 @@ function makeFinanceApi({db,botToken,ensure}){
   return {workspaces:activeList,archived:archivedList,
     active:activeList.some(w=>w.id===requested)?requested:(activeList[0]?.id||null)};
  }
+ async function walletHistory(uid,wid,month){
+  const w=await owned(uid,wid);
+  if(!validMonth(month))throw Error('Hisobot oyi noto‘g‘ri');
+  const [tx,ruleRows,confirmations]=await db.batch([
+   {sql:"SELECT substr(day,1,7) AS month,category,note,SUM(amount) AS amount FROM mn_transactions WHERE uid=? AND workspace_id=? AND kind='expense' AND day<? GROUP BY substr(day,1,7),category,note",args:[uid,wid,month+'-01']},
+   {sql:'SELECT month,rules FROM mn_allocation_rules WHERE uid=? AND workspace_id=? AND month<=? ORDER BY month',args:[uid,wid,month]},
+   {sql:'SELECT month,amount FROM mn_savings_confirmations WHERE uid=? AND workspace_id=? AND month<? ORDER BY month',args:[uid,wid,month]}
+  ],'read');
+  return F.walletHistory({kind:w.kind,allocation_enabled:true,categories:(await preferences(w)).categories},month,tx.rows.map(t=>({kind:'expense',category:String(t.category),note:String(t.note||''),amount:Number(t.amount),date:String(t.month)+'-01'})),ruleRows.rows.map(r=>({month:String(r.month),rules:F.validateAllocationRules(JSON.parse(r.rules))})),confirmations.rows);
+ }
  async function ledger(uid,wid,month){
   const w=await owned(uid,wid);
   if(!validMonth(month))throw Error('Hisobot oyi noto‘g‘ri');
@@ -190,8 +200,9 @@ function makeFinanceApi({db,botToken,ensure}){
   const summary=F.summary(shadow,month);
   const closedAt=await closed(uid,wid,month);
   const plan=F.salaryAllocation(shadow,month);
+  const wallet_history=await walletHistory(uid,wid,month);
   return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,more:false,opening_confirmation:{has_history:!!Number(prior.rows[0].has_history),confirmed:prior.rows[0].confirmed===null?null:Number(prior.rows[0].confirmed)},
-    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled,allocation_rules,savings_confirmed,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
+    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
  }
  async function execute(uid,body){
   const opId=body?.op_id,wid=body?.workspace_id,action=body?.action;
@@ -547,6 +558,6 @@ function makeFinanceApi({db,botToken,ensure}){
    json(res,404,{ok:false,error:'API topilmadi'},headers);return true;
   }catch(e){respondError(res,e,headers);return true;}
  }
- return {init,handle,ledger,execute,preferences,allocationRules,monthHistory,exportMonth,closed,resetBackup,workspaces};
+ return {init,handle,ledger,execute,preferences,allocationRules,walletHistory,monthHistory,exportMonth,closed,resetBackup,workspaces};
 }
 module.exports={makeFinanceApi,prepareEntries,updateId,ORIGIN};

@@ -90,7 +90,7 @@ function compute(){
  const allocationRules=snapshot.allocation_rules||null;
  const shadow={kind:w.kind,allocation_rules:allocationRules,allocation_enabled:allocationEnabled,categories:prefs.categories,keywords:prefs.keywords,transactions:items,budgets:{[state.month]:budgets}};
  const summary=F.summary(shadow,state.month);
- return {items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),savingsGoals:snapshot.savings_goals||[],investments:snapshot.investments||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
+ return {items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),walletHistory:snapshot.wallet_history||[],wallets:F.walletMonth(shadow,state.month,Number(snapshot.savings_confirmed||0)),savingsGoals:snapshot.savings_goals||[],investments:snapshot.investments||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
 }
 function noteStatus(text){
  $('sync-status').textContent=text||((state.connecting?'⏳ Serverga ulanmoqda…':state.online?'🟢 Telegram bilan ulangan':'🟠 Offline / ulanmagan')+
@@ -203,7 +203,7 @@ async function fetchLedger(){
  // Pin an asynchronous response to the requested account and month, not the
  // account/month currently selected when it eventually arrives.
  if(data.workspace?.id!==wid||data.month!==month)throw Error('Serverdan boshqa oy yoki hisob kelgan');
- state.base[wid+'|'+month]={transactions:data.transactions,budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,savings_goals:data.savings_goals||[],investments:data.investments||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,opening_confirmation:data.opening_confirmation||null,
+ state.base[wid+'|'+month]={transactions:data.transactions,budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,wallet_history:data.wallet_history||[],savings_goals:data.savings_goals||[],investments:data.investments||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,opening_confirmation:data.opening_confirmation||null,
   category_options:data.category_options||F.BASE[workspace.kind],
   keywords:data.keywords||{income:{},expense:{}}};
  save();
@@ -337,6 +337,21 @@ function displayRows(target,items,limit=100,closedAt=false){
  }
  if(items.length>limit)dest.append(el('p','tiny','Faqat so‘nggi '+limit+' ta yozuv ko‘rsatildi.'));
 }
+function walletCard(data,b,compact=false){
+ const past=data.walletHistory.find(x=>x.id===b.id),prior=b.savings?(past?.totalConfirmed||0):(past?.totalExpense||0);
+ const box=el('details','line');box.append(el('summary','strong',b.label+' · '+money(b.remaining)+' qoldiq'));
+ box.append(line('Oylik reja',money(b.planned)),line(b.savings?'Haqiqatan ajratildi':'To‘landi',money(b.paid)),line('Oylik qoldiq',money(b.remaining)));
+ if(b.savings&&b.expense)box.append(line('Alohida xarajat yozuvlari',money(b.expense)));
+ const bar=el('div','bar'),fill=el('div','bar-fill'+(b.remaining<0?' over':''));fill.style.width=(b.planned>0?Math.max(0,Math.min(100,b.paid/b.planned*100)):0)+'%';bar.append(fill);box.append(bar);
+ box.append(line('Oldingi oylar jami',money(prior)),line(b.savings?'Jami tasdiqlangan jamg‘arma':'Jami sarflangan',money(prior+b.paid)));
+ if(!compact){
+  const hist=el('details');hist.append(el('summary','strong','📊 Oylik tarix'));
+  for(const r of past?.months||[])hist.append(line(r.month,money(b.savings?r.confirmed:r.expense)));
+  hist.append(line(b.month,money(b.paid)),el('p','tiny','Tarixiy jami, joriy bank balansi emas.'));
+  box.append(hist);
+ }
+ return box;
+}
 function renderPlan(data){
  const container=$('allocation');container.replaceChildren();
  const enabled=data.allocationEnabled,btn=$('allocation-toggle');
@@ -363,6 +378,7 @@ function renderPlan(data){
   'Oylik kiritish uchun Asosiy sahifada «+4 mln oylik» deb yozing.';
  if(!p){
   if(!enabled)return;
+  for(const b of data.wallets)container.append(walletCard(data,b));
   renderAllocationControls(container,data);
   if(editableSalary){
    const fix=el('button','btn alt','💰 Oylik deb to‘g‘rilash');
@@ -385,7 +401,7 @@ function renderPlan(data){
   return;
  }
  container.append(el('div','value',money(p.salary)));
- for(const [field,label] of (data.plan.buckets||F.SALARY_BUCKETS)){container.append(line(label,money(p[field])));const usage=p.walletUsage?.[field];if(usage)container.append(el('div','tiny','Sarflandi: '+money(usage.spent)+' · Qoldiq: '+money(usage.remaining)));}
+ for(const b of data.wallets)container.append(walletCard(data,b));
  if(maybeSalary.length){const fix=el('button','btn alt',editableSalary?'⚠️ Avans/maoshni kirimga to‘g‘rilash':'⚠️ Avans yoki maosh yozuvini tekshirish');fix.type='button';fix.onclick=()=>{if(!editableSalary){chooseView('records');return;}if(!confirm('«'+editableSalary.note+'» '+money(editableSalary.amount)+' yozuvini daromadga o‘zgartirasizmi? Yangi yozuv qo‘shilmaydi.'))return;try{enqueue({action:'edit',transaction_id:editableSalary.id,entry:{kind:'income',category:'Maosh',amount:editableSalary.amount,note:editableSalary.note,date:editableSalary.date}});alertMessage('Kirim to‘g‘rilandi. Taqsimot yangilandi.',true);}catch(e){alertMessage(e.message);}};container.append(fix);}
  if(p.hardShortfall>0)container.append(el('div','notice','⚠️ Qat’iy limitlar uchun '+money(p.hardShortfall)+' yetishmaydi. Qat’iy limitlar avtomatik kamaytirilmaydi.'));
  if(p.leisureShortfall>0)container.append(el('div','notice','⚠️ Dam olish limitiga '+money(p.leisureShortfall)+' yetishmaydi.'));
@@ -446,6 +462,7 @@ function renderAllocationControls(container,data){
  settings.append(rows,add,el('div','tiny','Jamg‘arma uchun asosiy bo‘lim'),savings,mapping,saveBtn);
  container.append(settings);
  const p=data.plan,planned=p?.savingsKey?Number(p[p.savingsKey]):null,actual=data.savingsConfirmed;
+ const history=data.walletHistory.reduce((n,r)=>n+r.totalConfirmed,0);
  const panel=el('div','line');panel.append(el('h3','','🌱 Jamg‘arma'),line('Reja',planned===null?'Belgilanmagan':money(planned)),line('Tasdiqlangan',money(actual)));
  if(planned!==null){
   panel.append(line('Qolgan reja',money(Math.max(0,planned-actual))));
@@ -458,6 +475,7 @@ function renderAllocationControls(container,data){
   if(actualInput.value===''||!Number.isSafeInteger(n)||n<0||n>99999999999999){alertMessage('To‘g‘ri jami summani kiriting');return;}
   doSave(confirmBtn,'savings_confirm',{month:state.month,amount:n});
  },!writable);
+ panel.append(line('Oldingi oylar tasdiqlangan',money(history)),line('Jami tasdiqlangan',money(history+actual)));
  panel.append(el('p','tiny','Shu oy haqiqatda ajratgan jami pul. Bankka o‘tkazma yoki qo‘shimcha xarajat emas.'),actualInput,confirmBtn);
  container.append(panel);
  const goalPanel=el('div','line');goalPanel.append(el('h3','','🎯 Moliyaviy maqsadlar'));
@@ -941,15 +959,11 @@ function render(){
  renderPlan(data);renderBudgets(data);
  const homePlan=$('home-allocation');homePlan.replaceChildren();
  if(!knownLedger)homePlan.textContent='Hisob yuklanmoqda…';
- else if(!data.plan)homePlan.textContent=data.allocationEnabled?'Kirim kiritilgach taqsimot ko‘rinadi.':'Bu hisobda taqsimot o‘chiq.';
+ else if(!data.allocationEnabled)homePlan.textContent='Bu hisobda taqsimot o‘chiq.';
  else {
-  for(const [field,label] of (data.plan.buckets||F.SALARY_BUCKETS)){
-   const usage=data.plan.walletUsage?.[field],planned=data.plan[field],row=el('div','line');
-   row.append(line(label,money(planned)));
-   if(usage){row.append(el('div','tiny','Qoldiq: '+money(usage.remaining)));const bar=el('div','bar'),fill=el('div','bar-fill'+(usage.spent>planned?' over':''));fill.style.width=(planned>0?Math.max(0,Math.min(100,usage.spent/planned*100)):0)+'%';bar.append(fill);row.append(bar);}
-   homePlan.append(row);
-  }
+  for(const b of data.wallets)homePlan.append(walletCard(data,b,true));
  }
+
 
  const snap=cached(),opening=snap?.opening_confirmation;
  if(quickIsCurrent&&opening&&(opening.has_history||opening.confirmed!==null)){
