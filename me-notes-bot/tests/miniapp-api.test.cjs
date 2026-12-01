@@ -522,3 +522,20 @@ test('Opening confirmation is a balance checkpoint, not new income or a duplicat
  assert.equal((await api.ledger('111',w,next)).totals.opening_balance,4260000);assert.equal((await api.ledger('111',w,prev)).totals.closing_balance,750000);
  await assert.rejects(()=>api.execute('111',{...op,op_id:'opening_invalid_test_1',month:prev}));db.close();
 });
+
+test('Wallet history uses confirmed monthly savings and does not change income or duplicate expense',async()=>{
+ const {db,api}=await freshDb(),w='personal-111';
+ await api.execute('111',{op_id:'wallet_history_income_01',workspace_id:w,action:'add',entry:{kind:'income',amount:4000000,date:'2026-11-01',category:'Maosh',note:'oylik'}});
+ await api.execute('111',{op_id:'wallet_history_expense_01',workspace_id:w,action:'add',entry:{kind:'expense',amount:25000,date:'2026-11-02',category:'Transport',note:'taksi'}});
+ await db.execute({sql:'INSERT INTO mn_savings_confirmations(uid,workspace_id,month,amount,update_id) VALUES(?,?,?,?,?)',args:['111',w,'2026-11',200000,1]});
+ await db.execute({sql:'INSERT INTO mn_savings_confirmations(uid,workspace_id,month,amount,update_id) VALUES(?,?,?,?,?)',args:['111',w,'2026-12',300000,2]});
+ const dec=await api.ledger('111',w,'2026-12');
+ assert.equal(dec.savings_confirmed,300000);
+ assert.equal(dec.wallet_history.find(b=>b.id==='kelajak').totalConfirmed,200000);
+ assert.equal(dec.wallet_history.find(b=>b.id==='rozgor').totalExpense,25000);
+ assert.equal(dec.totals.income,0);assert.equal(dec.totals.expense,0);
+ assert.equal((await api.ledger('111',w,'2026-11')).wallet_history.length,0);
+ const other=(await api.execute('111',{op_id:'wallet_history_other_01',workspace_id:w,action:'new_workspace',new_kind:'family',name:'Wallet other'})).workspace_id;
+ assert.deepEqual((await api.ledger('111',other,'2026-12')).wallet_history,[]);
+ db.close();
+});
