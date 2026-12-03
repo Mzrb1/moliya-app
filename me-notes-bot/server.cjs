@@ -6,6 +6,7 @@ const http=require('node:http');
 const {randomUUID,timingSafeEqual}=require('node:crypto');
 const {createClient}=require('@libsql/client');
 const F=require('../me-notes-sahifalab/finance-core.js');
+const Debt=require('./debts.cjs');
 const {listLineUpdateId,listRangeForId}=require('./list-utils.cjs');
 const undo=require('./entry-undo.cjs');
 const {makeFinanceApi}=require('./miniapp-api.cjs');
@@ -139,7 +140,7 @@ async function monthlySalaryPlan(uid,w,range=thisMonth()){
  const hard=Object.fromEntries(b.rows.map(row=>[row.category,Number(row.limit_amount)]));
  const prefs=await financeApi.preferences(w);
  const settings=await db.execute({sql:'SELECT enabled FROM mn_workspace_allocation WHERE workspace_id=? AND uid=?',args:[w.id,uid]});
- const temp={kind:w.kind,allocation_rules:await financeApi.allocationRules(uid,w.id,range),allocation_enabled:settings.rows.length?Number(settings.rows[0].enabled)===1:w.kind==='personal',categories:prefs.categories,keywords:prefs.keywords,transactions:q.rows.map(row=>({kind:String(row.kind),category:String(row.category),note:String(row.note||''),amount:Number(row.amount),date:String(row.day)})),budgets:{[range]:hard}};
+ const temp={debts:await Debt.list(db,uid,w.id,range),kind:w.kind,allocation_rules:await financeApi.allocationRules(uid,w.id,range),allocation_enabled:settings.rows.length?Number(settings.rows[0].enabled)===1:w.kind==='personal',categories:prefs.categories,keywords:prefs.keywords,transactions:q.rows.map(row=>({kind:String(row.kind),category:String(row.category),note:String(row.note||''),amount:Number(row.amount),date:String(row.day)})),budgets:{[range]:hard}};
  return F.salaryAllocation(temp,range);
 }
 function salaryText(plan){
@@ -150,6 +151,7 @@ function salaryText(plan){
   text+='\n'+label+': '+f(plan[key]);
   const usage=plan.walletUsage?.[key];if(usage)text+=' · sarflandi: '+f(usage.spent)+' · qoldiq: '+f(usage.remaining);
  }
+ if(plan.debt?.shortfall>0)text+='\n⚠️ Qarz uchun '+f(plan.debt.shortfall)+' yetishmaydi.';
  if(plan.hardShortfall>0)text+='\n⚠️ Qat’iy limitlarga '+f(plan.hardShortfall)+' YETMAYDI. Qat’iy limitlar o‘zgarmadi.\n';
  if(plan.leisureShortfall>0)text+='\n⚠️ Dam olish qat’iy limitiga '+f(plan.leisureShortfall)+' YETMAYDI.\n';
  return text+'\nBu haqiqiy pul o‘tkazmasi yoki qo‘shimcha xarajat emas. Yangi Yagona moliya Mini App ushbu Turso hisobi bilan birga ishlaydi.';
@@ -164,7 +166,7 @@ async function futureView(chat,uid,w){
 async function walletText(uid,w,month){
  const ledger=await financeApi.ledger(uid,w.id,month);
  if(!ledger.allocation_enabled)return 'Bu hisobda avtomatik taqsimot o‘chiq. Mini App → Byudjet.';
- const shadow={kind:w.kind,allocation_rules:ledger.allocation_rules,allocation_enabled:true,categories:ledger.category_options,transactions:ledger.transactions,budgets:{[month]:ledger.budgets}};
+ const shadow={debts:ledger.debts,kind:w.kind,allocation_rules:ledger.allocation_rules,allocation_enabled:true,categories:ledger.category_options,transactions:ledger.transactions,budgets:{[month]:ledger.budgets}};
  const current=F.walletMonth(shadow,month,ledger.savings_confirmed);
  const past=new Map(ledger.wallet_history.map(b=>[b.id,b]));
  let msg='👛 Hamyonlar — '+w.name+' · '+month;
@@ -392,7 +394,7 @@ async function confirmVoice(uid,cb,cmd){
 }
 async function openingPrompt(chat,uid,w,force=false){
  if(!w)return;
- const month=thisMonth(),info=await Savings.openingInfo(db,uid,w.id,month);
+ const month=thisMonth(),info=await Savings.openingInfo(db,uid,w.id,month,true);
  if(!force&&(!Number(info.has_history)||info.confirmed!==null))return;
  if(force){
   await send(chat,'📅 '+month+' · '+w.name+'\nBoshlang‘ich qoldiq: '+F.money(Number(info.net))+(info.confirmed!==null?' (tasdiqlangan)':' (hisobiy)')+'\nHaqiqiy oy boshidagi qoldiqni yozing: /qoldiq 750000. Bu yangi daromad emas.');return;
@@ -649,6 +651,7 @@ async function handleMessage(update){
   const comparison=F.reportComparison({expense:ledger.totals.expense,budgets:ledger.categories});
   const f=F.money;
   let heading='📊 '+w.name+' — '+month+(ledger.closed_at?' · Yopilgan arxiv':month<thisMonth()?' · O‘tgan oy arxivi':'')+'\n➕ Daromad: '+f(ledger.totals.income)+'\n➖ Xarajat: '+f(ledger.totals.expense)+'\n📌 Hisobiy farq: '+f(ledger.totals.net)+'\n(Bankdagi haqiqiy qoldiq emas)';
+  heading+='\nQarz kirimi: '+f(ledger.debt_cash.received)+' · Qarz to‘lovi: '+f(ledger.debt_cash.paid);
   heading+='\nOydan oldingi hisobiy qoldiq: '+f(ledger.totals.opening_balance)+'\nOy oxiridagi hisobiy qoldiq: '+f(ledger.totals.closing_balance)+'\nOldingi qoldiq daromadga qo‘shilmaydi.';
   if(comparison.hasPlan)heading+='\n\nReja: '+f(comparison.plannedTotal)+'\nLimitli xarajat: '+f(comparison.plannedSpent)+'\nLimitdan oshgan: '+f(comparison.over);
   else heading+='\n\nBu oyga limit belgilanmagan.';
@@ -688,6 +691,22 @@ async function handleMessage(update){
   if(!cat||!parsed){await send(chat_id,'Kategoriya yoki summa noto‘g‘ri. /limit Transport 100000');return;}
   await db.execute({sql:'INSERT INTO mn_budgets(workspace_id,month,category,limit_amount) VALUES(?,?,?,?) ON CONFLICT(workspace_id,month,category) DO UPDATE SET limit_amount=excluded.limit_amount',args:[w.id,thisMonth(),cat,parsed.amount]});
   await send(chat_id,'🎯 '+cat+' uchun limit: '+F.money(parsed.amount));return;
+ }
+ if(command==='/qarzlar'||command==='/qarz'||command==='/qarz_tolash'||/qarz\s+oldim/i.test(text)){
+  try{
+   if(command==='/qarzlar'){
+    const rows=await Debt.list(db,uid,w.id,thisMonth()),d=F.debtMonth(rows,thisMonth());
+    await send(chat_id,('💳 Qarzdorlik — '+w.name+'\n'+(d.active.length?d.active.map(x=>x.name+' · '+F.money(x.remaining)+' qoldi · reja '+F.money(x.due)+' · to‘landi '+F.money(x.paid)+'\nID: '+x.id).join('\n\n'):'Faol qarz yo‘q.')+'\n\n/qarz Ali | 6000000 | 12\n/qarz_tolash ID 500000\nQarz kirimi daromad emas; asosiy qarz to‘lovi oddiy xarajat emas.').slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;
+   }
+   let body,action='debt_create';
+   if(command==='/qarz_tolash'){const [,id,amount]=text.split(/\s+/);body={debt_id:id,amount:Number(amount)};action='debt_payment';}
+   else if(command==='/qarz'){const [name,amount,months]=text.replace(/^\/qarz(?:@\w+)?\s*/i,'').split('|').map(x=>x.trim());body={name,amount:Number(amount),months:months?Number(months):null};}
+   else body=Debt.parse(text);
+   if(!body||body.invalid){await send(chat_id,'Misol: Alidan 6 mln qarz oldim yoki /qarz Ali | 6000000 | 12');return;}
+   const result=await financeApi.execute(uid,{...body,op_id:'debt:'+uid+':'+update.update_id,workspace_id:w.id,action,month:thisMonth()});
+   if(result.already)return;
+   await send(chat_id,(action==='debt_create'?'✅ Qarz saqlandi · '+result.months+' oy':'✅ Qarz to‘lovi saqlandi')+'\nQarz amali pul qoldig‘ida hisoblandi. /qarzlar',{reply_markup:{inline_keyboard:[budgetButton()]}});
+  }catch(e){await send(chat_id,'⚠️ '+String(e.message).slice(0,180));}return;
  }
  if(command.startsWith('/')){await send(chat_id,'Buyruq topilmadi. /yordam');return;}
  if(await saveTelegramList(update,uid,w,chat_id,text))return;

@@ -1,6 +1,7 @@
 'use strict';
 const {createHash,randomUUID}=require('node:crypto');
 const F=require('../me-notes-sahifalab/finance-core.js');
+const Debt=require('./debts.cjs');
 const {validateInitData}=require('./miniapp-auth.cjs');
 const {closedMonthPermitted,monthOfDay,monthRange}=require('./month-guard.cjs');
 const early=require('./early-access.cjs');
@@ -71,6 +72,7 @@ function makeFinanceApi({db,botToken,ensure}){
  ],'write');
   await db.execute('CREATE TABLE IF NOT EXISTS mn_allocation_rules(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,rules TEXT NOT NULL,PRIMARY KEY(uid,workspace_id,month))');
   await Savings.init(db);
+  await Debt.init(db);
   await early.initEarlyAccess(db);
   await backup.init(db);
   await admin.init(db);
@@ -143,7 +145,7 @@ function makeFinanceApi({db,botToken,ensure}){
   const transactions=rows.rows.map(x=>({id:String(x.id),kind:x.kind,category:String(x.category),amount:Number(x.amount),note:String(x.note||''),date:String(x.day)}));
   const totals=transactions.reduce((acc,x)=>{acc[x.kind]+=x.amount;return acc;},{income:0,expense:0});
   return {format:'me-notes-finance-month-v1',exported_at:new Date().toISOString(),workspace:{id:w.id,kind:w.kind,name:w.name},
-   month,closed_at:await closed(uid,wid,month),transactions,
+   month,closed_at:await closed(uid,wid,month),transactions,debts:await Debt.list(db,uid,wid,month),
    budgets:Object.fromEntries(budgets.rows.map(x=>[String(x.category),Number(x.limit_amount)])),totals};
  }
  async function resetBackup(uid,wid,month){
@@ -189,25 +191,26 @@ function makeFinanceApi({db,botToken,ensure}){
   const [rows,bs,prior]=await db.batch([
    {sql:'SELECT id,kind,category,amount,note,day FROM mn_transactions WHERE uid=? AND workspace_id=? AND day>=? AND day<? ORDER BY day DESC,rowid DESC LIMIT 10001',args:[uid,wid,month+'-01',nextMonth(month)+'-01']},
    {sql:'SELECT category,limit_amount FROM mn_budgets WHERE workspace_id=? AND month=?',args:[wid,month]},
-   Savings.openingQuery(uid,wid,month)
+   Savings.openingQuery(uid,wid,month,true)
   ],'read');
   if(rows.rows.length>10000)throw Error('Oylik hisobot uchun 10 000 tadan ortiq yozuv bor. Hisob noto‘g‘ri chiqmasligi uchun bu oy bo‘laklab tekshirilishi kerak.');
   const transactions=rows.rows.map(r=>({id:String(r.id),kind:r.kind,category:String(r.category),amount:Number(r.amount),note:String(r.note||''),date:String(r.day)}));
   const budgets=Object.fromEntries(bs.rows.map(r=>[String(r.category),Number(r.limit_amount)]));
   const prefs=await preferences(w);
   const [allocation_enabled,allocation_rules,savings_confirmed,goalRows,investmentRows]=await Promise.all([allocationEnabled(uid,w),allocationRules(uid,wid,month),Savings.read(db,uid,wid,month),Savings.goals(db,uid,wid),Savings.investments(db,uid,wid)]);
-  const shadow={kind:w.kind,allocation_enabled,allocation_rules,categories:prefs.categories,keywords:prefs.keywords,budgets:{[month]:budgets},transactions};
-  const summary=F.summary(shadow,month);
+  const debts=await Debt.list(db,uid,wid,month);
+  const shadow={kind:w.kind,allocation_enabled,allocation_rules,categories:prefs.categories,keywords:prefs.keywords,budgets:{[month]:budgets},transactions,debts};
+  const summary=F.summary(shadow,month),debt_cash=F.debtCash(debts,month);
   const closedAt=await closed(uid,wid,month);
   const plan=F.salaryAllocation(shadow,month);
   const wallet_history=await walletHistory(uid,wid,month);
-  return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,more:false,opening_confirmation:{has_history:!!Number(prior.rows[0].has_history),confirmed:prior.rows[0].confirmed===null?null:Number(prior.rows[0].confirmed)},
-    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
+  return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,debts,debt_cash,more:false,opening_confirmation:{has_history:!!Number(prior.rows[0].has_history),confirmed:prior.rows[0].confirmed===null?null:Number(prior.rows[0].confirmed)},
+    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net+debt_cash.received-debt_cash.paid},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
  }
  async function execute(uid,body){
   const opId=body?.op_id,wid=body?.workspace_id,action=body?.action;
   if(!validId(opId)||typeof wid!=='string'||wid.length>128)throw Error('Amal ID yoki hisob noto‘g‘ri');
-  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm'].includes(action))throw Error('Amal turi noto‘g‘ri');
+  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment'].includes(action))throw Error('Amal turi noto‘g‘ri');
   const previous=await db.execute({sql:'SELECT uid FROM mn_api_ops WHERE id=?',args:[opId]});
   if(previous.rows.length){
    if(previous.rows[0].uid!==uid)throw forbidden('Amal boshqa foydalanuvchiga tegishli');
@@ -217,7 +220,16 @@ function makeFinanceApi({db,botToken,ensure}){
   const prefs=await preferences(w);
   const temp={kind:w.kind,categories:prefs.categories,keywords:prefs.keywords};
   let result={};
-  if(action==='opening_confirm'){
+  if(action==='debt_create'||action==='debt_payment'){
+   const month=F.today().slice(0,7);if(body.month!==month)throw Error('Qarz amali faqat joriy oyda');
+   await assertMonthWritable(uid,wid,month);
+   steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
+   if(action==='debt_create'){
+    const data=await ledger(uid,wid,month),p=data.plan;
+    const available=p? (p.buckets||[]).filter(([id])=>!['ehson','kelajak','oyin','qarz'].includes(id)).reduce((s,[id])=>s+Number(p[id]||0),0):0;
+    const d=Debt.create(uid,wid,body,month,available);steps.push(d.statement);result={debt_id:d.id,months:d.months,capacity:d.capacity};
+   }else steps.push(Debt.payment(uid,wid,body,month));
+  }else if(action==='opening_confirm'){
    if(body.month!==F.today().slice(0,7))throw Error('Faqat joriy oy qoldig‘i tahrirlanadi');
    await assertMonthWritable(uid,wid,body.month);
    const n=Savings.openingAmount(body.amount);if(n===null)throw Error('Qoldiq noto‘g‘ri');
@@ -356,6 +368,7 @@ function makeFinanceApi({db,botToken,ensure}){
    const month=body.month,includeBudgets=body.include_budgets;
    if(!validMonth(month)||body.confirm!=='TOZALA'||typeof includeBudgets!=='boolean')throw Error('Tozalash ma’lumotlari yoki tasdiq noto‘g‘ri');
    await assertMonthWritable(uid,wid,month);
+   if((await Debt.list(db,uid,wid,month)).some(d=>d.start_month===month||d.paid_month>0))throw Error('Bu oyda qarz amallari mavjud. Qarz tarixini asrash uchun tozalash bloklandi.');
    if(await resetBackup(uid,wid,month))throw Error('Bu oyda oldingi tozalash zaxirasi mavjud. Yangi tozalashdan oldin uni qayta tiklang');
    const {start,end}=monthRange(month);
    const [r,bs]=await Promise.all([

@@ -9,6 +9,8 @@ const TABLES=[
  ['mn_early_access',"SELECT uid,first_seen,free_forever,reason FROM mn_early_access WHERE uid=?"],
  ['mn_workspaces',"SELECT id,uid,kind,name,created FROM mn_workspaces WHERE uid=?"],
  ['mn_workspace_archive',"SELECT a.workspace_id,a.uid,a.archived_at FROM mn_workspace_archive a WHERE a.uid=?"],
+ ['mn_debts',"SELECT id,uid,workspace_id,name,principal,months,start_month FROM mn_debts WHERE uid=?"],
+ ['mn_debt_payments',"SELECT id,uid,workspace_id,debt_id,amount,month FROM mn_debt_payments WHERE uid=?"],
  ['mn_transactions',"SELECT id,uid,workspace_id,update_id,kind,category,amount,note,day,created FROM mn_transactions WHERE uid=?"],
  ['mn_budgets',"SELECT b.workspace_id,b.month,b.category,b.limit_amount FROM mn_budgets b JOIN mn_workspaces w ON w.id=b.workspace_id WHERE w.uid=?"],
  ['mn_workspace_allocation',"SELECT workspace_id,uid,enabled,updated_at FROM mn_workspace_allocation WHERE uid=?"],

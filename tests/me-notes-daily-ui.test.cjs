@@ -108,5 +108,5 @@ test('Balance chart includes positive closing balance and never fabricates negat
  assert.equal(many.total,1500);
  assert.equal(many.groups.length,9);
  assert.equal(many.groups.at(-1)[1],300);
- assert.match(controller,/renderExpenseDonut\(host,entries,known\?opening\+data\.summary\.net:null\)/);
+ assert.match(controller,/renderExpenseDonut\(host,entries,known\?opening\+data\.summary\.net\+cashDelta:null\)/);
 });

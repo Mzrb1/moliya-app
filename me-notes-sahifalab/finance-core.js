@@ -230,12 +230,56 @@ function allocationBucket(w,t,rules){
  const legacy=expenseBucket(t,w);
  return rules.buckets.some(b=>b.id===legacy)?legacy:(rules.buckets.find(b=>b.id==='rozgor')||rules.buckets[0]).id;
 }
+// Debt schedules are fixed at confirmation; income changes only the funded amount.
+function debtMonths(principal,available){
+ if(!Number.isSafeInteger(principal)||principal<1)throw Error('Qarz summasi noto‘g‘ri');
+ const capacity=Math.floor(Math.max(0,Number(available)||0)*0.25);
+ return {months:capacity?Math.min(24,Math.max(3,Math.ceil(principal/capacity))):24,capacity};
+}
+function debtCash(rows,month){return (rows||[]).reduce((s,d)=>({received:s.received+(d.start_month===month?Number(d.principal):0),paid:s.paid+Number(d.paid_month||0)}),{received:0,paid:0});}
+function debtMonth(rows,month){
+ const idx=m=>Number(m.slice(0,4))*12+Number(m.slice(5,7));
+ const active=[];
+ for(const d of rows||[]){
+  if(d.start_month>month)continue;
+  const age=idx(month)-idx(d.start_month)+1;
+  const prior=Number(d.paid_before||0),paid=Number(d.paid_month||0);
+  if(prior>=d.principal)continue;
+  const scheduled=Math.min(d.principal,Math.ceil(d.principal/d.months)*age);
+  const due=Math.max(0,scheduled-prior);
+  active.push({...d,due,paid,remaining:Math.max(0,d.principal-prior-paid)});
+ }
+ return {active,due:active.reduce((s,d)=>s+d.due,0),paid:active.reduce((s,d)=>s+d.paid,0)};
+}
+function reserveDebt(parts,w,month){
+ const debt=debtMonth(w.debts,month);
+ if(!debt.active.length)return null;
+ const eligible=parts.filter(b=>!['ehson','kelajak','oyin'].includes(b.id));
+ const available=eligible.reduce((s,b)=>s+b.value,0);
+ const funded=Math.min(available,Math.max(debt.due,debt.paid));
+ const left=available-funded;
+ let assigned=0;
+ const scaled=eligible.map(b=>({b,exact:available?left*b.value/available:0}));
+ for(const x of scaled){x.b.value=Math.floor(x.exact);assigned+=x.b.value;}
+ for(const x of scaled.sort((a,b)=>(b.exact-Math.floor(b.exact))-(a.exact-Math.floor(a.exact))))if(assigned<left){x.b.value++;assigned++;}
+ return {...debt,funded,shortfall:debt.due-funded};
+}
+function attachDebt(plan,debt){
+ if(!debt)return plan;
+ const i=plan.buckets.findIndex(([id])=>!['ehson','kelajak','oyin'].includes(id));
+ plan.buckets=[...plan.buckets];
+ plan.buckets.splice(i<0?plan.buckets.length:i,0,['qarz','Qarzdorlik']);
+ plan.qarz=debt.funded;plan.debt=debt;
+ plan.walletUsage.qarz={spent:debt.paid,remaining:debt.funded-debt.paid};
+ return plan;
+}
 function customAllocation(w,month,incomes){
  const rules=validateAllocationRules(w.allocation_rules),salary=incomes.reduce((s,t)=>s+t.amount,0);
  const parts=rules.buckets.map((b,i)=>{const n=salary*b.bps/10000;return {...b,i,value:Math.floor(n),fraction:n-Math.floor(n)};});
  let remainder=salary-parts.reduce((s,b)=>s+b.value,0);
  for(const b of [...parts].sort((a,b)=>b.fraction-a.fraction||a.i-b.i)){if(remainder>0){b.value++;remainder--;}}
  const plan={salary,month,sourceCount:incomes.length,targets:Object.create(null),walletUsage:Object.create(null),buckets:rules.buckets.map(b=>[b.id,b.label]),savingsKey:rules.savings,hardShortfall:0,leisureShortfall:0,unallocatedHousehold:0};
+ const debt=reserveDebt(parts,w,month);
  const hard=w.budgets?.[month]||{};
  for(const b of parts){
   plan[b.id]=b.value;
@@ -248,7 +292,7 @@ function customAllocation(w,month,incomes){
   fixed.forEach(cat=>plan.targets[cat]={limit:Number(hard[cat]),mode:'fixed',bucket:b.id});
   flex.forEach((cat,i)=>plan.targets[cat]={limit:Math.floor(available/flex.length)+(i<available%flex.length?1:0),mode:'auto',bucket:b.id});
  }
- return plan;
+ return attachDebt(plan,debt);
 }
 function expenseBucket(t,w){
  const map=cat=>cat==='Ehson'?'ehson':cat==='Investitsiya'?'kelajak':cat==='Biznes xarajati'?'biznes':["Dam olish","Shaxsiy xarid","Sovg'a","Tug'ilgan kun"].includes(cat)?'oyin':null;
@@ -275,6 +319,8 @@ function walletMonth(w,month,confirmed=0){
   const b=byId.get(walletBucket(w,t));if(b)b.expense+=Number(t.amount);
  }
  if(rules.savings&&byId.has(rules.savings))byId.get(rules.savings).confirmed=Number(confirmed)||0;
+ const debt=debtMonth(w.debts,month);
+ if(debt.active.length){const i=result.findIndex(b=>!['ehson','kelajak','oyin'].includes(b.id));result.splice(i<0?result.length:i,0,{id:'qarz',label:'Qarzdorlik',planned:plan?.qarz||0,expense:debt.paid,confirmed:0,month});}
  return result.map(b=>({...b,savings:b.id===rules.savings,paid:b.id===rules.savings?b.confirmed:b.expense,remaining:b.planned-(b.id===rules.savings?b.confirmed:b.expense)}));
 }
 function walletHistory(w,selected,transactions,ruleRows,confirmationRows){
@@ -307,6 +353,8 @@ function salaryAllocation(w,month){
   const part=splitSalary(tx.amount);
   for(const key of Object.keys(buckets))buckets[key]+=part[key];
  }
+ const parts=SALARY_BUCKETS.map(([id])=>({id,value:buckets[id]}));
+ const debt=reserveDebt(parts,w,month);for(const b of parts)buckets[b.id]=b.value;
  const hard=w.budgets[month]||{};
  const targets={};
  // Biznesning savdo/operatsion xarajatlari shaxsiy Ro‘zg‘or limitiga aylanmaydi.
@@ -340,13 +388,13 @@ function salaryAllocation(w,month){
  for(const cat of w.categories.expense){
   if(!(cat in targets)&&Number(hard[cat])>0)targets[cat]={limit:Number(hard[cat]),mode:'fixed',bucket:'other'};
  }
- return {
+ return attachDebt({
   ...buckets,month,sourceCount:salaries.length,targets,buckets:SALARY_BUCKETS,savingsKey:'kelajak',
    walletUsage:Object.fromEntries(SALARY_BUCKETS.map(([key])=>{const rows=w.transactions.filter(t=>t.kind==='expense'&&t.date.slice(0,7)===month&&expenseBucket(t,w)===key);const spent=rows.reduce((sum,t)=>sum+t.amount,0);return [key,{spent,remaining:buckets[key]-spent}];})),
   hardTotal:fixedSum,hardShortfall:Math.max(0,fixedSum-buckets.rozgor),
   leisureShortfall:Math.max(0,(Number(hard['Dam olish'])||0)-buckets.oyin),
   unallocatedHousehold:Math.max(0,available-distributed)
- };
+ },debt);
 }
 function effectiveCategoryLimit(w,month,category,plan=salaryAllocation(w,month)){
  const hard=Number(w.budgets[month]?.[category]||0);
@@ -463,5 +511,5 @@ function validate(raw){
  return result;
 }
 function csv(w){const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[['Sana','Hisob','Turi','Kategoriya','Summa','Izoh'],...w.transactions.map(t=>[t.date,w.name,t.kind==='income'?'Daromad':'Xarajat',t.category,t.amount,t.note])].map(r=>r.map(quote).join(';')).join('\r\n');}
-return {KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
+return {debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
 });
