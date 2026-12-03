@@ -25,7 +25,7 @@ const secret=env('TELEGRAM_WEBHOOK_SECRET');
 const url=env('TURSO_DATABASE_URL');
 const authToken=env('TURSO_AUTH_TOKEN');
 if(!/^[A-Za-z0-9_-]{1,256}$/.test(secret))throw Error('Invalid webhook secret');
-if(!/^(libsql|https):\/\//.test(url))throw Error('Only secure Turso remote URLs supported');
+if(!/^(libsql|https):\/\//.test(url)&&url!=='file:/tmp/me-notes-isolated-qa.db')throw Error('Invalid QA database');
 const db=createClient({url,authToken});
 const financeApi=makeFinanceApi({db,botToken:token,ensure:uid=>ensure(uid)});
 const today=()=>F.today(),thisMonth=()=>today().slice(0,7);
@@ -58,7 +58,7 @@ async function api(method,params){
  if(!res.ok||!x.ok)throw Error('Telegram '+method+' status '+res.status);
  return x.result;
 }
-const FINANCE_MINI_APP_URL='https://me-notes-sahifalab.onrender.com/finance-unified.html';
+const FINANCE_MINI_APP_URL='https://me-notes-simple-qa.onrender.com/';
 const financeMenuButton=()=>({type:'web_app',text:'Moliya boshqaruvi',web_app:{url:FINANCE_MINI_APP_URL}});
 const send=(chat_id,text,extra={})=>api('sendMessage',{chat_id,text,...extra});
 const communityBot=createCommunityBot({db,telegram:api,send,answerCallback:(id)=>api('answerCallbackQuery',{callback_query_id:id})});
@@ -931,4 +931,4 @@ async function main(){
  });
 }
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exit(1);});
-module.exports={nextMonth,checkSecret};
+module.exports={nextMonth,checkSecret,main};
