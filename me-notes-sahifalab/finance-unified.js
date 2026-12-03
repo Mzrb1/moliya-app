@@ -1220,7 +1220,6 @@ function setup(){
   if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;
  };
  $('business-contact').onclick=()=>{const url='https://t.me/manaman_service_bot';if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;};
- $('home-add').onclick=()=>{chooseView('home');$('quick-text').focus();};
  $('home-debt').onclick=()=>{chooseView('budget');const panel=$('debt-panel');if(panel){const details=panel.querySelector('details');if(details)details.open=true;panel.scrollIntoView({block:'start'});}};
  $('home-coach').onclick=()=>{chooseView('report',{scroll:false});const panel=$('coach-panel');if(panel.open)openCoach();else panel.open=true;panel.scrollIntoView({block:'start',behavior:'auto'});};
  $('month').onchange=()=>changeMonth($('month').value);

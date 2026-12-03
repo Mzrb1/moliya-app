@@ -110,3 +110,5 @@ test('Balance chart includes positive closing balance and never fabricates negat
  assert.equal(many.groups.at(-1)[1],300);
  assert.match(controller,/renderExpenseDonut\(host,entries,known\?opening\+data\.summary\.net\+cashDelta:null\)/);
 });
+
+test('Bottom navigation stays on one row with four original sections',()=>{const nav=finance.match(/<nav class="bottom"[^>]*>(.*?)<\/nav>/s)[1];assert.deepEqual([...nav.matchAll(/data-view="([^"]+)"/g)].map(x=>x[1]),['home','records','budget','report']);assert.equal((nav.match(/<button\b/g)||[]).length,4);assert.doesNotMatch(controller,/home-add/);assert.match(finance,/id="quick-form"/);});
