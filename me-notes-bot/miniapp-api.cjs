@@ -7,6 +7,7 @@ const {closedMonthPermitted,monthOfDay,monthRange}=require('./month-guard.cjs');
 const early=require('./early-access.cjs');
 const Coach=require('./financial-coach.cjs');
 const Savings=require('./savings-tracker.cjs');
+const Reminders=require('./qa-reminders.cjs');
 const Pro=require('./ai-pro.cjs');
 const admin=require('./admin-access.cjs');
 const backup=require('./automatic-backup.cjs');
@@ -73,6 +74,7 @@ function makeFinanceApi({db,botToken,ensure}){
   await db.execute('CREATE TABLE IF NOT EXISTS mn_allocation_rules(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,rules TEXT NOT NULL,PRIMARY KEY(uid,workspace_id,month))');
   await db.execute('CREATE TABLE IF NOT EXISTS mn_calendar_rules(id TEXT PRIMARY KEY,uid TEXT NOT NULL,workspace_id TEXT NOT NULL,name TEXT NOT NULL,day INTEGER NOT NULL,amount INTEGER NOT NULL,category TEXT NOT NULL,created_month TEXT NOT NULL,removed_month TEXT)');
   await Savings.init(db);
+  await Reminders.init(db);
   await Debt.init(db);
   await early.initEarlyAccess(db);
   await backup.init(db);
@@ -554,6 +556,8 @@ function makeFinanceApi({db,botToken,ensure}){
     const result=await erase(db,uid,data);
     json(res,200,{ok:true,...result},headers);return true;
    }
+   if(req.method==='GET'&&req.url?.startsWith('/api/v1/reminders?')){const u=new URL(req.url,'https://localhost'),wid=u.searchParams.get('workspace');await owned(uid,wid);json(res,200,{ok:true,...await Reminders.read(db,uid,wid)},headers);return true;}
+   if(req.method==='POST'&&req.url==='/api/v1/reminders'){const body=await readJson(req),wid=body.workspace;await owned(uid,wid);json(res,200,{ok:true,...await Reminders.write(db,uid,wid,body)},headers);return true;}
    if(req.method==='GET'&&req.url?.startsWith('/api/v1/calendar?')){const u=new URL(req.url,'https://localhost');json(res,200,{ok:true,...await calendar(uid,u.searchParams.get('workspace'),u.searchParams.get('month'))},headers);return true;}
    if(req.method==='POST'&&req.url==='/api/v1/calendar'){json(res,200,{ok:true,...await calendarWrite(uid,await readJson(req))},headers);return true;}
    if(req.method==='GET'&&req.url==='/api/v1/workspaces'){
@@ -609,6 +613,6 @@ function makeFinanceApi({db,botToken,ensure}){
    json(res,404,{ok:false,error:'API topilmadi'},headers);return true;
   }catch(e){respondError(res,e,headers);return true;}
  }
- return {init,handle,ledger,execute,preferences,allocationRules,walletHistory,monthHistory,exportMonth,closed,resetBackup,workspaces};
+ return {init,handle,ledger,execute,preferences,allocationRules,walletHistory,monthHistory,exportMonth,closed,resetBackup,workspaces,calendar};
 }
 module.exports={makeFinanceApi,prepareEntries,updateId,ORIGIN};
