@@ -119,6 +119,23 @@ main{max-width:520px;padding:16px 15px 100px}.top{margin-bottom:10px}.logo{backg
 :root[data-mn-motion="on"] .card,:root[data-mn-motion="on"] .metric,:root[data-mn-motion="on"] .entry-mode,:root[data-mn-motion="on"] .bottom{transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease}
 :root[data-mn-motion="on"] .bottom button.active .glyph{animation:mn-value-change 180ms ease-out}
 @media(prefers-reduced-motion:reduce){.mn-page-enter,.mn-card-enter,.mn-value-change,.mn-saved,#notices .notice{animation:none!important}}
+
+/* Compact responsive reports; no external chart libraries. */
+.qa-chart-svg{display:block;width:100%;height:auto;max-width:500px;margin:6px auto;color:var(--ink);overflow:visible}
+.qa-chart-legend{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:8px 0 0}
+.qa-chart-key{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
+.qa-chart-key i{display:block;width:10px;height:10px;border-radius:3px;flex:none}
+.qa-chart-table{width:100%;border-collapse:collapse;font-size:11px;table-layout:auto}
+.qa-chart-table th,.qa-chart-table td{text-align:right;padding:7px 3px;border-bottom:1px solid var(--stroke);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.qa-chart-table th:first-child,.qa-chart-table td:first-child{text-align:left;white-space:nowrap}
+.qa-chart-table th{color:var(--muted);font-weight:600}
+.qa-trend-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.qa-trend-tools select{width:auto;flex:1;min-width:105px;min-height:36px;padding:5px 8px;font-size:13px}
+.qa-trend-tools .btn{min-height:36px;font-size:12px;padding:6px 10px}
+@keyframes qa-bar-rise{from{transform:scaleY(0);opacity:.4}to{transform:scaleY(1);opacity:1}}
+@keyframes qa-chart-fade{from{opacity:0}to{opacity:1}}
+:root[data-mn-motion="on"] .qa-chart-bar{transform-box:fill-box;transform-origin:center bottom;animation:qa-bar-rise .28s ease-out both}
+:root[data-mn-motion="on"] .qa-chart-line{animation:qa-chart-fade .28s ease-out both}
 </style><script>(()=>{'use strict';
 const root=document.documentElement,key='mn_qa_appearance_v1',defaults={theme:'gold',font:'system',size:'normal',motion:true};
 const allowed={theme:['gold','emerald','blue','graphite','violet'],font:['system','clean','classic'],size:['normal','large','small']};
@@ -227,6 +244,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </div>
 <details class="card report-card" id="coach-panel"><summary>💡 Me Mentor <span class="tiny">7, 15 va 30 kunlik tahlil, maslahat va tejash kalkulyatori</span></summary><div class="gap-top"><button type="button" class="btn alt" id="coach-refresh">Tahlilni ochish / yangilash</button><div id="coach-result" aria-live="polite" class="gap-top"></div></div></details>
 <div class="card report-card"><h2>Xarajatlar va qolgan pul</h2><div id="report-categories"></div></div>
+<div class="card report-card" id="qa-trend-panel"><h2>📊 Oyma-oy kirim va chiqim</h2><div class="qa-trend-tools"><select id="qa-trend-period" aria-label="Grafik davri"><option value="6">So‘nggi 6 oy</option><option value="3">So‘nggi 3 oy</option></select><button class="btn alt" type="button" id="qa-trend-refresh">Yangilash</button></div><div id="qa-trend-bars" aria-live="polite"><p class="tiny">Oylar ma’lumoti yuklanmoqda…</p></div></div>
+<details class="card report-card" id="qa-balance-panel"><summary>📈 Qoldiq o‘zgarishi <span class="tiny">Oyma-oy hisobiy qoldiq</span></summary><button class="btn alt gap-top" type="button" id="qa-balance-run">Grafikni yuklash / yangilash</button><div id="qa-balance-chart" aria-live="polite"><p class="tiny">Grafikni yuklash uchun tugmani bosing.</p></div></details>
 <details class="card report-card" id="report-plan-details"><summary>Reja va haqiqiy xarajat <span id="report-plan-hint" class="tiny"></span></summary><div id="report-comparison" class="gap-top"></div></details>
 <details class="card report-card" id="report-compare-details"><summary>📈 Ikki oyni solishtirish</summary>
 <div class="field-grid"><div><label for="compare-a">Birinchi oy</label><input type="month" id="compare-a"/></div><div><label for="compare-b">Ikkinchi oy</label><input type="month" id="compare-b"/></div></div>
@@ -311,7 +330,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js?v=62"></script><script src="finance-unified.js?v=qa-reminder1"></script><script>
+<script src="finance-core.js?v=62"></script><script src="finance-unified.js?v=qa-trends1"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');
