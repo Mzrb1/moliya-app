@@ -295,6 +295,30 @@ async function flush({refresh=true}={}){
  }
 }
 
+
+const reminderFlags=['payments','savings','investment','debt','daily','weekly','monthly'];
+let reminderBusy=false,reminderGen=0;
+async function loadReminders(){
+ const w=current();if(!w||!state.online)return;const generation=++reminderGen;
+ const status=$('mn-reminder-status'),form=$('mn-reminder-form'),host=$('mn-purchase-list');
+ try{
+  const x=await request('/reminders?workspace='+encodeURIComponent(w.id));
+  if(generation!==reminderGen||current()?.id!==w.id)return;
+  for(const k of reminderFlags)form.elements.namedItem(k).checked=!!x.prefs[k];
+  for(const k of ['time','day','debtDay'])form.elements.namedItem(k).value=x.prefs[k];
+  status.textContent='Eslatmalar serverda saqlangan. Faqat yoqilganlari yuboriladi.';
+  host.replaceChildren();
+  for(const p of x.purchases){const row=el('div','line');row.append(el('div','strong',p.name+' · '+money(p.amount)),el('p','tiny',p.status==='sent'?'Eslatma yuborildi':new Date(p.due_ms).toLocaleString('uz-UZ',{timeZone:'Asia/Tashkent'})));
+   const b=el('button','btn alt',p.status==='sent'?'Yopish':'Bekor qilish');b.type='button';b.onclick=async()=>{if(reminderBusy)return;reminderBusy=true;try{await request('/reminders',{method:'POST',body:{workspace:w.id,action:'cancel',id:p.id}});await loadReminders();}catch(e){alertMessage(e.message);}finally{reminderBusy=false;}};row.append(b);host.append(row);}
+ }catch(e){status.textContent='Eslatmalar: '+e.message;}
+}
+function bindReminders(){
+ const form=$('mn-reminder-form'),purchase=$('mn-purchase-form');
+ for(const id of ['mn-reminder-panel','mn-purchase-panel'])$(id).addEventListener('toggle',()=>{if($(id).open)loadReminders();});
+ form.onsubmit=async e=>{e.preventDefault();const w=current();if(!w||reminderBusy)return;const f=new FormData(form),prefs={};for(const k of reminderFlags)prefs[k]=f.has(k);for(const k of ['day','debtDay'])prefs[k]=Number(f.get(k));prefs.time=String(f.get('time'));reminderBusy=true;try{await request('/reminders',{method:'POST',body:{workspace:w.id,action:'prefs',prefs}});await loadReminders();alertMessage('Eslatmalar saqlandi.',true);}catch(e){alertMessage(e.message);}finally{reminderBusy=false;}};
+ purchase.onsubmit=async e=>{e.preventDefault();const w=current();if(!w||reminderBusy)return;const f=new FormData(purchase);reminderBusy=true;try{await request('/reminders',{method:'POST',body:{workspace:w.id,action:'purchase',name:f.get('name'),amount:Number(f.get('amount'))}});purchase.reset();await loadReminders();alertMessage('24 soatlik eslatma saqlandi.',true);}catch(e){alertMessage(e.message);}finally{reminderBusy=false;}};
+}
+
 let calendarGeneration=0,calendarBusy=false;
 async function loadCalendar(){
  const w=current();if(!w||!state.online)return;
@@ -536,6 +560,7 @@ function renderAllocationControls(container,data,future){
   const pct=Math.min(100,Math.floor(g.saved/g.target*100));
   goalPanel.append(line(g.name,money(g.saved)+' / '+money(g.target),pct+'% · Qoldi '+money(Math.max(0,g.target-g.saved))));
   const bar=el('div','bar'),fill=el('div','bar-fill');fill.style.width=pct+'%';bar.append(fill);goalPanel.append(bar);
+  const annual=el('details');annual.append(el('summary','tiny','Oylik jamg‘arma hisoblagichi'));const months=input('number','12','Qolgan oylar');months.min='1';months.max='120';months.step='1';const need=el('div','strong');const refresh=()=>{const n=Number(months.value);need.textContent=Number.isInteger(n)&&n>=1&&n<=120?'Oyiga '+money(Math.ceil(Math.max(0,g.target-g.saved)/n)):'1–120 oy kiriting';};months.oninput=refresh;refresh();annual.append(el('p','tiny','Maqsadga yetish uchun qolgan oylar'),months,need);goalPanel.append(annual);
   goalPanel.append(button('Tahrirlash',()=>{name.value=g.name;target.value=g.target;saved.value=g.saved;form.open=true;name.focus();}));
  }
  const saveGoal=button('✓ Maqsadni saqlash',()=>{
@@ -1264,7 +1289,7 @@ function setup(){
  $('simple-expense').onclick=()=>setSimpleKind('expense');
  $('simple-amount').addEventListener('input',previewSimple);
  $('simple-note').addEventListener('input',previewSimple);
- bindCalendar();$('simple-form').onsubmit=saveSimpleEntry;
+ bindCalendar();bindReminders();$('simple-form').onsubmit=saveSimpleEntry;
  $('quick-text').addEventListener('input',showPreview);
  $('quick-form').onsubmit=e=>{
   e.preventDefault();
