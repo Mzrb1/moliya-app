@@ -88,9 +88,9 @@ function compute(){
   }
  }
  const allocationRules=snapshot.allocation_rules||null;
- const shadow={kind:w.kind,allocation_rules:allocationRules,allocation_enabled:allocationEnabled,categories:prefs.categories,keywords:prefs.keywords,transactions:items,budgets:{[state.month]:budgets}};
+ const shadow={debts:snapshot.debts||[],kind:w.kind,allocation_rules:allocationRules,allocation_enabled:allocationEnabled,categories:prefs.categories,keywords:prefs.keywords,transactions:items,budgets:{[state.month]:budgets}};
  const summary=F.summary(shadow,state.month);
- return {items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),walletHistory:snapshot.wallet_history||[],wallets:F.walletMonth(shadow,state.month,Number(snapshot.savings_confirmed||0)),savingsGoals:snapshot.savings_goals||[],investments:snapshot.investments||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
+ return {debts:snapshot.debts||[],items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),walletHistory:snapshot.wallet_history||[],wallets:F.walletMonth(shadow,state.month,Number(snapshot.savings_confirmed||0)),savingsGoals:snapshot.savings_goals||[],investments:snapshot.investments||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
 }
 function noteStatus(text){
  $('sync-status').textContent=text||((state.connecting?'⏳ Serverga ulanmoqda…':state.online?'🟢 Telegram bilan ulangan':'🟠 Offline / ulanmagan')+
@@ -203,7 +203,7 @@ async function fetchLedger(){
  // Pin an asynchronous response to the requested account and month, not the
  // account/month currently selected when it eventually arrives.
  if(data.workspace?.id!==wid||data.month!==month)throw Error('Serverdan boshqa oy yoki hisob kelgan');
- state.base[wid+'|'+month]={transactions:data.transactions,budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,wallet_history:data.wallet_history||[],savings_goals:data.savings_goals||[],investments:data.investments||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,opening_confirmation:data.opening_confirmation||null,
+ state.base[wid+'|'+month]={transactions:data.transactions,debts:data.debts||[],budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,wallet_history:data.wallet_history||[],savings_goals:data.savings_goals||[],investments:data.investments||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,opening_confirmation:data.opening_confirmation||null,
   category_options:data.category_options||F.BASE[workspace.kind],
   keywords:data.keywords||{income:{},expense:{}}};
  save();
@@ -352,8 +352,27 @@ function walletCard(data,b,compact=false){
  }
  return box;
 }
+function renderDebtPanel(data){
+ const d=F.debtMonth(data.debts,state.month),panel=el('details','card');
+ panel.open=d.active.length>0;
+ panel.append(el('summary','strong',d.active.length?'💳 Qarzdorlik · '+money(d.active.reduce((s,x)=>s+x.remaining,0))+' qoldi':'＋ Qarz oldim'));
+ panel.append(el('p','tiny','Foizsiz qarz rejasi; bu sinovda naqd pul balansidan alohida hisob.'));
+ const writable=state.online&&!data.closedAt&&state.month===F.today().slice(0,7);
+ const add=el('button','btn alt','＋ Qarz oldim');add.type='button';add.disabled=!writable;
+ add.onclick=async()=>{const name=prompt('Kimdan qarz oldingiz?');if(!name)return;const amount=prompt('Qarz summasi (so‘m)');if(amount===null)return;const n=Number(amount);if(!Number.isSafeInteger(n)||n<1){alertMessage('Summa noto‘g‘ri');return;}
+ const p=data.plan,available=p?(p.buckets||[]).filter(([id])=>!['ehson','kelajak','oyin','qarz'].includes(id)).reduce((s,[id])=>s+Number(p[id]||0),0):0;
+ const rec=F.debtMonths(n,available),m=prompt('Tavsiya: '+rec.months+' oy · '+money(Math.ceil(n/rec.months))+' / oy. Muddat (3–24):',String(rec.months));if(m===null)return;
+ if(!confirm('Qarz rejasini saqlaysizmi?'))return;add.disabled=true;try{await directAccountOp('debt_create',data.w.id,{month:state.month,name,amount:n,months:Number(m)});alertMessage('Qarz rejasi saqlandi.',true);}catch(e){alertMessage(e.message);add.disabled=false;}};
+ panel.append(add);
+ for(const x of d.active){
+  panel.append(line(x.name,money(x.remaining),'Reja: '+money(x.due)+' · to‘landi: '+money(x.paid)+' · '+x.months+' oy'));
+  if(x.remaining>0){const pay=el('button','btn alt','To‘lovni qayd etish');pay.type='button';pay.disabled=!writable;pay.onclick=async()=>{const raw=prompt('Haqiqiy to‘lov (so‘m)');if(raw===null)return;const n=Number(raw);if(!Number.isSafeInteger(n)||n<1||n>x.remaining){alertMessage('To‘lov summasi noto‘g‘ri');return;}if(!confirm('To‘lovni qayd etasizmi?'))return;pay.disabled=true;try{await directAccountOp('debt_payment',data.w.id,{month:state.month,debt_id:x.id,amount:n});alertMessage('Qarz to‘lovi qayd etildi.',true);}catch(e){alertMessage(e.message);pay.disabled=false;}};panel.append(pay);}
+ }
+ if(d.due>(data.plan?.qarz||0))panel.append(el('p','notice','⚠️ Qarz uchun '+money(d.due-(data.plan?.qarz||0))+' yetishmaydi.'));
+ return panel;
+}
 function renderPlan(data){
- const container=$('allocation');container.replaceChildren();
+ const container=$('allocation');container.replaceChildren(renderDebtPanel(data));
  const enabled=data.allocationEnabled,btn=$('allocation-toggle');
  const pending=state.queue.some(op=>op.workspace_id===data.w.id&&op.action==='allocation_toggle');
  btn.textContent=pending?'Saqlanmoqda…':enabled?'O‘chirish':'Yoqish';
