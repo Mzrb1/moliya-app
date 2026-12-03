@@ -866,6 +866,7 @@ async function main(){
  setInterval(()=>cleanAi().catch(()=>console.error('AI cleanup failed')),3600000).unref();
  await communityBot.init();
  communityBot.start();
+ require('./qa-reminders.cjs').start({db,financeApi,send,url:FINANCE_MINI_APP_URL});
  http.createServer(async(req,res)=>{
   const route=requestRoute(req.method,req.url);
   if(route==='health'){res.writeHead(200,{'content-type':'application/json'});res.end('{"ok":true}');return;}
