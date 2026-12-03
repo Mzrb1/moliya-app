@@ -539,3 +539,35 @@ test('Wallet history uses confirmed monthly savings and does not change income o
  assert.deepEqual((await api.ledger('111',other,'2026-12')).wallet_history,[]);
  db.close();
 });
+
+
+test('Debt cash, allocation, ownership and duplicate operation integration',async()=>{
+ const {db,api}=await freshDb();
+ const F=require('../../me-notes-sahifalab/finance-core.js');
+ const month=F.today().slice(0,7),workspace_id='personal-111';
+ const op={workspace_id,month};
+ await api.execute('111',{...op,op_id:'salary_debt_test_1',action:'add',entry:{kind:'income',category:'Maosh',note:'Oylik',amount:5000000,date:F.today()}});
+ const before=await api.ledger('111',workspace_id,month);
+ const create={...op,op_id:'debt_create_test_1',action:'debt_create',name:'Ali',amount:6000000,months:12};
+ const d=await api.execute('111',create);
+ assert.equal((await api.execute('111',create)).already,true);
+ const after=await api.ledger('111',workspace_id,month);
+ assert.equal(after.totals.income,5000000);
+ assert.equal(after.totals.closing_balance-before.totals.closing_balance,6000000);
+ assert.equal(after.plan.qarz,500000);
+ for(const k of ['ehson','kelajak','oyin'])assert.equal(after.plan[k],before.plan[k]);
+ const pay={...op,op_id:'debt_payment_test_1',action:'debt_payment',debt_id:d.debt_id,amount:200000};
+ await api.execute('111',pay);
+ assert.equal((await api.execute('111',pay)).already,true);
+ const paid=await api.ledger('111',workspace_id,month);
+ assert.equal(paid.totals.expense,0);
+ assert.equal(paid.totals.closing_balance,after.totals.closing_balance-200000);
+ assert.equal(paid.plan.walletUsage.qarz.spent,200000);
+ await assert.rejects(()=>api.execute('222',{...pay,workspace_id:'personal-222',op_id:'debt_payment_other'}));
+ await assert.rejects(()=>api.execute('111',{...pay,amount:6000000,op_id:'debt_overpay_test'}));
+ const [y,m]=month.split('-').map(Number),next=(m===12?y+1:y)+'-'+String(m===12?1:m+1).padStart(2,'0');
+ const future=await api.ledger('111',workspace_id,next);
+ assert.equal(future.totals.opening_balance,paid.totals.closing_balance);
+ assert.equal(F.debtMonth(future.debts,next).due,800000);
+ db.close();
+});
