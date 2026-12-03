@@ -6,3 +6,5 @@
 - node --test me-notes-bot/debt-planning.test.cjs
 
 Ikkinchi bosqichda qarz pul oqimi, boshlang‘ich qoldiq, zaxira/eksport, oylik tozalash himoyasi va menyu qisqartirish kiritildi. Bank kreditlari, berilgan qarzlar, chatdagi tasdiqlash va telefon sinovi qolgan. API integratsiya testi qo‘shildi.
+
+Yangilanish: muddat 1–24 oy; eski 3–24 CHECK cheklovi mavjud qarzlar va to‘lovlar saqlangan holda atomik migratsiya qilinadi.

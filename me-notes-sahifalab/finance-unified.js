@@ -361,7 +361,7 @@ function renderDebtPanel(data){
  const add=el('button','btn alt','＋ Qarz oldim');add.type='button';add.disabled=!writable;
  add.onclick=async()=>{const name=prompt('Kimdan qarz oldingiz?');if(!name)return;const amount=prompt('Qarz summasi (so‘m)');if(amount===null)return;const n=Number(amount);if(!Number.isSafeInteger(n)||n<1){alertMessage('Summa noto‘g‘ri');return;}
  const p=data.plan,available=p?(p.buckets||[]).filter(([id])=>!['ehson','kelajak','oyin','qarz'].includes(id)).reduce((s,[id])=>s+Number(p[id]||0),0):0;
- const rec=F.debtMonths(n,available),m=prompt('Tavsiya: '+rec.months+' oy · '+money(Math.ceil(n/rec.months))+' / oy. Muddat (3–24):',String(rec.months));if(m===null)return;
+ const rec=F.debtMonths(n,available),m=prompt('Tavsiya: '+rec.months+' oy · '+money(Math.ceil(n/rec.months))+' / oy. Muddat (1–24):',String(rec.months));if(m===null)return;const term=Number(m);if(!Number.isInteger(term)||term<1||term>24){alertMessage('Muddat 1–24 oy bo‘lishi kerak');return;}
  if(!confirm('Qarz rejasini saqlaysizmi?'))return;add.disabled=true;try{await directAccountOp('debt_create',data.w.id,{month:state.month,name,amount:n,months:Number(m)});alertMessage('Qarz rejasi saqlandi.',true);}catch(e){alertMessage(e.message);add.disabled=false;}};
  panel.append(add);
  for(const x of d.active){
