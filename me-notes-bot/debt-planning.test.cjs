@@ -8,3 +8,5 @@ test('debt leaves protected wallets unchanged and reserves once',()=>{const old=
 test('custom allocation and insufficient funds',()=>{const p=F.salaryAllocation({...w,allocation_rules:F.defaultAllocationRules(),debts:[{...row,principal:60000000}]},month);assert.equal(p.rozgor+p.biznes,0);assert.ok(p.debt.shortfall>0);});
 test('overdue, partial and closed debt',()=>{assert.equal(F.debtMonth([{...row,paid_before:300000}], '2027-01').due,700000);assert.equal(F.debtMonth([{...row,paid_before:6000000}], '2027-01').active.length,0);assert.equal(F.debtMonth([{...row,paid_month:200000}],month).paid,200000);});
 test('term bounds and natural input',()=>{assert.equal(F.debtMonths(6000000,0).months,24);assert.equal(F.debtMonths(1000,1000000).months,3);assert.equal(Debt.parse('Alidan 6 mln qarz oldim').amount,6000000);});
+
+test('debt cash never increases salary allocation',()=>{const r=F.debtCash([{...row,paid_month:200000}],month);assert.deepEqual(r,{received:6000000,paid:200000});assert.equal(F.salaryAllocation({...w,debts:[row]},month).salary,5000000);});

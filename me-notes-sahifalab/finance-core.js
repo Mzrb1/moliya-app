@@ -236,6 +236,7 @@ function debtMonths(principal,available){
  const capacity=Math.floor(Math.max(0,Number(available)||0)*0.25);
  return {months:capacity?Math.min(24,Math.max(3,Math.ceil(principal/capacity))):24,capacity};
 }
+function debtCash(rows,month){return (rows||[]).reduce((s,d)=>({received:s.received+(d.start_month===month?Number(d.principal):0),paid:s.paid+Number(d.paid_month||0)}),{received:0,paid:0});}
 function debtMonth(rows,month){
  const idx=m=>Number(m.slice(0,4))*12+Number(m.slice(5,7));
  const active=[];
@@ -255,7 +256,7 @@ function reserveDebt(parts,w,month){
  if(!debt.active.length)return null;
  const eligible=parts.filter(b=>!['ehson','kelajak','oyin'].includes(b.id));
  const available=eligible.reduce((s,b)=>s+b.value,0);
- const funded=Math.min(available,debt.due);
+ const funded=Math.min(available,Math.max(debt.due,debt.paid));
  const left=available-funded;
  let assigned=0;
  const scaled=eligible.map(b=>({b,exact:available?left*b.value/available:0}));
@@ -510,5 +511,5 @@ function validate(raw){
  return result;
 }
 function csv(w){const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[['Sana','Hisob','Turi','Kategoriya','Summa','Izoh'],...w.transactions.map(t=>[t.date,w.name,t.kind==='income'?'Daromad':'Xarajat',t.category,t.amount,t.note])].map(r=>r.map(quote).join(';')).join('\r\n');}
-return {debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
+return {debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
 });

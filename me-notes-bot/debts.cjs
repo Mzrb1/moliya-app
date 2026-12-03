@@ -7,7 +7,7 @@ async function init(db){
  'CREATE TABLE IF NOT EXISTS mn_debt_payments(id TEXT PRIMARY KEY,uid TEXT NOT NULL,workspace_id TEXT NOT NULL,debt_id TEXT NOT NULL,amount INTEGER NOT NULL CHECK(amount>0),month TEXT NOT NULL)',
  'CREATE INDEX IF NOT EXISTS mn_debts_owner ON mn_debts(uid,workspace_id)',
  'CREATE INDEX IF NOT EXISTS mn_debt_pay_owner ON mn_debt_payments(uid,workspace_id,debt_id,month)',
- "CREATE TRIGGER IF NOT EXISTS mn_debt_payment_guard BEFORE INSERT ON mn_debt_payments BEGIN SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM mn_debts d WHERE d.id=NEW.debt_id AND d.uid=NEW.uid AND d.workspace_id=NEW.workspace_id AND d.start_month<=NEW.month AND d.principal>=NEW.amount+COALESCE((SELECT SUM(p.amount) FROM mn_debt_payments p WHERE p.debt_id=d.id AND p.uid=d.uid AND p.workspace_id=d.workspace_id),0)) THEN RAISE(ABORT,'Qarz topilmadi yoki summa qoldiqdan katta') END; END"
+ "CREATE TRIGGER IF NOT EXISTS mn_debt_payment_guard BEFORE INSERT ON mn_debt_payments BEGIN SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM mn_debt_payments WHERE id=NEW.id) AND NOT EXISTS(SELECT 1 FROM mn_debts d WHERE d.id=NEW.debt_id AND d.uid=NEW.uid AND d.workspace_id=NEW.workspace_id AND d.start_month<=NEW.month AND d.principal>=NEW.amount+COALESCE((SELECT SUM(p.amount) FROM mn_debt_payments p WHERE p.debt_id=d.id AND p.uid=d.uid AND p.workspace_id=d.workspace_id),0)) THEN RAISE(ABORT,'Qarz topilmadi yoki summa qoldiqdan katta') END; END"
  ],'write');
 }
 async function list(db,uid,wid,month){

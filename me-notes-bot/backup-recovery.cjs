@@ -21,6 +21,8 @@ async function restoreMissing(db,uid,day,body,{key}={}){
   ['mn_month_opening',['uid','workspace_id','month','suggested','confirmed','update_id']],
   ['mn_investments',['uid','workspace_id','name','principal','value','update_id']],
   ['mn_savings_goals',['uid','workspace_id','name','target','saved','update_id']],
+  ['mn_debts',['id','uid','workspace_id','name','principal','months','start_month']],
+  ['mn_debt_payments',['id','uid','workspace_id','debt_id','amount','month']],
   ['mn_transactions',['id','uid','workspace_id','update_id','kind','category','amount','note','day','created']]
  ];
  const statements=[];

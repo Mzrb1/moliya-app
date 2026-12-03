@@ -394,7 +394,7 @@ async function confirmVoice(uid,cb,cmd){
 }
 async function openingPrompt(chat,uid,w,force=false){
  if(!w)return;
- const month=thisMonth(),info=await Savings.openingInfo(db,uid,w.id,month);
+ const month=thisMonth(),info=await Savings.openingInfo(db,uid,w.id,month,true);
  if(!force&&(!Number(info.has_history)||info.confirmed!==null))return;
  if(force){
   await send(chat,'📅 '+month+' · '+w.name+'\nBoshlang‘ich qoldiq: '+F.money(Number(info.net))+(info.confirmed!==null?' (tasdiqlangan)':' (hisobiy)')+'\nHaqiqiy oy boshidagi qoldiqni yozing: /qoldiq 750000. Bu yangi daromad emas.');return;
@@ -651,6 +651,7 @@ async function handleMessage(update){
   const comparison=F.reportComparison({expense:ledger.totals.expense,budgets:ledger.categories});
   const f=F.money;
   let heading='📊 '+w.name+' — '+month+(ledger.closed_at?' · Yopilgan arxiv':month<thisMonth()?' · O‘tgan oy arxivi':'')+'\n➕ Daromad: '+f(ledger.totals.income)+'\n➖ Xarajat: '+f(ledger.totals.expense)+'\n📌 Hisobiy farq: '+f(ledger.totals.net)+'\n(Bankdagi haqiqiy qoldiq emas)';
+  heading+='\nQarz kirimi: '+f(ledger.debt_cash.received)+' · Qarz to‘lovi: '+f(ledger.debt_cash.paid);
   heading+='\nOydan oldingi hisobiy qoldiq: '+f(ledger.totals.opening_balance)+'\nOy oxiridagi hisobiy qoldiq: '+f(ledger.totals.closing_balance)+'\nOldingi qoldiq daromadga qo‘shilmaydi.';
   if(comparison.hasPlan)heading+='\n\nReja: '+f(comparison.plannedTotal)+'\nLimitli xarajat: '+f(comparison.plannedSpent)+'\nLimitdan oshgan: '+f(comparison.over);
   else heading+='\n\nBu oyga limit belgilanmagan.';
@@ -695,7 +696,7 @@ async function handleMessage(update){
   try{
    if(command==='/qarzlar'){
     const rows=await Debt.list(db,uid,w.id,thisMonth()),d=F.debtMonth(rows,thisMonth());
-    await send(chat_id,('💳 Qarzdorlik — '+w.name+'\n'+(d.active.length?d.active.map(x=>x.name+' · '+F.money(x.remaining)+' qoldi · reja '+F.money(x.due)+' · to‘landi '+F.money(x.paid)+'\nID: '+x.id).join('\n\n'):'Faol qarz yo‘q.')+'\n\n/qarz Ali | 6000000 | 12\n/qarz_tolash ID 500000\nBu sinovda qarz yozuvlari pul balansidan alohida.').slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;
+    await send(chat_id,('💳 Qarzdorlik — '+w.name+'\n'+(d.active.length?d.active.map(x=>x.name+' · '+F.money(x.remaining)+' qoldi · reja '+F.money(x.due)+' · to‘landi '+F.money(x.paid)+'\nID: '+x.id).join('\n\n'):'Faol qarz yo‘q.')+'\n\n/qarz Ali | 6000000 | 12\n/qarz_tolash ID 500000\nQarz kirimi daromad emas; asosiy qarz to‘lovi oddiy xarajat emas.').slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;
    }
    let body,action='debt_create';
    if(command==='/qarz_tolash'){const [,id,amount]=text.split(/\s+/);body={debt_id:id,amount:Number(amount)};action='debt_payment';}
@@ -704,7 +705,7 @@ async function handleMessage(update){
    if(!body||body.invalid){await send(chat_id,'Misol: Alidan 6 mln qarz oldim yoki /qarz Ali | 6000000 | 12');return;}
    const result=await financeApi.execute(uid,{...body,op_id:'debt:'+uid+':'+update.update_id,workspace_id:w.id,action,month:thisMonth()});
    if(result.already)return;
-   await send(chat_id,(action==='debt_create'?'✅ Qarz saqlandi · '+result.months+' oy':'✅ Qarz to‘lovi saqlandi')+'\nQarz yozuvi hozir pul balansidan alohida. /qarzlar',{reply_markup:{inline_keyboard:[budgetButton()]}});
+   await send(chat_id,(action==='debt_create'?'✅ Qarz saqlandi · '+result.months+' oy':'✅ Qarz to‘lovi saqlandi')+'\nQarz amali pul qoldig‘ida hisoblandi. /qarzlar',{reply_markup:{inline_keyboard:[budgetButton()]}});
   }catch(e){await send(chat_id,'⚠️ '+String(e.message).slice(0,180));}return;
  }
  if(command.startsWith('/')){await send(chat_id,'Buyruq topilmadi. /yordam');return;}

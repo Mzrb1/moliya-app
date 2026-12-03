@@ -145,7 +145,7 @@ function makeFinanceApi({db,botToken,ensure}){
   const transactions=rows.rows.map(x=>({id:String(x.id),kind:x.kind,category:String(x.category),amount:Number(x.amount),note:String(x.note||''),date:String(x.day)}));
   const totals=transactions.reduce((acc,x)=>{acc[x.kind]+=x.amount;return acc;},{income:0,expense:0});
   return {format:'me-notes-finance-month-v1',exported_at:new Date().toISOString(),workspace:{id:w.id,kind:w.kind,name:w.name},
-   month,closed_at:await closed(uid,wid,month),transactions,
+   month,closed_at:await closed(uid,wid,month),transactions,debts:await Debt.list(db,uid,wid,month),
    budgets:Object.fromEntries(budgets.rows.map(x=>[String(x.category),Number(x.limit_amount)])),totals};
  }
  async function resetBackup(uid,wid,month){
@@ -191,7 +191,7 @@ function makeFinanceApi({db,botToken,ensure}){
   const [rows,bs,prior]=await db.batch([
    {sql:'SELECT id,kind,category,amount,note,day FROM mn_transactions WHERE uid=? AND workspace_id=? AND day>=? AND day<? ORDER BY day DESC,rowid DESC LIMIT 10001',args:[uid,wid,month+'-01',nextMonth(month)+'-01']},
    {sql:'SELECT category,limit_amount FROM mn_budgets WHERE workspace_id=? AND month=?',args:[wid,month]},
-   Savings.openingQuery(uid,wid,month)
+   Savings.openingQuery(uid,wid,month,true)
   ],'read');
   if(rows.rows.length>10000)throw Error('Oylik hisobot uchun 10 000 tadan ortiq yozuv bor. Hisob noto‘g‘ri chiqmasligi uchun bu oy bo‘laklab tekshirilishi kerak.');
   const transactions=rows.rows.map(r=>({id:String(r.id),kind:r.kind,category:String(r.category),amount:Number(r.amount),note:String(r.note||''),date:String(r.day)}));
@@ -200,12 +200,12 @@ function makeFinanceApi({db,botToken,ensure}){
   const [allocation_enabled,allocation_rules,savings_confirmed,goalRows,investmentRows]=await Promise.all([allocationEnabled(uid,w),allocationRules(uid,wid,month),Savings.read(db,uid,wid,month),Savings.goals(db,uid,wid),Savings.investments(db,uid,wid)]);
   const debts=await Debt.list(db,uid,wid,month);
   const shadow={kind:w.kind,allocation_enabled,allocation_rules,categories:prefs.categories,keywords:prefs.keywords,budgets:{[month]:budgets},transactions,debts};
-  const summary=F.summary(shadow,month);
+  const summary=F.summary(shadow,month),debt_cash=F.debtCash(debts,month);
   const closedAt=await closed(uid,wid,month);
   const plan=F.salaryAllocation(shadow,month);
   const wallet_history=await walletHistory(uid,wid,month);
-  return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,debts,more:false,opening_confirmation:{has_history:!!Number(prior.rows[0].has_history),confirmed:prior.rows[0].confirmed===null?null:Number(prior.rows[0].confirmed)},
-    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
+  return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,debts,debt_cash,more:false,opening_confirmation:{has_history:!!Number(prior.rows[0].has_history),confirmed:prior.rows[0].confirmed===null?null:Number(prior.rows[0].confirmed)},
+    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net+debt_cash.received-debt_cash.paid},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
  }
  async function execute(uid,body){
   const opId=body?.op_id,wid=body?.workspace_id,action=body?.action;
@@ -368,6 +368,7 @@ function makeFinanceApi({db,botToken,ensure}){
    const month=body.month,includeBudgets=body.include_budgets;
    if(!validMonth(month)||body.confirm!=='TOZALA'||typeof includeBudgets!=='boolean')throw Error('Tozalash ma’lumotlari yoki tasdiq noto‘g‘ri');
    await assertMonthWritable(uid,wid,month);
+   if((await Debt.list(db,uid,wid,month)).some(d=>d.start_month===month||d.paid_month>0))throw Error('Bu oyda qarz amallari mavjud. Qarz tarixini asrash uchun tozalash bloklandi.');
    if(await resetBackup(uid,wid,month))throw Error('Bu oyda oldingi tozalash zaxirasi mavjud. Yangi tozalashdan oldin uni qayta tiklang');
    const {start,end}=monthRange(month);
    const [r,bs]=await Promise.all([

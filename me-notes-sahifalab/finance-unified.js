@@ -89,8 +89,8 @@ function compute(){
  }
  const allocationRules=snapshot.allocation_rules||null;
  const shadow={debts:snapshot.debts||[],kind:w.kind,allocation_rules:allocationRules,allocation_enabled:allocationEnabled,categories:prefs.categories,keywords:prefs.keywords,transactions:items,budgets:{[state.month]:budgets}};
- const summary=F.summary(shadow,state.month);
- return {debts:snapshot.debts||[],items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),walletHistory:snapshot.wallet_history||[],wallets:F.walletMonth(shadow,state.month,Number(snapshot.savings_confirmed||0)),savingsGoals:snapshot.savings_goals||[],investments:snapshot.investments||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
+ const summary=F.summary(shadow,state.month),debtCash=F.debtCash(shadow.debts,state.month);
+ return {debtCash,debts:snapshot.debts||[],items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),walletHistory:snapshot.wallet_history||[],wallets:F.walletMonth(shadow,state.month,Number(snapshot.savings_confirmed||0)),savingsGoals:snapshot.savings_goals||[],investments:snapshot.investments||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
 }
 function noteStatus(text){
  $('sync-status').textContent=text||((state.connecting?'⏳ Serverga ulanmoqda…':state.online?'🟢 Telegram bilan ulangan':'🟠 Offline / ulanmagan')+
@@ -356,7 +356,7 @@ function renderDebtPanel(data){
  const d=F.debtMonth(data.debts,state.month),panel=el('details','card');
  panel.open=d.active.length>0;
  panel.append(el('summary','strong',d.active.length?'💳 Qarzdorlik · '+money(d.active.reduce((s,x)=>s+x.remaining,0))+' qoldi':'＋ Qarz oldim'));
- panel.append(el('p','tiny','Foizsiz qarz rejasi; bu sinovda naqd pul balansidan alohida hisob.'));
+ panel.append(el('p','tiny','Foizsiz qarz rejasi. Qarz kirimi daromad emas; to‘lov oddiy xarajat emas.'));
  const writable=state.online&&!data.closedAt&&state.month===F.today().slice(0,7);
  const add=el('button','btn alt','＋ Qarz oldim');add.type='button';add.disabled=!writable;
  add.onclick=async()=>{const name=prompt('Kimdan qarz oldingiz?');if(!name)return;const amount=prompt('Qarz summasi (so‘m)');if(amount===null)return;const n=Number(amount);if(!Number.isSafeInteger(n)||n<1){alertMessage('Summa noto‘g‘ri');return;}
@@ -373,6 +373,7 @@ function renderDebtPanel(data){
 }
 function renderPlan(data){
  const container=$('allocation');container.replaceChildren(renderDebtPanel(data));
+ container.firstElementChild.id='debt-panel';
  const enabled=data.allocationEnabled,btn=$('allocation-toggle');
  const pending=state.queue.some(op=>op.workspace_id===data.w.id&&op.action==='allocation_toggle');
  btn.textContent=pending?'Saqlanmoqda…':enabled?'O‘chirish':'Yoqish';
@@ -724,9 +725,10 @@ function renderReport(data){
  renderComparison(data);
  const opening=cached()?.opening_balance;
  const known=typeof opening==='number'&&Number.isFinite(opening);
+ const cashDelta=data.debtCash.received-data.debtCash.paid;
  const pending=state.queue.some(op=>op.workspace_id===state.active);
  $('report-opening').textContent=known?money(opening):'—';
- $('report-closing').textContent=known?money(opening+data.summary.net):'—';
+ $('report-closing').textContent=known?money(opening+data.summary.net+cashDelta):'—';
  $('report-balance-note').textContent=(!state.online||pending?'Sinxronlashdan keyin qoldiq aniqlashtiriladi. ':'')+'Yozilgan kirim-chiqim va tasdiqlangan boshlang‘ich qoldiq bo‘yicha hisob, bank balansi emas. O‘tgan oy qoldig‘i yangi daromadga qo‘shilmaydi.';
  $('report-period').textContent=state.month+(data.closedAt?' · Yopilgan arxiv':state.month<F.today().slice(0,7)?' · O‘tgan oy arxivi':'');
  $('report-income').textContent=cached()?money(data.summary.income):'—';
@@ -739,7 +741,7 @@ function renderReport(data){
  }
  const entries=[...sums].sort((a,b)=>b[1]-a[1]);
  if(!cached()){host.append(el('p','tiny','Hisobot ma’lumotlari yuklanmagan.'));}
- else renderExpenseDonut(host,entries,known?opening+data.summary.net:null);
+ else renderExpenseDonut(host,entries,known?opening+data.summary.net+cashDelta:null);
  if(cached()&&entries.length>8){
   const more=el('details','report-more');more.append(el('summary','','Barcha kategoriyalar'));
   for(const [category,value] of entries)more.append(compactReportRow(category,money(value)+' · '+(value/data.summary.expense*100).toFixed(1)+'%'));
@@ -956,7 +958,8 @@ function render(){
  if(!data)return;
  // Never show a misleading zero balance before this account/month has loaded from Turso.
  const knownLedger=Boolean(cached());
- $('net').textContent=knownLedger?money(data.summary.net):'—';
+ const openingCash=cached()?.opening_balance;
+ $('net').textContent=knownLedger&&typeof openingCash==='number'?money(openingCash+data.summary.net+data.debtCash.received-data.debtCash.paid):'—';
  $('income').textContent=knownLedger?money(data.summary.income):'—';
  $('expense').textContent=knownLedger?money(data.summary.expense):'—';
  const thisMonth=F.today().slice(0,7);
@@ -976,6 +979,7 @@ function render(){
  displayRows('recent',data.items,3);
  if(state.views==='records')displayRows('records',data.items,150,data.closedAt);
  renderPlan(data);renderBudgets(data);
+ const homeDebt=$('home-debt');homeDebt.textContent=F.debtMonth(data.debts,state.month).active.length?'💳 Qarzdorlik':'＋ Qarz oldim';
  const homePlan=$('home-allocation');homePlan.replaceChildren();
  if(!knownLedger)homePlan.textContent='Hisob yuklanmoqda…';
  else if(!data.allocationEnabled)homePlan.textContent='Bu hisobda taqsimot o‘chiq.';
@@ -1011,6 +1015,7 @@ function normaliseQuickKind(parsed,workspaceKind,rawLine){
  return {...parsed,kind:'income'};
 }
 function parseInput(raw){
+ if(/qarz\s+(?:oldim|berdim|to['‘ʻ’]?ladim|qaytardim)/i.test(raw))throw Error('Qarz amallari: Byudjet → Qarzdorlik. Oddiy kirim yoki xarajat sifatida yozmang.');
  const w=current();
  const list=F.parseList(raw,w.kind);
  let items;
@@ -1215,6 +1220,8 @@ function setup(){
   if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;
  };
  $('business-contact').onclick=()=>{const url='https://t.me/manaman_service_bot';if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;};
+ $('home-add').onclick=()=>{chooseView('home');$('quick-text').focus();};
+ $('home-debt').onclick=()=>{chooseView('budget');const panel=$('debt-panel');if(panel){panel.open=true;panel.scrollIntoView({block:'start'});}};
  $('home-coach').onclick=()=>{chooseView('report',{scroll:false});const panel=$('coach-panel');if(panel.open)openCoach();else panel.open=true;panel.scrollIntoView({block:'start',behavior:'auto'});};
  $('month').onchange=()=>changeMonth($('month').value);
  $('compare-run').onclick=runMonthCompare;

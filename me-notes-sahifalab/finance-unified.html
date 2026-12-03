@@ -69,7 +69,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 </div></details></section>
 <section id="view-home">
 <div class="card balance-card">
- <span class="tiny">Hisoblangan qoldiq · Bu bankdagi haqiqiy qoldiq emas</span><div class="value" id="net">—</div>
+ <span class="tiny">Hisobiy balans · Bank balansi emas</span><div class="value" id="net">—</div>
  <div class="metrics"><div class="metric"><span class="tiny">Kirim</span><span class="number green" id="income">—</span></div><div class="metric"><span class="tiny">Chiqim</span><span class="number red" id="expense">—</span></div></div>
 </div>
 <div class="card entry-card">
@@ -92,7 +92,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
   <button id="simple-save" class="btn gap-top" type="submit">Saqlash</button>
  </form></details>
 </div>
-<div class="card recent-card"><div class="headline"><h2>Oylik taqsimot</h2><button type="button" data-view="budget" class="btn alt">Batafsil</button></div><div id="home-allocation" class="tiny"></div></div><div class="card recent-card"><div class="headline"><h2>Moliyaviy murabbiy</h2><button type="button" id="home-coach" class="btn alt">Tahlil</button></div><p class="tiny">Pul odatlari va tejash bo‘yicha tavsiyalar</p></div><div class="card recent-card"><div class="headline"><h2>So‘nggi yozuvlar</h2><button type="button" data-view="records" class="btn alt">Hammasi</button></div><div id="recent"></div></div>
+<div class="card recent-card"><div class="flex"><button type="button" data-view="budget" class="btn alt">👛 Hamyonlar</button><button type="button" id="home-debt" class="btn alt">＋ Qarz oldim</button></div></div><div class="card recent-card"><div class="headline"><h2>Oylik taqsimot</h2><button type="button" data-view="budget" class="btn alt">Batafsil</button></div><div id="home-allocation" class="tiny"></div></div><div class="card recent-card"><div class="headline"><h2>Me Mentor</h2><button type="button" id="home-coach" class="btn alt">Tahlil</button></div><p class="tiny">Pul odatlari va tejash bo‘yicha tavsiyalar</p></div><div class="card recent-card"><div class="headline"><h2>So‘nggi yozuvlar</h2><button type="button" data-view="records" class="btn alt">Hammasi</button></div><div id="recent"></div></div>
 <div class="card recent-card"><div class="flex"><button type="button" id="share-app" class="btn alt">↗ Do‘stlarga ulashish</button><button type="button" data-view="settings" class="btn alt">ManAmaN haqida</button></div><p class="tiny">ME Notes — bepul moliyaviy kundalik. ManAmaN mahsuloti.</p></div>
 </section>
 <section id="view-records" class="hidden">
@@ -206,8 +206,8 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 <button type="button" id="confirm-import" class="btn gap-top">Ko‘chirishni tasdiqlash</button></div></div></details></section>
 </div>
 </main>
-<nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js?v=54"></script><script src="finance-unified.js?v=54"></script><script>
+<nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" id="home-add"><span class="glyph">＋</span>Kiritish</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
+<script src="finance-core.js?v=59"></script><script src="finance-unified.js?v=59"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');
