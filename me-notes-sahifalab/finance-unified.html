@@ -19,6 +19,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 /* Ixcham bosh sahifa: eng muhim amal birinchi ekranning o‘zida. */
 .account-card{padding:12px 13px}.account-card label{margin:2px 0 4px}
 .account-card .field-grid{gap:8px}.account-card select,.account-card input[type="month"]{min-height:40px;padding:9px}
+.shortcut-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.shortcut-grid .btn{min-width:0;width:100%;white-space:normal;padding:10px 4px}.budget-switch [aria-pressed="true"]{background:var(--blue);color:white}.shortcut-grid+#home-allocation:empty{display:none}
 .account-tools{border-top:1px solid var(--stroke);margin-top:10px;padding-top:7px}
 .account-tools>summary{font-size:12px;color:#44617e;cursor:pointer;font-weight:700;list-style:none}
 .account-tools>summary::after{content:" ▾"}.account-tools[open]>summary::after{content:" ▴"}
@@ -74,7 +75,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 </div>
 <div class="card entry-card">
  <p id="first-entry-hint" class="entry-help hidden">👋 Ishni boshlash uchun <strong>+4 mln oylik</strong> deb yozib saqlang. Keyin 25 ming taksi yozib ko‘ring.</p>
-<div class="entry-quick"><h2>⚡ Tezkor yozuv</h2><button type="button" id="mn-home-shortcut" class="btn alt hidden">📲 Telefon ekraniga qo‘shish</button><p id="mn-shortcut-status" class="tiny" role="status"></p><p class="tiny quick-helper">Har qatorga bittadan yozing: +4 mln oylik, 25 ming taksi, 35 ming tushlik. Summalar va kategoriyalar avtomatik ajratiladi.</p>
+<div class="entry-quick"><h2>⚡ Tezkor yozuv</h2><button type="button" id="mn-home-shortcut" class="btn alt hidden">📲 Telefon ekraniga qo‘shish</button><p id="mn-shortcut-status" class="tiny" role="status"></p><p class="tiny quick-helper">Har qatorga bittadan yozing. Summa va kategoriya avtomatik aniqlanadi.</p>
 <form id="quick-form"><textarea id="quick-text" maxlength="3000" placeholder="+4 mln oylik&#10;25 ming taksi&#10;Tushlik 35000" required></textarea>
 <p id="quick-month-hint" class="tiny gap-top hidden"></p>
 <div id="quick-preview" class="tiny gap-top"></div><button id="quick-save" class="btn gap-top" type="submit">Saqlash</button></form>
@@ -92,12 +93,15 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
   <button id="simple-save" class="btn gap-top" type="submit">Saqlash</button>
  </form></details>
 </div>
-<div class="card recent-card"><div class="flex"><button type="button" data-view="budget" class="btn alt">👛 Hamyonlar</button><button type="button" id="home-debt" class="btn alt">＋ Qarz oldim</button></div></div><div class="card recent-card"><div class="headline"><h2>Oylik taqsimot</h2><button type="button" data-view="budget" class="btn alt">Batafsil</button></div><div id="home-allocation" class="tiny"></div></div><div class="card recent-card"><div class="headline"><h2>Me Mentor</h2><button type="button" id="home-coach" class="btn alt">Tahlil</button></div><p class="tiny">Pul odatlari va tejash bo‘yicha tavsiyalar</p></div><div class="card recent-card"><div class="headline"><h2>So‘nggi yozuvlar</h2><button type="button" data-view="records" class="btn alt">Hammasi</button></div><div id="recent"></div></div>
-<div class="card recent-card"><div class="flex"><button type="button" id="share-app" class="btn alt">↗ Do‘stlarga ulashish</button><button type="button" data-view="settings" class="btn alt">ManAmaN haqida</button></div><p class="tiny">ME Notes — bepul moliyaviy kundalik. ManAmaN mahsuloti.</p></div>
+<div class="card recent-card"><div class="shortcut-grid">
+<button type="button" class="btn alt" data-budget="wallets">👛 Hamyonlar</button><button type="button" id="home-debt" class="btn alt">＋ Qarz oldim</button>
+<button type="button" class="btn alt" data-budget="future">🌱 Kelajak</button><button type="button" id="home-coach" class="btn alt">💡 Me Mentor</button>
+</div><div id="home-allocation" class="tiny"></div></div>
+<div class="card recent-card"><div class="headline"><h2>So‘nggi yozuvlar</h2><button type="button" data-view="records" class="btn alt">Hammasi</button></div><div id="recent"></div></div>
 </section>
 <section id="view-records" class="hidden">
 <details class="card record-tools"><summary>✍️ Batafsil kiritish</summary>
-<div class="card"><div class="headline"><h2>✍️ Batafsil kiritish</h2><button id="manual-toggle" type="button" class="btn alt" aria-expanded="false" aria-controls="manual-form">Ochish</button></div>
+<div class="gap-top"><div class="headline"><button id="manual-toggle" type="button" class="btn alt" aria-expanded="false" aria-controls="manual-form">Ochish</button></div>
 <form id="manual-form" class="hidden">
 <div class="field-grid"><div><label for="manual-kind">Turi</label><select id="manual-kind"><option value="expense">Xarajat</option><option value="income">Daromad</option></select></div>
 <div><label for="manual-date">Sana</label><input id="manual-date" type="date" required/></div></div>
@@ -124,7 +128,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 <div class="report-mini-row"><span class="tiny">Oy oxiridagi hisobiy qoldiq</span><strong id="report-closing">—</strong></div>
 <details class="report-more"><summary>Qoldiq tafsilotlari</summary><div class="report-mini-row"><span class="tiny">Oydan oldingi qoldiq</span><strong id="report-opening">—</strong></div><p id="report-balance-note" class="tiny"></p></details>
 </div>
-<details class="card report-card" id="coach-panel"><summary>💡 Moliyaviy murabbiy <span class="tiny">7, 15 va 30 kunlik tahlil, maslahat va tejash kalkulyatori</span></summary><div class="gap-top"><button type="button" class="btn alt" id="coach-refresh">Tahlilni ochish / yangilash</button><div id="coach-result" aria-live="polite" class="gap-top"></div></div></details>
+<details class="card report-card" id="coach-panel"><summary>💡 Me Mentor <span class="tiny">7, 15 va 30 kunlik tahlil, maslahat va tejash kalkulyatori</span></summary><div class="gap-top"><button type="button" class="btn alt" id="coach-refresh">Tahlilni ochish / yangilash</button><div id="coach-result" aria-live="polite" class="gap-top"></div></div></details>
 <div class="card report-card"><h2>Xarajatlar va qolgan pul</h2><div id="report-categories"></div></div>
 <details class="card report-card" id="report-plan-details"><summary>Reja va haqiqiy xarajat <span id="report-plan-hint" class="tiny"></span></summary><div id="report-comparison" class="gap-top"></div></details>
 <details class="card report-card" id="report-compare-details"><summary>📈 Ikki oyni solishtirish</summary>
@@ -132,11 +136,12 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 <button id="compare-run" class="btn gap-top" type="button" style="width:100%">Solishtirish</button>
 <p class="tiny">Faqat tanlangan hisobdagi serverda saqlangan xarajatlar solishtiriladi. Joriy oy hali yakunlanmagan.</p><div id="compare-result" aria-live="polite"></div></details>
 <p id="report-sync" class="tiny" style="padding:0 4px"></p>
-</section><section id="view-budget" class="hidden"><div id="debt-panel"></div><div class="card"><h2>🧮 Oylik taqsimot</h2>
+</section><section id="view-budget" class="hidden"><div class="card"><h2>Byudjet</h2><div class="shortcut-grid budget-switch" role="group" aria-label="Byudjet bo‘limlari"><button type="button" data-budget="wallets" class="btn alt" aria-pressed="true">👛 Hamyonlar</button><button type="button" data-budget="debt" class="btn alt" aria-pressed="false">💳 Qarzdorlik</button><button type="button" data-budget="future" class="btn alt" aria-pressed="false">🌱 Kelajak</button><button type="button" data-budget="rules" class="btn alt" aria-pressed="false">⚙️ Sozlamalar</button></div></div><div id="budget-wallets"><div class="card"><h2>🧮 Hamyonlar</h2>
 <div class="headline allocation-control"><span class="strong">Shu hisob uchun taqsimot</span><button id="allocation-toggle" type="button" class="btn alt">Tekshirilmoqda…</button></div>
 <p id="allocation-scope" class="tiny"></p>
-<p id="allocation-intro" class="tiny"></p><div id="allocation"></div></div><div class="card"><h2>🎯 Kategoriya limitlari</h2><div id="limits"></div></div></section>
+<p id="allocation-intro" class="tiny"></p><div id="allocation"></div></div></div><div id="budget-debt" class="hidden"><div id="debt-panel"></div></div><div id="budget-future" class="hidden"><div class="card" id="future-content"></div></div><div id="budget-rules" class="hidden"><div class="card" id="allocation-controls"></div><div class="card"><h2>🎯 Kategoriya limitlari</h2><div id="limits"></div></div></div></section>
 <section id="view-settings" class="hidden">
+<div class="card recent-card"><div class="flex"><button type="button" id="share-app" class="btn alt">↗ Do‘stlarga ulashish</button></div><p class="tiny">ME Notes — bepul moliyaviy kundalik. ManAmaN mahsuloti.</p></div>
 <div class="card"><h2>ME Notes — bepul</h2><p class="tiny">Sodda. Qulay. Bepul. Barcha mavjud moliyaviy funksiyalar ochiq. Obuna va promo kod kerak emas.</p><details class="report-more"><summary>ManAmaN xizmatlari</summary><p class="tiny">Telegram savdo botlari, Mini App va Instagram avtomatlashtirish xizmatlari haqida ixtiyoriy ma’lumot oling. Moliyaviy yozuvlaringiz reklama uchun ishlatilmaydi.</p><button type="button" id="business-contact" class="btn alt">ManAmaN bilan bog‘lanish</button></details></div>
 <details class="card" id="private-backups">
 <summary>🔐 Avtomatik zaxiralar</summary>
@@ -158,7 +163,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 <input id="erase-my-account-confirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HAMMASINI OCHIR"/>
 <button id="erase-my-account-button" type="button" class="btn warning gap-top">Barcha ma’lumotlarimni butunlay o‘chirish</button>
 </div></details>
-<div class="card"><h2>🏷 Kategoriyalar va kalit so‘zlar</h2>
+<details class="card"><summary>🏷 Kategoriyalar va kalit so‘zlar</summary><div class="gap-top">
 <p class="tiny">Yangi qoidalar eski yozuvlarni o‘zgartirmaydi.</p>
 <div class="field-grid"><div><label for="settings-kind">Kategoriya turi</label><select id="settings-kind"><option value="expense">Xarajat</option><option value="income">Daromad</option></select></div>
 <div><label for="settings-category">Kategoriya</label><select id="settings-category"></select></div></div>
@@ -169,9 +174,9 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 <form id="keyword-form" class="gap-top"><label for="keyword-word">Tanlangan kategoriyaga kalit so‘z</label>
 <div class="row"><input id="keyword-word" maxlength="48" placeholder="Masalan: pampers" required/><button class="btn alt" type="submit">Qo‘shish</button></div></form>
 <h3 class="gap-top">Tanlangan kategoriya kalit so‘zlari</h3><div id="keyword-list"></div>
-</div>
-<div class="card" id="monthly-archive">
-<h2>🗃 Oylik arxiv</h2>
+</div></details>
+<details class="card" id="monthly-archive">
+<summary>🗃 Oylik arxiv</summary><div class="gap-top">
 <p class="tiny">Yakunlangan oy saqlanadi, faqat tahrirlanmaydi. Oldin JSON nusxa oling.</p>
 <div id="month-history" class="gap-top" aria-live="polite"></div>
 <p id="month-archive-status" class="tiny gap-top">Tanlangan oy: —</p>
@@ -181,7 +186,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 <button id="archive-reopen" type="button" class="btn alt">Qayta ochish</button>
 </div>
 
-</div>
+</div></details>
 <details class="card" id="month-test-cleanup">
 <summary>🧹 Sinov yozuvlarini tozalash</summary>
 <div class="gap-top">
@@ -207,7 +212,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js?v=61"></script><script src="finance-unified.js?v=61"></script><script>
+<script src="finance-core.js?v=62"></script><script src="finance-unified.js?v=62"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');

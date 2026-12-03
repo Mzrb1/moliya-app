@@ -304,6 +304,12 @@ function chooseView(name,{scroll=true}={}){
  }
  if(scroll)window.scrollTo?.({top:0,behavior:'auto'});
 }
+function chooseBudget(name){
+ if(!['wallets','debt','future','rules'].includes(name))return;
+ chooseView('budget');
+ for(const key of ['wallets','debt','future','rules'])$('budget-'+key).classList.toggle('hidden',key!==name);
+ document.querySelectorAll('.budget-switch [data-budget]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.budget===name)));
+}
 function line(name,value,detail){
  const row=el('div','line row between'),left=el('div');
  left.append(el('div','strong',name));
@@ -374,6 +380,8 @@ function renderDebtPanel(data){
 function renderPlan(data){
  const container=$('allocation');container.replaceChildren();
  $('debt-panel').replaceChildren(renderDebtPanel(data));
+ $('allocation-controls').replaceChildren();$('future-content').replaceChildren();
+ renderAllocationControls($('allocation-controls'),data,$('future-content'));
  const enabled=data.allocationEnabled,btn=$('allocation-toggle');
  const pending=state.queue.some(op=>op.workspace_id===data.w.id&&op.action==='allocation_toggle');
  btn.textContent=pending?'Saqlanmoqda…':enabled?'O‘chirish':'Yoqish';
@@ -399,7 +407,6 @@ function renderPlan(data){
  if(!p){
   if(!enabled)return;
   for(const b of data.wallets)container.append(walletCard(data,b));
-  renderAllocationControls(container,data);
   if(editableSalary){
    const fix=el('button','btn alt','💰 Oylik deb to‘g‘rilash');
    fix.type='button';
@@ -425,9 +432,8 @@ function renderPlan(data){
  if(maybeSalary.length){const fix=el('button','btn alt',editableSalary?'⚠️ Avans/maoshni kirimga to‘g‘rilash':'⚠️ Avans yoki maosh yozuvini tekshirish');fix.type='button';fix.onclick=()=>{if(!editableSalary){chooseView('records');return;}if(!confirm('«'+editableSalary.note+'» '+money(editableSalary.amount)+' yozuvini daromadga o‘zgartirasizmi? Yangi yozuv qo‘shilmaydi.'))return;try{enqueue({action:'edit',transaction_id:editableSalary.id,entry:{kind:'income',category:'Maosh',amount:editableSalary.amount,note:editableSalary.note,date:editableSalary.date}});alertMessage('Kirim to‘g‘rilandi. Taqsimot yangilandi.',true);}catch(e){alertMessage(e.message);}};container.append(fix);}
  if(p.hardShortfall>0)container.append(el('div','notice','⚠️ Qat’iy limitlar uchun '+money(p.hardShortfall)+' yetishmaydi. Qat’iy limitlar avtomatik kamaytirilmaydi.'));
  if(p.leisureShortfall>0)container.append(el('div','notice','⚠️ Dam olish limitiga '+money(p.leisureShortfall)+' yetishmaydi.'));
- renderAllocationControls(container,data);
 }
-function renderAllocationControls(container,data){
+function renderAllocationControls(container,data,future){
  const writable=!data.closedAt&&state.month===F.today().slice(0,7);
  const button=(label,fn,disabled=false)=>{const b=el('button','btn alt',label);b.type='button';b.disabled=disabled;b.onclick=fn;return b;};
  const input=(type,value,placeholder)=>{const x=el('input');x.type=type;x.value=value??'';x.placeholder=placeholder||'';return x;};
@@ -497,7 +503,7 @@ function renderAllocationControls(container,data){
  },!writable);
  panel.append(line('Oldingi oylar tasdiqlangan',money(history)),line('Jami tasdiqlangan',money(history+actual)));
  panel.append(el('p','tiny','Shu oy haqiqatda ajratgan jami pul. Bankka o‘tkazma yoki qo‘shimcha xarajat emas.'),actualInput,confirmBtn);
- container.append(panel);
+ future.append(panel);
  const goalPanel=el('div','line');goalPanel.append(el('h3','','🎯 Moliyaviy maqsadlar'));
  const form=el('details');form.append(el('summary','strong','+ Yangi maqsad / tahrirlash'));
  const name=input('text','','Maqsad nomi'),target=input('number','','Maqsad summasi'),saved=input('number','0','Yig‘ilgan jami');
@@ -514,7 +520,7 @@ function renderAllocationControls(container,data){
   doSave(saveGoal,'savings_goal',{goal:g});
  });
  form.append(name,target,saved,saveGoal);goalPanel.append(form,el('p','tiny','Bir xil nom mavjud maqsadni yangilaydi. Maqsadlar balansga qo‘shilmaydi.'));
- container.append(goalPanel);
+ future.append(goalPanel);
  const inv=el('div','line');inv.append(el('h3','','📈 Investitsiyalar'));
  const sums=data.investments.reduce((a,r)=>({principal:a.principal+r.principal,value:a.value+r.value}),{principal:0,value:0});
  const gain=sums.value-sums.principal;
@@ -533,7 +539,7 @@ function renderAllocationControls(container,data){
   doSave(saveInv,'investment_save',{investment:g});
  });
  invForm.append(invName,principal,value,saveInv);inv.append(invForm,el('p','tiny','Joriy qiymat qo‘lda yangilanadi. Bir xil nom avvalgi yozuvni yangilaydi. Bu summa balansga qo‘shilmaydi; bank yoki birja bilan bog‘lanmagan.'));
- container.append(inv);
+ future.append(inv);
 }
 function renderBudgets(data){
  const dest=$('limits');dest.replaceChildren();
@@ -982,10 +988,6 @@ function render(){
  const homeDebt=$('home-debt');homeDebt.textContent=F.debtMonth(data.debts,state.month).active.length?'💳 Qarzdorlik':'＋ Qarz oldim';
  const homePlan=$('home-allocation');homePlan.replaceChildren();
  if(!knownLedger)homePlan.textContent='Hisob yuklanmoqda…';
- else if(!data.allocationEnabled)homePlan.textContent='Bu hisobda taqsimot o‘chiq.';
- else {
-  for(const b of data.wallets)homePlan.append(walletCard(data,b,true));
- }
 
 
  const snap=cached(),opening=snap?.opening_confirmation;
@@ -1213,14 +1215,15 @@ function setup(){
  $('month').value=state.month;
  $('coach-refresh')?.addEventListener('click',openCoach);
  $('coach-panel')?.addEventListener('toggle',()=>{if($('coach-panel').open)openCoach();});
- document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>chooseView(btn.dataset.view)));
+ document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>btn.dataset.view==='budget'?chooseBudget('wallets'):chooseView(btn.dataset.view)));
+ document.querySelectorAll('[data-budget]').forEach(btn=>btn.addEventListener('click',()=>chooseBudget(btn.dataset.budget)));
  $('open-settings').onclick=()=>{chooseView('settings');fetchAccountStatus().catch(()=>{});};
  $('share-app').onclick=()=>{
   const url='https://t.me/share/url?url='+encodeURIComponent('https://t.me/ME_notes_bot')+'&text='+encodeURIComponent('ME Notes — bepul moliyaviy kundalik. Pulingizni boshqarishni o‘rganing.');
   if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;
  };
  $('business-contact').onclick=()=>{const url='https://t.me/manaman_service_bot';if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;};
- $('home-debt').onclick=()=>{chooseView('budget');const panel=$('debt-panel');if(panel){const details=panel.querySelector('details');if(details)details.open=true;panel.scrollIntoView({block:'start'});}};
+ $('home-debt').onclick=()=>{chooseBudget('debt');const panel=$('debt-panel');if(panel){const details=panel.querySelector('details');if(details)details.open=true;panel.scrollIntoView({block:'start'});}};
  $('home-coach').onclick=()=>{chooseView('report',{scroll:false});const panel=$('coach-panel');if(panel.open)openCoach();else panel.open=true;panel.scrollIntoView({block:'start',behavior:'auto'});};
  $('month').onchange=()=>changeMonth($('month').value);
  $('compare-run').onclick=runMonthCompare;

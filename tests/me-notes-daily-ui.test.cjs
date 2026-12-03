@@ -112,3 +112,5 @@ test('Balance chart includes positive closing balance and never fabricates negat
 });
 
 test('Bottom navigation stays on one row with four original sections',()=>{const nav=finance.match(/<nav class="bottom"[^>]*>(.*?)<\/nav>/s)[1];assert.deepEqual([...nav.matchAll(/data-view="([^"]+)"/g)].map(x=>x[1]),['home','records','budget','report']);assert.equal((nav.match(/<button\b/g)||[]).length,4);assert.doesNotMatch(controller,/home-add/);assert.match(finance,/id="quick-form"/);});
+
+test('Compact home shortcuts and four budget sections preserve core actions',()=>{for(const id of ['budget-wallets','budget-debt','budget-future','budget-rules','allocation-controls','future-content','home-allocation','home-debt','home-coach','share-app'])assert.ok(finance.includes('id="'+id+'"'));const home=finance.slice(finance.indexOf('<section id="view-home">'),finance.indexOf('<section id="view-records"'));assert.doesNotMatch(home,/id="share-app"/);assert.doesNotMatch(controller,/homePlan\.append\(walletCard/);assert.match(controller,/future\.append\(goalPanel\)/);assert.match(controller,/future\.append\(inv\)/);});

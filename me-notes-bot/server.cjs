@@ -96,11 +96,10 @@ async function choose(uid,expanded=false){
  // The Mini App stays in the bottom Telegram Menu/Main Mini App.
  // Chat messages lead with the chat-based expense/income workflow instead.
  const keyboard=[
-  [{text:'💡 Moliyaviy murabbiy',callback_data:'help:coach'}],
-  [{text:'❓ Yordam',callback_data:'help:chat'},{text:'↗ Ulashish',url:'https://t.me/share/url?url=https%3A%2F%2Ft.me%2FME_notes_bot&text=ME%20Notes%20%E2%80%94%20bepul%20moliyaviy%20kundalik'}]
+  [{text:'👛 Hamyonlar',callback_data:'mn:wallets'},{text:'💳 Qarzdorlik',callback_data:'mn:debts'}],
+  [{text:'🎯 Kelajak',callback_data:'future:menu'},{text:'💡 Me Mentor',callback_data:'help:coach'}],
+  [{text:'❓ Yordam',callback_data:'help:chat'},{text:'⚙️ Boshqa',callback_data:'mn:more'}]
  ];
- keyboard.push([{text:'🎯 Kelajak',callback_data:'future:menu'}]);
- keyboard.push([{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}]);
  if(administrator.isAdmin(uid))keyboard.push([{text:'🛡 Admin boshqaruvi',callback_data:'adm:home'}]);
  if(expanded){
   const [q,w]=await Promise.all([
@@ -504,7 +503,7 @@ async function handleMessage(update){
    msg+='\n\nMaslahatlar · '+n+' kun ('+period.from+' — '+period.to+')\nMaslahat faqat shu davr yozuvlariga asoslangan.';
    if(r.shortAdvice?.length)msg+='\n\n'+r.shortAdvice.map((s,i)=>(i+1)+'. '+s).join('\n');
   }else msg+='\n'+(r.future?'Kelajak oy uchun maslahat hali mavjud emas.':'Maslahat uchun 7 kun va kamida 2 faol kun kerak.');
-  await send(chat_id,msg.slice(0,3900)+'\nTo‘liq tahlil va kalkulyator: Mini App → Hisobot → Moliyaviy murabbiy.');return;
+  await send(chat_id,msg.slice(0,3900)+'\nTo‘liq tahlil va kalkulyator: Mini App → Hisobot → Me Mentor.');return;
  }
  if(command==='/pro'||command==='/tarif'){await proMenu(uid,chat_id);return;}
  if(command==='/prokod'&&administrator.isAdmin(uid)){
@@ -832,6 +831,10 @@ async function handleCallback(update){
   else await send(cb.message.chat.id,'Istalgan vaqtda /qoldiq orqali tasdiqlashingiz mumkin.');
   return;
  }
+ if(cmd==='mn:wallets'){const w=await active(uid);if(w)await send(cb.message.chat.id,(await walletText(uid,w,thisMonth())).slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;}
+ if(cmd==='mn:debts'){const w=await active(uid);if(w){const d=F.debtMonth(await Debt.list(db,uid,w.id,thisMonth()),thisMonth());await send(cb.message.chat.id,('💳 Qarzdorlik\n'+(d.active.length?d.active.map(x=>x.name+' · '+F.money(x.remaining)+' qoldi').join('\n'):'Faol qarz yo‘q.')+'\nQarz olish va to‘lash: Mini App → Byudjet → Qarzdorlik.').slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});}return;}
+ if(cmd==='mn:more'){await send(cb.message.chat.id,'⚙️ Boshqa bo‘limlar',{reply_markup:{inline_keyboard:[[{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}],[{text:'↗ Ulashish',url:'https://t.me/share/url?url=https%3A%2F%2Ft.me%2FME_notes_bot'}],[{text:'📁 Hisoblar',callback_data:'help:accounts'},{text:'⬅️ Bosh menyu',callback_data:'mn:home'}]]}});return;}
+ if(cmd==='mn:home'){await send(cb.message.chat.id,'📒 ME Notes',{reply_markup:await choose(uid)});return;}
  if(cmd==='future:menu'){const w=await active(uid);if(w)await futureView(cb.message.chat.id,uid,w);return;}
  if(cmd==='help:coach'){await send(cb.message.chat.id,'💡 Moliyaviy tahlil uchun /murabbiy buyrug‘ini yuboring yoki Mini App → Hisobot → Moliyaviy murabbiy.');return;}
  if(cmd==='help:chat'){await send(cb.message.chat.id,help);return;}
