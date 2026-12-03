@@ -372,8 +372,8 @@ function renderDebtPanel(data){
  return panel;
 }
 function renderPlan(data){
- const container=$('allocation');container.replaceChildren(renderDebtPanel(data));
- container.firstElementChild.id='debt-panel';
+ const container=$('allocation');container.replaceChildren();
+ $('debt-panel').replaceChildren(renderDebtPanel(data));
  const enabled=data.allocationEnabled,btn=$('allocation-toggle');
  const pending=state.queue.some(op=>op.workspace_id===data.w.id&&op.action==='allocation_toggle');
  btn.textContent=pending?'Saqlanmoqda…':enabled?'O‘chirish':'Yoqish';
@@ -1221,7 +1221,7 @@ function setup(){
  };
  $('business-contact').onclick=()=>{const url='https://t.me/manaman_service_bot';if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;};
  $('home-add').onclick=()=>{chooseView('home');$('quick-text').focus();};
- $('home-debt').onclick=()=>{chooseView('budget');const panel=$('debt-panel');if(panel){panel.open=true;panel.scrollIntoView({block:'start'});}};
+ $('home-debt').onclick=()=>{chooseView('budget');const panel=$('debt-panel');if(panel){const details=panel.querySelector('details');if(details)details.open=true;panel.scrollIntoView({block:'start'});}};
  $('home-coach').onclick=()=>{chooseView('report',{scroll:false});const panel=$('coach-panel');if(panel.open)openCoach();else panel.open=true;panel.scrollIntoView({block:'start',behavior:'auto'});};
  $('month').onchange=()=>changeMonth($('month').value);
  $('compare-run').onclick=runMonthCompare;
