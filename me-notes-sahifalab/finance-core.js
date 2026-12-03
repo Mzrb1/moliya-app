@@ -234,7 +234,7 @@ function allocationBucket(w,t,rules){
 function debtMonths(principal,available){
  if(!Number.isSafeInteger(principal)||principal<1)throw Error('Qarz summasi noto‘g‘ri');
  const capacity=Math.floor(Math.max(0,Number(available)||0)*0.25);
- return {months:capacity?Math.min(24,Math.max(3,Math.ceil(principal/capacity))):24,capacity};
+ return {months:capacity?Math.min(24,Math.max(1,Math.ceil(principal/capacity))):24,capacity};
 }
 function debtCash(rows,month){return (rows||[]).reduce((s,d)=>({received:s.received+(d.start_month===month?Number(d.principal):0),paid:s.paid+Number(d.paid_month||0)}),{received:0,paid:0});}
 function debtMonth(rows,month){
