@@ -104,6 +104,21 @@ main{max-width:520px;padding:16px 15px 100px}.top{margin-bottom:10px}.logo{backg
 :root[data-mn-theme="gold"] .number,:root[data-mn-theme="gold"] .value,:root[data-mn-theme="gold"] .mn-appearance-preview strong{font-variant-numeric:tabular-nums;letter-spacing:-.3px}
 :root[data-mn-theme="gold"][data-mn-font="system"] .number,:root[data-mn-theme="gold"][data-mn-font="system"] .value{font-family:ui-monospace,"Roboto Mono",Consolas,monospace}
 :root[data-mn-theme="gold"] button:focus-visible,:root[data-mn-theme="gold"] input:focus-visible,:root[data-mn-theme="gold"] select:focus-visible,:root[data-mn-theme="gold"] textarea:focus-visible{outline-color:#e7d7b8}
+
+/* Lightweight motion, available for every theme. */
+@keyframes mn-card-in{from{opacity:.72;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes mn-value-change{0%{opacity:.65;transform:translateY(3px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes mn-saved{0%,100%{transform:scale(1)}45%{transform:scale(1.025)}}
+@keyframes mn-notice-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+:root[data-mn-motion="on"] .mn-page-enter{animation:mn-card-in 220ms cubic-bezier(.2,.65,.3,1) both}
+:root[data-mn-motion="on"] .mn-card-enter{animation:mn-card-in 240ms ease-out both}
+:root[data-mn-motion="on"] .mn-value-change{animation:mn-value-change 200ms ease-out both}
+:root[data-mn-motion="on"] .mn-saved{animation:mn-saved 240ms ease-out both}
+:root[data-mn-motion="on"] #notices .notice{animation:mn-notice-in 180ms ease-out both}
+:root[data-mn-motion="on"] .bar-fill{transition:width 300ms ease-out,background-color 160ms ease}
+:root[data-mn-motion="on"] .card,:root[data-mn-motion="on"] .metric,:root[data-mn-motion="on"] .entry-mode,:root[data-mn-motion="on"] .bottom{transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease}
+:root[data-mn-motion="on"] .bottom button.active .glyph{animation:mn-value-change 180ms ease-out}
+@media(prefers-reduced-motion:reduce){.mn-page-enter,.mn-card-enter,.mn-value-change,.mn-saved,#notices .notice{animation:none!important}}
 </style><script>(()=>{'use strict';
 const root=document.documentElement,key='mn_qa_appearance_v1',defaults={theme:'gold',font:'system',size:'normal',motion:true};
 const allowed={theme:['gold','emerald','blue','graphite','violet'],font:['system','clean','classic'],size:['normal','large','small']};
@@ -120,7 +135,14 @@ $('mn-font').addEventListener('change',e=>{if(allowed.font.includes(e.target.val
 $('mn-size').addEventListener('change',e=>{if(allowed.size.includes(e.target.value)){prefs.size=e.target.value;save();}});
 $('mn-motion').addEventListener('change',e=>{prefs.motion=e.target.checked;save();});
 $('mn-appearance-reset').addEventListener('click',()=>{prefs={...defaults};save();});
-let last=null;const views=[...document.querySelectorAll('#app section[id^="view-"]')];const observer=new MutationObserver(()=>{const v=views.find(el=>!el.classList.contains('hidden'));if(!v||v===last)return;last=v;if(!prefs.motion||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;v.classList.remove('mn-page-enter');void v.offsetWidth;v.classList.add('mn-page-enter');});for(const v of views)observer.observe(v,{attributes:true,attributeFilter:['class']});
+const motionOK=()=>prefs.motion&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+function animate(el,name){if(!el||!motionOK())return;el.classList.remove(name);void el.offsetWidth;el.classList.add(name);}
+let last=null,lastBudget=null,wasOpen=false;const app=$('app'),views=[...document.querySelectorAll('#app section[id^="view-"]')],budgets=[...document.querySelectorAll('#view-budget [id^="budget-"]')].filter(v=>['budget-wallets','budget-debt','budget-future','budget-rules','budget-calendar'].includes(v.id));
+function updateView(){const open=app&&!app.classList.contains('hidden');if(!open){wasOpen=false;last=null;lastBudget=null;return;}const v=views.find(el=>!el.classList.contains('hidden'));if(v&&(v!==last||!wasOpen)){last=v;animate(v,'mn-page-enter');if(v.id==='view-home')animate(v.querySelector('.balance-card'),'mn-card-enter');}
+wasOpen=true;if(v?.id==='view-budget'){const b=budgets.find(el=>!el.classList.contains('hidden'));if(b&&b!==lastBudget){lastBudget=b;animate(b,'mn-card-enter');}}else lastBudget=null;}
+const observer=new MutationObserver(updateView);for(const v of [app,...views,...budgets].filter(Boolean))observer.observe(v,{attributes:true,attributeFilter:['class']});updateView();
+for(const id of ['net','income','expense']){const value=$(id);if(!value)continue;let prior=value.textContent;new MutationObserver(()=>{const now=value.textContent;if(now===prior)return;prior=now;if(now!=='—'&&app&&!app.classList.contains('hidden')&&last?.id==='view-home')animate(value,'mn-value-change');}).observe(value,{childList:true,characterData:true,subtree:true});}
+const notices=$('notices');if(notices)new MutationObserver(()=>{const ok=notices.querySelector('.notice.ok');if(ok&&/saqlandi|yozildi/i.test(ok.textContent||'')&&last?.id==='view-home')animate($('quick-save'),'mn-saved');}).observe(notices,{childList:true});
 sync();apply();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
