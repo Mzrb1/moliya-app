@@ -13,7 +13,7 @@ const backup=require('./automatic-backup.cjs');
 const {erase}=require('./account-erasure.cjs');
 const {restoreMissing}=require('./backup-recovery.cjs');
 
-const ORIGIN='https://me-notes-sahifalab.onrender.com';
+const ORIGIN='https://me-notes-simple-qa.onrender.com';
 const MAX_LIST=20;
 function validId(x){return typeof x==='string'&&/^[a-zA-Z0-9:_-]{8,96}$/.test(x);}
 function validMonth(s){return F.validMonth(s);}
@@ -71,6 +71,7 @@ function makeFinanceApi({db,botToken,ensure}){
   'CREATE TABLE IF NOT EXISTS mn_workspace_allocation (workspace_id TEXT PRIMARY KEY,uid TEXT NOT NULL,enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),updated_at TEXT NOT NULL)'
  ],'write');
   await db.execute('CREATE TABLE IF NOT EXISTS mn_allocation_rules(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,rules TEXT NOT NULL,PRIMARY KEY(uid,workspace_id,month))');
+  await db.execute('CREATE TABLE IF NOT EXISTS mn_calendar_rules(id TEXT PRIMARY KEY,uid TEXT NOT NULL,workspace_id TEXT NOT NULL,name TEXT NOT NULL,day INTEGER NOT NULL,amount INTEGER NOT NULL,category TEXT NOT NULL,created_month TEXT NOT NULL,removed_month TEXT)');
   await Savings.init(db);
   await Debt.init(db);
   await early.initEarlyAccess(db);
@@ -472,6 +473,41 @@ function makeFinanceApi({db,botToken,ensure}){
   }
   return result;
  }
+
+ async function calendar(uid,wid,month){
+  await owned(uid,wid);if(!validMonth(month))throw Error('Oy noto‘g‘ri');
+  const q=await db.execute({sql:'SELECT id,name,day,amount,category FROM mn_calendar_rules WHERE uid=? AND workspace_id=? AND created_month<=? AND (removed_month IS NULL OR removed_month>?) ORDER BY day,id',args:[uid,wid,month,month]});
+  const rules=[];
+  for(const r of q.rows){
+   const u=updateId('cal:'+uid+':'+wid+':'+r.id+':'+month,0);
+   const p=await db.execute({sql:'SELECT amount FROM mn_transactions WHERE uid=? AND workspace_id=? AND update_id=? AND kind=? AND substr(day,1,7)=?',args:[uid,wid,u,'expense',month]});
+   rules.push({id:r.id,name:r.name,day:Math.min(Number(r.day),new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate()),amount:Number(r.amount),category:r.category,paid:p.rows.length>0});
+  }return {rules};
+ }
+ async function calendarWrite(uid,body){
+  const wid=body.workspace,w=await owned(uid,wid),nowMonth=F.today().slice(0,7);
+  if(body.action==='add'){
+   const name=String(body.name||'').trim().slice(0,100),day=Number(body.day),amount=F.amount(body.amount),category=String(body.category||'');
+   const prefs=await preferences(w);
+   if(!name||!Number.isInteger(day)||day<1||day>31||!prefs.categories.expense.includes(category))throw Error('To‘lov ma’lumotlari noto‘g‘ri');
+   const r=await db.execute({sql:'INSERT INTO mn_calendar_rules(id,uid,workspace_id,name,day,amount,category,created_month) SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM mn_calendar_rules WHERE uid=? AND workspace_id=? AND removed_month IS NULL)<50',args:[randomUUID(),uid,wid,name,day,amount,category,nowMonth,uid,wid]});
+   if(!r.rowsAffected)throw Error('50 tadan ortiq reja qo‘shilmaydi');
+   return {};
+  }
+  const q=await db.execute({sql:'SELECT * FROM mn_calendar_rules WHERE id=? AND uid=? AND workspace_id=? AND removed_month IS NULL',args:[String(body.id||''),uid,wid]});
+  if(!q.rows.length)throw Error('To‘lov topilmadi');const r=q.rows[0];
+  if(body.action==='remove'){
+   await db.execute({sql:'UPDATE mn_calendar_rules SET removed_month=? WHERE id=? AND uid=? AND workspace_id=?',args:[nowMonth,r.id,uid,wid]});return {};
+  }
+  if(body.action!=='pay'||body.month!==nowMonth)throw Error('To‘lov faqat joriy oyda tasdiqlanadi');
+  await assertMonthWritable(uid,wid,nowMonth);
+  const prefs=await preferences(w),category=prefs.categories.expense.includes(r.category)?r.category:F.categoryFor({kind:w.kind,categories:prefs.categories,keywords:prefs.keywords},'expense',r.name);
+  const u=updateId('cal:'+uid+':'+wid+':'+r.id+':'+nowMonth,0);
+  const result=await db.execute({sql:'INSERT INTO mn_transactions(id,uid,workspace_id,update_id,kind,category,amount,note,day,created) SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM mn_transactions WHERE update_id=?) AND NOT EXISTS(SELECT 1 FROM mn_closed_months WHERE workspace_id=? AND month=?) ON CONFLICT(update_id) DO NOTHING',args:[randomUUID(),uid,wid,u,'expense',category,Number(r.amount),r.name,F.today(),new Date().toISOString(),u,wid,nowMonth]});
+  if(!result.rowsAffected){const exists=await db.execute({sql:'SELECT 1 FROM mn_transactions WHERE update_id=? AND uid=? AND workspace_id=?',args:[u,uid,wid]});if(!exists.rows.length)throw Error('To‘lov yozilmadi; oyni tekshiring');}
+  return {already:!result.rowsAffected};
+ }
+
  async function handle(req,res){
   const origin=req.headers.origin;
   if(origin&&origin!==ORIGIN){json(res,403,{ok:false,error:'Ruxsat etilmagan sayt'});return true;}
@@ -518,6 +554,8 @@ function makeFinanceApi({db,botToken,ensure}){
     const result=await erase(db,uid,data);
     json(res,200,{ok:true,...result},headers);return true;
    }
+   if(req.method==='GET'&&req.url?.startsWith('/api/v1/calendar?')){const u=new URL(req.url,'https://localhost');json(res,200,{ok:true,...await calendar(uid,u.searchParams.get('workspace'),u.searchParams.get('month'))},headers);return true;}
+   if(req.method==='POST'&&req.url==='/api/v1/calendar'){json(res,200,{ok:true,...await calendarWrite(uid,await readJson(req))},headers);return true;}
    if(req.method==='GET'&&req.url==='/api/v1/workspaces'){
     json(res,200,{ok:true,...await workspaces(uid)},headers);return true;
    }
