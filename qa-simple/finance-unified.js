@@ -213,8 +213,8 @@ async function fetchMonthHistory(){
  if(!state.workspaces.some(w=>w.id===wid))return;
  const data=await request('/months?workspace='+encodeURIComponent(wid));
  if(wid!==state.active)return;
- state.months=data.months;
- renderMonthHistory();
+ state.months=data.months;trendOwner=wid;
+ renderMonthHistory();refreshTrend();
 }
 async function pull(){
  if(state.deleted||!initData||state.connecting)return;
@@ -346,6 +346,7 @@ function chooseView(name,{scroll=true}={}){
  state.views=name;
  for(const view of ['home','records','budget','report','settings'])$('view-'+view).classList.toggle('hidden',view!==name);
  document.querySelectorAll('.bottom [data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===name));
+ if(name==='report')refreshTrend();
  if(name==='records'){
   const data=compute();
   if(data)displayRows('records',data.items,150,data.closedAt);
@@ -775,7 +776,57 @@ async function runMonthCompare(){
  }catch(e){if(ticket===compareTicket&&wid===state.active){host.replaceChildren(el('p','tiny','Hisobot olinmadi: '+e.message));}}
  finally{if(ticket===compareTicket&&wid===state.active)$('compare-run').disabled=false;}
 }
+
+/* QA: historical charts are read-only, use the existing authenticated API. */
+let trendOwner=null,trendSignature='',balanceTicket=0,balanceLoading=false,balanceSignature='',balanceRows=null;
+function trendMonths(){const count=Number($('qa-trend-period')?.value)||6;const now=F.today().slice(0,7);let m=state.month<=now?state.month:now;const months=[];for(let i=0;i<count;i++){months.unshift(m);m=previousReportMonth(m);}return months;}
+function trendCaption(month){return month.slice(5)+'.'+month.slice(2,4);}
+function chartShort(n){const a=Math.abs(n),sign=n<0?'−':'';return sign+(a>=1e9?(a/1e9).toFixed(1).replace(/\.0$/,'')+' mlrd':a>=1e6?(a/1e6).toFixed(1).replace(/\.0$/,'')+' mln':a>=1000?(a/1000).toFixed(1).replace(/\.0$/,'')+' ming':String(a));}
+function chartSvg(tag,attrs={},label){const node=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));if(label!==undefined)node.textContent=label;return node;}
+function chartCanvas(label){return chartSvg('svg',{viewBox:'0 0 340 175',role:'img','aria-label':label,class:'qa-chart-svg'});}
+function chartLegend(items){const node=el('div','qa-chart-legend');for(const [label,color] of items){const entry=el('span','qa-chart-key'),dot=el('i');dot.style.background=color;entry.append(dot,document.createTextNode(label));node.append(entry);}return node;}
+function trendTable(rows,closing=false){const details=el('details','report-more');details.append(el('summary','','Aniq summalar'));const table=el('table','qa-chart-table');const header=el('tr');for(const n of (closing?['Oy','Qoldiq']:['Oy','Kirim','Chiqim']))header.append(el('th','',n));const head=el('thead');head.append(header);table.append(head);const body=el('tbody');for(const r of rows){const tr=el('tr');tr.append(el('td','',r.month));if(closing)tr.append(el('td','',r.closing===null?'—':money(r.closing)));else tr.append(el('td','green',r.income===null?'—':money(r.income)),el('td','red',r.expense===null?'—':money(r.expense)));body.append(tr);}table.append(body);details.append(table);return details;}
+function drawTrend(rows){const host=$('qa-trend-bars');host.replaceChildren();
+ if(!rows.some(r=>r.income!==null)){host.append(el('p','tiny','Oylar ma’lumoti mavjud emas.'));return;}
+ const svg=chartCanvas('Oyma-oy kirim va chiqim'),x0=46,x1=330,y0=142,top=18,w=(x1-x0)/rows.length;
+ const max=Math.max(1,...rows.flatMap(r=>[r.income||0,r.expense||0]));
+ for(let i=0;i<=3;i++){const y=y0-(y0-top)*i/3;svg.append(chartSvg('line',{x1:x0,y1:y,x2:x1,y2:y,stroke:'var(--stroke)'}),chartSvg('text',{x:x0-5,y:y+3,'text-anchor':'end',fill:'var(--muted)','font-size':9},chartShort(max*i/3)));}
+ rows.forEach((r,i)=>{const cx=x0+w*(i+.5),bw=Math.min(17,w*.30);svg.append(chartSvg('text',{x:cx,y:160,'text-anchor':'middle',fill:'var(--muted)','font-size':10},trendCaption(r.month)));
+ for(const [j,k,color] of [[-1,'income','#16865c'],[1,'expense','#dc5b64']]){const value=r[k];if(value===null||value===0)continue;const h=(y0-top)*value/max,b=chartSvg('rect',{x:cx+(j<0?-bw-1:1),y:y0-h,width:bw,height:h,rx:2,fill:color,class:'qa-chart-bar'});b.append(chartSvg('title',{},r.month+' · '+(k==='income'?'Kirim':'Chiqim')+': '+money(value)));svg.append(b);}
+ });
+ host.append(chartLegend([['Kirim','#16865c'],['Chiqim','#dc5b64']]),svg,trendTable(rows));
+ host.append(el('p','tiny','Serverga saqlangan yozuvlar. Joriy oy hali yakunlanmagan; qarz olishi va qaytarishi alohida hisoblanadi.'));
+}
+function drawBalance(rows){const host=$('qa-balance-chart');host.replaceChildren();const known=rows.filter(r=>r.closing!==null);
+ if(!known.length){host.append(el('p','tiny','Qoldiq ma’lumotlari mavjud emas.'));return;}
+ const svg=chartCanvas('Oy oxiridagi hisobiy qoldiq'),x0=46,x1=330,y0=142,top=18;
+ const lo=Math.min(0,...known.map(r=>r.closing)),hi=Math.max(0,...known.map(r=>r.closing)),span=hi-lo||1;
+ const x=i=>x0+(x1-x0)*(i+.5)/rows.length,y=n=>y0-(n-lo)/span*(y0-top);
+ for(let i=0;i<=3;i++){const v=lo+span*i/3,yy=y(v);svg.append(chartSvg('line',{x1:x0,y1:yy,x2:x1,y2:yy,stroke:'var(--stroke)'}),chartSvg('text',{x:x0-5,y:yy+3,'text-anchor':'end',fill:'var(--muted)','font-size':9},chartShort(v)));}
+ svg.append(chartSvg('line',{x1:x0,y1:y(0),x2:x1,y2:y(0),stroke:'var(--muted)','stroke-dasharray':'3 3',opacity:.65}));
+ let segment=[];const flush=()=>{if(segment.length>1)svg.append(chartSvg('polyline',{points:segment.join(' '),fill:'none',stroke:'var(--mn-primary)','stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round',class:'qa-chart-line'}));segment=[];};
+ rows.forEach((r,i)=>{if(r.closing===null){flush();return;}segment.push(x(i)+','+y(r.closing));});flush();
+ rows.forEach((r,i)=>{svg.append(chartSvg('text',{x:x(i),y:160,'text-anchor':'middle',fill:'var(--muted)','font-size':10},trendCaption(r.month)));if(r.closing!==null){const point=chartSvg('circle',{cx:x(i),cy:y(r.closing),r:4,fill:r.closing<0?'#dc5b64':'var(--mn-primary)',stroke:'var(--card)','stroke-width':1.5});point.append(chartSvg('title',{},r.month+': '+money(r.closing)));svg.append(point);}});
+ host.append(svg,trendTable(rows,true),el('p','tiny','Hisobiy qoldiq: boshlang‘ich qoldiq + kirim − chiqim + olingan qarz − qaytarilgan qarz. Bank balansi emas. — ma’lumot olinmagan.'));
+}
+function refreshTrend(force=false){const host=$('qa-trend-bars');if(!host||state.views!=='report')return;const months=trendMonths(),wid=state.active;
+ if(trendOwner!==wid){host.replaceChildren(el('p','tiny','Oylar ma’lumoti yuklanmoqda…'));return;}
+ const map=new Map(state.months.map(m=>[m.month,m]));const oldest=[...map.keys()].sort()[0];
+ const rows=months.map(month=>{const m=map.get(month);return {month,income:m?Number(m.income):oldest&&month>=oldest?0:null,expense:m?Number(m.expense):oldest&&month>=oldest?0:null};});
+ const signature=JSON.stringify([wid,rows]);if(force||signature!==trendSignature){trendSignature=signature;drawTrend(rows);}
+ const bs=JSON.stringify([wid,months,state.months]);if(bs!==balanceSignature){balanceTicket++;balanceLoading=false;balanceRows=null;balanceSignature=bs;$('qa-balance-chart').replaceChildren(el('p','tiny','Grafikni yuklash uchun tugmani bosing.'));$('qa-balance-run').disabled=false;}
+}
+async function loadBalanceTrend(){const host=$('qa-balance-chart'),btn=$('qa-balance-run'),wid=state.active,months=trendMonths();if(!host||!wid||balanceLoading)return;if(!state.online){host.textContent='Internetga ulang, so‘ng qayta urinib ko‘ring.';return;}
+ const ticket=++balanceTicket;balanceLoading=true;btn.disabled=true;host.replaceChildren(el('p','tiny','Qoldiq ma’lumotlari yuklanmoqda…'));
+ try{const rows=[];for(let i=0;i<months.length;i+=2){const batch=months.slice(i,i+2);const result=await Promise.allSettled(batch.map(month=>request('/ledger?workspace='+encodeURIComponent(wid)+'&month='+encodeURIComponent(month))));if(ticket!==balanceTicket||wid!==state.active||JSON.stringify(months)!==JSON.stringify(trendMonths()))return;for(let j=0;j<batch.length;j++){const v=result[j],m=batch[j],l=v.status==='fulfilled'?v.value:null;const n=l?.workspace?.id===wid&&l?.month===m&&typeof l?.totals?.closing_balance==='number'&&Number.isFinite(l.totals.closing_balance)?l.totals.closing_balance:null;rows.push({month:m,closing:n});}}
+ balanceRows=rows;drawBalance(rows);
+ }catch(e){if(ticket===balanceTicket)host.textContent='Qoldiq grafigi olinmadi: '+e.message;}
+ finally{if(ticket===balanceTicket){balanceLoading=false;btn.disabled=false;}}
+}
+function bindTrend(){const select=$('qa-trend-period'),btn=$('qa-balance-run');if(!select||!btn)return;select.onchange=()=>refreshTrend(true);btn.onclick=loadBalanceTrend;$('qa-trend-refresh').onclick=async()=>{try{await fetchMonthHistory();refreshTrend(true);}catch(e){alertMessage('Grafik yangilanmadi: '+e.message);}};}
+
 function renderReport(data){
+ refreshTrend();
  const coachHost=$('coach-result'),coachKey=key();if(coachHost&&coachHost.dataset.coachKey!==coachKey){coachRequest++;coachHost.dataset.coachKey=coachKey;coachHost.replaceChildren();if($('coach-panel')?.open)openCoach();}
  renderComparison(data);
  const opening=cached()?.opening_balance;
@@ -1289,7 +1340,7 @@ function setup(){
  $('simple-expense').onclick=()=>setSimpleKind('expense');
  $('simple-amount').addEventListener('input',previewSimple);
  $('simple-note').addEventListener('input',previewSimple);
- bindCalendar();bindReminders();$('simple-form').onsubmit=saveSimpleEntry;
+ bindCalendar();bindReminders();bindTrend();$('simple-form').onsubmit=saveSimpleEntry;
  $('quick-text').addEventListener('input',showPreview);
  $('quick-form').onsubmit=e=>{
   e.preventDefault();
