@@ -1,6 +1,6 @@
-<!doctype html><html lang="uz"><head>
+<!doctype html><html lang="uz" data-mn-theme="emerald"><head>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-<meta name="theme-color" content="#f7f8fc"/><title>ME Notes — Yagona moliya</title>
+<meta name="theme-color" content="#f4f7f5"/><title>ME Notes — Yagona moliya</title>
 <script src="https://telegram.org/js/telegram-web-app.js?64"></script>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;--ink:#202c38;--muted:#647384;--blue:#246ce3;--bg:#f6f8fc;--card:#fff;--stroke:#e5eaf1;--orange:#ed7524;color:var(--ink);background:var(--bg)}
@@ -49,7 +49,121 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 .report-compare-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}.report-compare-grid>div{min-width:0}.report-compare-grid strong{display:block;font-size:12px;overflow-wrap:anywhere}.report-compare-grid .tiny{font-size:11px}
 /* Release UX: keep daily entry first; secondary actions stay compact. */
 #quick-save{min-height:46px}#voice-privacy>summary{padding:7px 0;font-size:12px}#voice-status:empty,#mn-shortcut-status:empty,#trial-status:empty{display:none}#subscription-panel .card{margin:0;padding:12px}#subscription-panel .btn{width:100%}#subscription-panel .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#subscription-panel{scroll-margin-top:12px}#open-subscriptions{margin:6px 0 12px}.bottom button{min-height:48px}.report-more>summary{padding:5px 0;line-height:1.5}button[aria-expanded]{min-height:36px}@media(max-width:360px){#subscription-panel .field-grid{grid-template-columns:1fr}.header-action{padding:9px}.top .title{font-size:19px}}
-</style></head><body><main>
+/* QA: preserve original controls and all handlers; simplify presentation only. */
+:root{--ink:#233b33;--muted:#63746c;--blue:#153e35;--bg:#f4f7f5;--stroke:#dfe8e2}
+main{max-width:520px;padding:16px 15px 100px}.top{margin-bottom:10px}.logo{background:#153e35;color:white}.title{font-size:20px}.card{border-radius:18px;box-shadow:none}.balance-card{background:#153e35;color:#fff;padding:20px}.balance-card .tiny{color:#c2ded1}.balance-card .metric{background:#234b40}.balance-card .number{color:#fff}.balance-card .value{font-size:29px}.btn.alt{background:#e6efe9;color:#25483b}.bottom button.active{background:#e4f0e8;color:#153e35}.account-card{background:transparent;border:0;padding:0;box-shadow:none;margin:4px 0 8px}.account-card .field-grid{display:block}.account-card .field-grid>div:first-child{display:none}.account-card.mn-multi-account .field-grid>div:first-child{display:block}.account-card.mn-multi-account .field-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.account-card.mn-multi-account select{min-height:36px}.account-tools{display:block}.account-card label{display:none}.account-card input[type=month]{max-width:155px;background:transparent;border:0;min-height:30px;padding:0;color:var(--muted);font-size:13px}.entry-card .btn{background:#153e35;color:white}.entry-card .btn.alt{background:#e6efe9;color:#25483b}.entry-card textarea{min-height:84px}.entry-help{background:#e6efe9;color:#25483b}.entry-mode[aria-pressed=true]{background:#e4f0e8;border-color:#43866b;color:#153e35}.recent-card .shortcut-grid{display:none}.recent-card:has(#home-allocation:empty){display:none}.budget-switch{gap:6px}.budget-switch .btn{min-height:42px}.qa-tag{font-size:10px;color:#816020;background:#fff1cc;border-radius:7px;padding:3px 6px}.qa-calendar-row{border-top:1px solid var(--stroke);padding:10px 0}.qa-calendar-row button{margin:5px 4px 0 0}.qa-calendar-form label{margin-top:8px}.qa-calendar-form .btn{margin-top:10px}.qa-home-alert{margin:10px 0}.qa-home-alert .btn{width:100%;text-align:left}
+
+/* Appearance preferences — independent of finance logic. */
+:root{--mn-primary:#153e35;--mn-soft:#e6efe9;--mn-active:#e4f0e8;--mn-hero-metric:#234b40;--mn-hero-muted:#c2ded1;--mn-bg:#f4f7f5;--mn-ink:#233b33;--mn-muted:#63746c;--mn-stroke:#dfe8e2;--mn-font:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;--mn-scale:1}
+:root[data-mn-theme="blue"]{--mn-primary:#1d4ed8;--mn-soft:#e9efff;--mn-active:#e0eaff;--mn-hero-metric:#294fae;--mn-hero-muted:#dbe7ff;--mn-bg:#f1f5fd;--mn-ink:#203048;--mn-muted:#596b83;--mn-stroke:#dce5f5}
+:root[data-mn-theme="graphite"]{--mn-primary:#303641;--mn-soft:#ebedf1;--mn-active:#e3e6ec;--mn-hero-metric:#454b57;--mn-hero-muted:#e0e3e9;--mn-bg:#f4f4f6;--mn-ink:#252a34;--mn-muted:#626974;--mn-stroke:#dfe2e7}
+:root[data-mn-theme="violet"]{--mn-primary:#6542a6;--mn-soft:#f0eafa;--mn-active:#eae1fa;--mn-hero-metric:#7555ae;--mn-hero-muted:#f0e7ff;--mn-bg:#f7f3fc;--mn-ink:#332a45;--mn-muted:#70647f;--mn-stroke:#e5ddef}
+:root[data-mn-font="classic"]{--mn-font:Georgia,"Times New Roman",serif}
+:root[data-mn-font="clean"]{--mn-font:Arial,Roboto,"Helvetica Neue",sans-serif}
+:root[data-mn-size="large"]{--mn-scale:1.14}
+:root[data-mn-size="small"]{--mn-scale:.96}
+:root{--blue:var(--mn-primary);--ink:var(--mn-ink);--muted:var(--mn-muted);--bg:var(--mn-bg);--stroke:var(--mn-stroke);font-family:var(--mn-font);font-size:calc(16px * var(--mn-scale));background:var(--bg);color:var(--ink)}
+.logo,.balance-card,.entry-card .btn:not(.alt){background:var(--mn-primary);color:#fff}.balance-card .metric{background:var(--mn-hero-metric)}.balance-card .tiny{color:var(--mn-hero-muted)}.balance-card #income{color:#d5ffe6}.balance-card #expense{color:#ffe0da}
+.btn.alt,.entry-card .btn.alt,.entry-help{background:var(--mn-soft);color:var(--mn-primary)}.bottom button.active,.entry-mode[aria-pressed=true]{background:var(--mn-active);color:var(--mn-primary)}.entry-mode[aria-pressed=true]{border-color:var(--mn-primary)}.bar-fill{background:var(--mn-primary)}.bar-fill.over{background:#d85e4b}.pill{background:var(--mn-soft);color:var(--mn-primary)}
+.title{font-size:calc(20px * var(--mn-scale))}.card h2{font-size:calc(17px * var(--mn-scale))}.card h3{font-size:calc(14px * var(--mn-scale))}.tiny,.sub,label{font-size:calc(12px * var(--mn-scale))}.balance-card .value{font-size:calc(29px * var(--mn-scale))}.balance-card .metric .number{font-size:calc(16px * var(--mn-scale))}.bottom button,.bottom a{font-size:calc(11px * var(--mn-scale))}input,select,textarea{font-family:inherit;font-size:max(16px,1rem)}
+.mn-theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 16px}.mn-theme-option{display:flex;align-items:center;gap:8px;text-align:left;padding:11px;background:#fff;border:1px solid var(--stroke);border-radius:12px;color:var(--ink);min-width:0;font-size:13px}.mn-theme-option[aria-pressed=true]{border:2px solid var(--mn-primary);padding:10px;background:var(--mn-soft);font-weight:700}.mn-swatch{width:22px;height:22px;border-radius:50%;flex:none}.mn-appearance-preview{background:var(--mn-primary);color:white;border-radius:14px;padding:13px;margin-top:14px}.mn-appearance-preview .tiny{color:var(--mn-hero-muted)}.mn-appearance-preview strong{display:block;font-size:calc(21px * var(--mn-scale));margin-top:5px}.mn-appearance-note{margin-top:10px}
+:root[data-mn-motion="on"] .mn-page-enter{animation:mn-enter 170ms ease-out both}:root[data-mn-motion="on"] .btn,:root[data-mn-motion="on"] .bottom button,:root[data-mn-motion="on"] .mn-theme-option{transition:background-color 140ms ease,color 140ms ease,transform 100ms ease}:root[data-mn-motion="on"] button:not(:disabled):active{transform:scale(.98)}
+@keyframes mn-enter{from{opacity:.65;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+:root[data-mn-motion="off"] *, :root[data-mn-motion="off"] *::before,:root[data-mn-motion="off"] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+
+/* Premium Gold — full dark theme, isolated from finance calculations. */
+:root[data-mn-theme="gold"]{color-scheme:dark;--mn-primary:#c8b89a;--mn-soft:#24212a;--mn-active:#332d2c;--mn-hero-metric:#1b1a24;--mn-hero-muted:#b7ad9b;--mn-bg:#070710;--mn-ink:#eee8df;--mn-muted:#b4aeb9;--mn-stroke:#302c3b;--card:#0f0f1a}
+:root[data-mn-theme="gold"] .logo{background:#c8b89a;color:#070710}
+:root[data-mn-theme="gold"] .balance-card,:root[data-mn-theme="gold"] .mn-appearance-preview{background:linear-gradient(135deg,#171520,#0f0f1a);color:#e7d7b8;border:1px solid #675a46}
+:root[data-mn-theme="gold"] .balance-card .value{color:#e7d7b8}
+:root[data-mn-theme="gold"] .balance-card .metric{background:#1b1a24}
+:root[data-mn-theme="gold"] .metric{background:#181722}
+:root[data-mn-theme="gold"] .green,:root[data-mn-theme="gold"] .balance-card #income{color:#4ade80}
+:root[data-mn-theme="gold"] .red,:root[data-mn-theme="gold"] .balance-card #expense{color:#ff8a85}
+:root[data-mn-theme="gold"] .btn:not(.alt):not(.warning),:root[data-mn-theme="gold"] .entry-card .btn:not(.alt):not(.warning){background:#c8b89a;color:#070710}
+:root[data-mn-theme="gold"] .btn.alt,:root[data-mn-theme="gold"] .entry-card .btn.alt{background:#24212a;color:#e7d7b8;border:1px solid #3a3442}
+:root[data-mn-theme="gold"] .budget-switch [aria-pressed="true"]{background:#c8b89a;color:#070710}
+:root[data-mn-theme="gold"] .btn.warning{background:#351e25;color:#ff9a95}
+:root[data-mn-theme="gold"] input,:root[data-mn-theme="gold"] select,:root[data-mn-theme="gold"] textarea{background:#080812;border-color:#383344;color:#eee8df;accent-color:#c8b89a}
+:root[data-mn-theme="gold"] input::placeholder,:root[data-mn-theme="gold"] textarea::placeholder{color:#9d96a6}
+:root[data-mn-theme="gold"] .header-action,:root[data-mn-theme="gold"] .mn-theme-option{background:#171620;color:#e7d7b8;border-color:#393343}
+:root[data-mn-theme="gold"] .mn-theme-option[aria-pressed="true"]{background:#332d2c;border-color:#c8b89a}
+:root[data-mn-theme="gold"] .bottom{background:#0f0f1a;border-color:#302c3b}
+:root[data-mn-theme="gold"] .bottom button,:root[data-mn-theme="gold"] .bottom a{color:#b4aeb9}
+:root[data-mn-theme="gold"] .bottom button.active{background:#332d2c;color:#e7d7b8}
+:root[data-mn-theme="gold"] .entry-mode{background:#181722;color:#d4cbbd;border-color:#383344}
+:root[data-mn-theme="gold"] .entry-mode[aria-pressed="true"]{background:#332d2c;color:#e7d7b8;border-color:#c8b89a}
+:root[data-mn-theme="gold"] .simple-panel summary,:root[data-mn-theme="gold"] .record-tools>summary,:root[data-mn-theme="gold"] .account-tools>summary{color:#d7c6a8}
+:root[data-mn-theme="gold"] .line{border-color:#302c3b}
+:root[data-mn-theme="gold"] .bar{background:#282434}
+:root[data-mn-theme="gold"] .notice{background:#362a19;color:#f6ce8d}
+:root[data-mn-theme="gold"] .notice.ok{background:#173025;color:#9ae6b4}
+:root[data-mn-theme="gold"] .status.warn{color:#f6b881}
+:root[data-mn-theme="gold"] .qa-tag{background:#332d2c;color:#e7d7b8}
+:root[data-mn-theme="gold"] .number,:root[data-mn-theme="gold"] .value,:root[data-mn-theme="gold"] .mn-appearance-preview strong{font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+:root[data-mn-theme="gold"][data-mn-font="system"] .number,:root[data-mn-theme="gold"][data-mn-font="system"] .value{font-family:ui-monospace,"Roboto Mono",Consolas,monospace}
+:root[data-mn-theme="gold"] button:focus-visible,:root[data-mn-theme="gold"] input:focus-visible,:root[data-mn-theme="gold"] select:focus-visible,:root[data-mn-theme="gold"] textarea:focus-visible{outline-color:#e7d7b8}
+
+/* Lightweight motion, available for every theme. */
+@keyframes mn-card-in{from{opacity:.72;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes mn-value-change{0%{opacity:.65;transform:translateY(3px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes mn-saved{0%,100%{transform:scale(1)}45%{transform:scale(1.025)}}
+@keyframes mn-notice-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+:root[data-mn-motion="on"] .mn-page-enter{animation:mn-card-in 220ms cubic-bezier(.2,.65,.3,1) both}
+:root[data-mn-motion="on"] .mn-card-enter{animation:mn-card-in 240ms ease-out both}
+:root[data-mn-motion="on"] .mn-value-change{animation:mn-value-change 200ms ease-out both}
+:root[data-mn-motion="on"] .mn-saved{animation:mn-saved 240ms ease-out both}
+:root[data-mn-motion="on"] #notices .notice{animation:mn-notice-in 180ms ease-out both}
+:root[data-mn-motion="on"] .bar-fill{transition:width 300ms ease-out,background-color 160ms ease}
+:root[data-mn-motion="on"] .card,:root[data-mn-motion="on"] .metric,:root[data-mn-motion="on"] .entry-mode,:root[data-mn-motion="on"] .bottom{transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease}
+:root[data-mn-motion="on"] .bottom button.active .glyph{animation:mn-value-change 180ms ease-out}
+@media(prefers-reduced-motion:reduce){.mn-page-enter,.mn-card-enter,.mn-value-change,.mn-saved,#notices .notice{animation:none!important}}
+
+/* Compact responsive reports; no external chart libraries. */
+.qa-chart-svg{display:block;width:100%;height:auto;max-width:500px;margin:6px auto;color:var(--ink);overflow:visible}
+.qa-chart-legend{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:8px 0 0}
+.qa-chart-key{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
+.qa-chart-key i{display:block;width:10px;height:10px;border-radius:3px;flex:none}
+.qa-chart-table{width:100%;border-collapse:collapse;font-size:11px;table-layout:auto}
+.qa-chart-table th,.qa-chart-table td{text-align:right;padding:7px 3px;border-bottom:1px solid var(--stroke);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.qa-chart-table th:first-child,.qa-chart-table td:first-child{text-align:left;white-space:nowrap}
+.qa-chart-table th{color:var(--muted);font-weight:600}
+.qa-trend-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.qa-trend-tools select{width:auto;flex:1;min-width:105px;min-height:36px;padding:5px 8px;font-size:13px}
+.qa-trend-tools .btn{min-height:36px;font-size:12px;padding:6px 10px}
+@keyframes qa-bar-rise{from{transform:scaleY(0);opacity:.4}to{transform:scaleY(1);opacity:1}}
+@keyframes qa-chart-fade{from{opacity:0}to{opacity:1}}
+:root[data-mn-motion="on"] .qa-chart-bar{transform-box:fill-box;transform-origin:center bottom;animation:qa-bar-rise .28s ease-out both}
+:root[data-mn-motion="on"] .qa-chart-line{animation:qa-chart-fade .28s ease-out both}
+</style><script>(()=>{'use strict';
+const root=document.documentElement,key='mn_appearance_v1',defaults={theme:'emerald',font:'system',size:'normal',motion:true};
+const allowed={theme:['gold','emerald','blue','graphite','violet'],font:['system','clean','classic'],size:['normal','large','small']};
+let prefs={...defaults};try{const saved=JSON.parse(localStorage.getItem(key)||'null');if(saved){for(const k of Object.keys(allowed))if(allowed[k].includes(saved[k]))prefs[k]=saved[k];if(typeof saved.motion==='boolean')prefs.motion=saved.motion;}if(localStorage.getItem('mn_light_default_v1')!=='yes'){prefs.theme='emerald';localStorage.setItem(key,JSON.stringify(prefs));localStorage.setItem('mn_light_default_v1','yes');}}catch{}
+const colors={gold:'#070710',emerald:'#f4f7f5',blue:'#f1f5fd',graphite:'#f4f4f6',violet:'#f7f3fc'};
+const primary={gold:'#c8b89a',emerald:'#153e35',blue:'#1d4ed8',graphite:'#303641',violet:'#6542a6'};
+function apply(){root.dataset.mnTheme=prefs.theme;root.dataset.mnFont=prefs.font;root.dataset.mnSize=prefs.size;root.dataset.mnMotion=prefs.motion?'on':'off';const meta=document.querySelector('meta[name=theme-color]');if(meta)meta.content=colors[prefs.theme];try{const tg=window.Telegram?.WebApp;tg?.setBackgroundColor?.(colors[prefs.theme]);tg?.setHeaderColor?.(colors[prefs.theme]);}catch{}}
+apply();
+function init(){const $=id=>document.getElementById(id),status=$('mn-appearance-status');if(!status)return;const choices=[...document.querySelectorAll('[data-mn-choice]')];
+function sync(){for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.mnChoice===prefs.theme));$('mn-font').value=prefs.font;$('mn-size').value=prefs.size;$('mn-motion').checked=prefs.motion;}
+function save(){apply();sync();try{localStorage.setItem(key,JSON.stringify(prefs));status.textContent='Ko‘rinish saqlandi. Faqat ushbu qurilmaga tegishli.';}catch{status.textContent='Ko‘rinish o‘zgardi, lekin qurilmada saqlanmadi.';}}
+for(const b of choices)b.addEventListener('click',()=>{prefs.theme=b.dataset.mnChoice;save();});
+$('mn-font').addEventListener('change',e=>{if(allowed.font.includes(e.target.value)){prefs.font=e.target.value;save();}});
+$('mn-size').addEventListener('change',e=>{if(allowed.size.includes(e.target.value)){prefs.size=e.target.value;save();}});
+$('mn-motion').addEventListener('change',e=>{prefs.motion=e.target.checked;save();});
+$('mn-appearance-reset').addEventListener('click',()=>{prefs={...defaults};save();});
+const motionOK=()=>prefs.motion&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+function animate(el,name){if(!el||!motionOK())return;el.classList.remove(name);void el.offsetWidth;el.classList.add(name);}
+let last=null,lastBudget=null,wasOpen=false;const app=$('app'),views=[...document.querySelectorAll('#app section[id^="view-"]')],budgets=[...document.querySelectorAll('#view-budget [id^="budget-"]')].filter(v=>['budget-wallets','budget-debt','budget-future','budget-rules','budget-calendar'].includes(v.id));
+function updateView(){const open=app&&!app.classList.contains('hidden');if(!open){wasOpen=false;last=null;lastBudget=null;return;}const v=views.find(el=>!el.classList.contains('hidden'));if(v&&(v!==last||!wasOpen)){last=v;animate(v,'mn-page-enter');if(v.id==='view-home')animate(v.querySelector('.balance-card'),'mn-card-enter');}
+wasOpen=true;if(v?.id==='view-budget'){const b=budgets.find(el=>!el.classList.contains('hidden'));if(b&&b!==lastBudget){lastBudget=b;animate(b,'mn-card-enter');}}else lastBudget=null;}
+const observer=new MutationObserver(updateView);for(const v of [app,...views,...budgets].filter(Boolean))observer.observe(v,{attributes:true,attributeFilter:['class']});updateView();
+for(const id of ['net','income','expense']){const value=$(id);if(!value)continue;let prior=value.textContent;new MutationObserver(()=>{const now=value.textContent;if(now===prior)return;prior=now;if(now!=='—'&&app&&!app.classList.contains('hidden')&&last?.id==='view-home')animate(value,'mn-value-change');}).observe(value,{childList:true,characterData:true,subtree:true});}
+const notices=$('notices');if(notices)new MutationObserver(()=>{const ok=notices.querySelector('.notice.ok');if(ok&&/saqlandi|yozildi/i.test(ok.textContent||'')&&last?.id==='view-home')animate($('quick-save'),'mn-saved');}).observe(notices,{childList:true});
+sync();apply();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();</script></head><body><main>
 <header class="top"><div class="logo">ME</div><div class="grow"><h1 class="title">ME Notes</h1><div class="sub">Bepul moliyaviy kundalik</div></div><button class="header-action" type="button" id="open-settings" aria-label="Sozlamalar">⚙️</button></header>
 <div id="notices" role="status" aria-live="polite"></div><div id="sync-status" class="status">Ulanish tekshirilmoqda…</div>
 <button type="button" id="retry-sync" class="btn alt hidden" aria-label="Navbatdagi yozuvni serverga qayta yuborish">🔄 Qayta sinxronlash</button>
@@ -58,16 +172,10 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
  <h2>Hisobga ulanish</h2>
  <p id="connection-explain" class="tiny">Telegram moliya ma’lumotlari yuklanmoqda.</p>
  <div class="flex"><button id="retry-connect" type="button" class="btn">Qayta ulanish</button><a href="https://t.me/ME_notes_bot" class="btn alt">Botni ochish</a></div>
- <p class="tiny gap-top">Yozuvlaringiz saqlangan. Ilova xotirasini tozalamang.</p>
+ <p class="tiny gap-top">Yozuvlaringiz saqlangan. Ilova xotirasini tozalamang. Internet aloqasini tekshiring yoki bot orqali Mini App’ni qayta oching.</p>
  </section>
 <div id="app" class="hidden">
-<section class="card account-card"><div class="field-grid"><div><label for="workspace">Hisob</label><select id="workspace"></select></div><div><label for="month">Oy</label><input id="month" type="month"/></div></div><details class="account-tools" id="account-tools"><summary>⚙️ Hisoblarni boshqarish</summary><div class="flex gap-top"><button type="button" id="new-account" class="btn alt">+ Hisob ochish</button><button type="button" id="manage-accounts" class="btn alt" aria-expanded="false" aria-controls="account-manager">⚙️ Boshqarish</button><span class="pill" id="account-kind"></span></div><form id="account-form" class="hidden gap-top"><div class="field-grid"><div><label for="account-type">Hisob turi</label><select id="account-type"><option value="personal">Shaxsiy</option><option value="family">Oilaviy</option><option value="business">Biznes</option></select></div><div><label for="account-name">Hisob nomi</label><input id="account-name" maxlength="60" placeholder="Masalan: Oilamiz"/></div></div><button type="submit" id="create-account-submit" class="btn gap-top">Hisobni ochish</button></form>
-<div id="account-manager" class="hidden gap-top">
-<p class="tiny">Hisobni tanlang, nomini o‘zgartiring yoki yoping. Yopilgan hisobning barcha yozuvlari va limitlari saqlanadi, keyin tiklash mumkin.</p>
-<div id="active-accounts" aria-live="polite"></div>
-<h3 class="gap-top">Yopilgan hisoblar</h3>
-<div id="archived-accounts" aria-live="polite"></div>
-</div></details></section>
+<section class="card account-card"><div class="field-grid"><div><label for="workspace">Hisob</label><select id="workspace"></select></div><div><label for="month">Oy</label><input id="month" type="month"/></div></div></section>
 <section id="view-home">
 <div class="card balance-card">
  <span class="tiny">Hisobiy balans · Bu bankdagi haqiqiy qoldiq emas</span><div class="value" id="net">—</div>
@@ -93,7 +201,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
   <button id="simple-save" class="btn gap-top" type="submit">Saqlash</button>
  </form></details>
 </div>
-<div class="card recent-card"><div class="shortcut-grid">
+<div id="qa-home-alert" class="qa-home-alert hidden"></div><div class="card recent-card"><div class="shortcut-grid">
 <button type="button" class="btn alt" data-budget="wallets">👛 Hamyonlar</button><button type="button" id="home-debt" class="btn alt">＋ Qarz oldim</button>
 <button type="button" class="btn alt" data-budget="future">🌱 Kelajak</button><button type="button" id="home-coach" class="btn alt">💡 Me Mentor</button>
 </div><div id="home-allocation" class="tiny"></div></div>
@@ -130,17 +238,28 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 </div>
 <details class="card report-card" id="coach-panel"><summary>💡 Me Mentor <span class="tiny">7, 15 va 30 kunlik tahlil, maslahat va tejash kalkulyatori</span></summary><div class="gap-top"><button type="button" class="btn alt" id="coach-refresh">Tahlilni ochish / yangilash</button><div id="coach-result" aria-live="polite" class="gap-top"></div></div></details>
 <div class="card report-card"><h2>Xarajatlar va qolgan pul</h2><div id="report-categories"></div></div>
+<div class="card report-card" id="qa-trend-panel"><h2>📊 Oyma-oy kirim va chiqim</h2><div class="qa-trend-tools"><select id="qa-trend-period" aria-label="Grafik davri"><option value="6">So‘nggi 6 oy</option><option value="3">So‘nggi 3 oy</option></select><button class="btn alt" type="button" id="qa-trend-refresh">Yangilash</button></div><div id="qa-trend-bars" aria-live="polite"><p class="tiny">Oylar ma’lumoti yuklanmoqda…</p></div></div>
+<details class="card report-card" id="qa-balance-panel"><summary>📈 Qoldiq o‘zgarishi <span class="tiny">Oyma-oy hisobiy qoldiq</span></summary><button class="btn alt gap-top" type="button" id="qa-balance-run">Grafikni yuklash / yangilash</button><div id="qa-balance-chart" aria-live="polite"><p class="tiny">Grafikni yuklash uchun tugmani bosing.</p></div></details>
 <details class="card report-card" id="report-plan-details"><summary>Reja va haqiqiy xarajat <span id="report-plan-hint" class="tiny"></span></summary><div id="report-comparison" class="gap-top"></div></details>
 <details class="card report-card" id="report-compare-details"><summary>📈 Ikki oyni solishtirish</summary>
 <div class="field-grid"><div><label for="compare-a">Birinchi oy</label><input type="month" id="compare-a"/></div><div><label for="compare-b">Ikkinchi oy</label><input type="month" id="compare-b"/></div></div>
 <button id="compare-run" class="btn gap-top" type="button" style="width:100%">Solishtirish</button>
 <p class="tiny">Faqat tanlangan hisobdagi serverda saqlangan xarajatlar solishtiriladi. Joriy oy hali yakunlanmagan.</p><div id="compare-result" aria-live="polite"></div></details>
 <p id="report-sync" class="tiny" style="padding:0 4px"></p>
-</section><section id="view-budget" class="hidden"><div class="card"><h2>Byudjet</h2><div class="shortcut-grid budget-switch" role="group" aria-label="Byudjet bo‘limlari"><button type="button" data-budget="wallets" class="btn alt" aria-pressed="true">👛 Hamyonlar</button><button type="button" data-budget="debt" class="btn alt" aria-pressed="false">💳 Qarzdorlik</button><button type="button" data-budget="future" class="btn alt" aria-pressed="false">🌱 Kelajak</button><button type="button" data-budget="rules" class="btn alt" aria-pressed="false">⚙️ Sozlamalar</button></div></div><div id="budget-wallets"><div class="card"><h2>🧮 Hamyonlar</h2>
+</section><section id="view-budget" class="hidden"><div class="card"><h2>Byudjet</h2><div class="shortcut-grid budget-switch" role="group" aria-label="Byudjet bo‘limlari"><button type="button" data-budget="wallets" class="btn alt" aria-pressed="true">👛 Hamyonlar</button><button type="button" data-budget="debt" class="btn alt" aria-pressed="false">💳 Qarzdorlik</button><button type="button" data-budget="future" class="btn alt" aria-pressed="false">🌱 Kelajak</button><button type="button" data-budget="rules" class="btn alt" aria-pressed="false">⚙️ Sozlamalar</button><button type="button" data-budget="calendar" class="btn alt" aria-pressed="false">📅 Kalendar</button></div></div><div id="budget-calendar" class="hidden"><div class="card"><h2>Moliyaviy kalendar</h2><p class="tiny">Doimiy to‘lovlar har oy rejalashtiriladi. To‘langanini tasdiqlasangiz, yozuv hisobga tushadi.</p><div id="qa-calendar-list"></div><details class="gap-top"><summary>+ Doimiy to‘lov qo‘shish</summary><form id="qa-calendar-form" class="qa-calendar-form"><label>Nomi</label><input name="name" required maxlength="100" placeholder="Internet"><label>Oyning kuni (1–31)</label><input name="day" type="number" min="1" max="31" required><label>Summa (so‘m)</label><input name="amount" type="number" min="1" max="1000000000000" step="1" required><label>Kategoriya</label><select name="category" id="qa-calendar-category"></select><button class="btn" type="submit">Saqlash</button></form></details><p class="tiny gap-top">Telegram eslatmalarini Sozlamalar → Eslatmalar bo‘limida yoqing. Kalendar faqat reja, to‘lov tasdiqlanganda hisobga olinadi.</p></div></div><div id="budget-wallets"><div class="card"><h2>🧮 Hamyonlar</h2>
 <div class="headline allocation-control"><span class="strong">Shu hisob uchun taqsimot</span><button id="allocation-toggle" type="button" class="btn alt">Tekshirilmoqda…</button></div>
 <p id="allocation-scope" class="tiny"></p>
 <p id="allocation-intro" class="tiny"></p><div id="allocation"></div></div></div><div id="budget-debt" class="hidden"><div id="debt-panel"></div></div><div id="budget-future" class="hidden"><div class="card" id="future-content"></div></div><div id="budget-rules" class="hidden"><div class="card" id="allocation-controls"></div><div class="card"><h2>🎯 Kategoriya limitlari</h2><div id="limits"></div></div></div></section>
 <section id="view-settings" class="hidden">
+<details class="card account-tools" id="account-tools"><summary>⚙️ Hisoblarni boshqarish</summary><div class="flex gap-top"><button type="button" id="new-account" class="btn alt">+ Hisob ochish</button><button type="button" id="manage-accounts" class="btn alt" aria-expanded="false" aria-controls="account-manager">⚙️ Boshqarish</button><span class="pill" id="account-kind"></span></div><form id="account-form" class="hidden gap-top"><div class="field-grid"><div><label for="account-type">Hisob turi</label><select id="account-type"><option value="personal">Shaxsiy</option><option value="family">Oilaviy</option><option value="business">Biznes</option></select></div><div><label for="account-name">Hisob nomi</label><input id="account-name" maxlength="60" placeholder="Masalan: Oilamiz"/></div></div><button type="submit" id="create-account-submit" class="btn gap-top">Hisobni ochish</button></form>
+<div id="account-manager" class="hidden gap-top">
+<p class="tiny">Hisobni tanlang, nomini o‘zgartiring yoki yoping. Yopilgan hisobning barcha yozuvlari va limitlari saqlanadi, keyin tiklash mumkin.</p>
+<div id="active-accounts" aria-live="polite"></div>
+<h3 class="gap-top">Yopilgan hisoblar</h3>
+<div id="archived-accounts" aria-live="polite"></div>
+</div></details>
+<details class="card" id="mn-reminder-panel"><summary>🔔 Eslatmalar</summary><div class="gap-top"><p class="tiny">Qaysi eslatmalar kerakligini tanlang. Bot faqat siz yoqqan bildirishnomalarni yuboradi.</p><form id="mn-reminder-form"><label class="check-inline"><input type="checkbox" name="savings">Jamg‘arma ajratish</label><label class="check-inline"><input type="checkbox" name="investment">Investitsiya rejasini tekshirish</label><label class="check-inline"><input type="checkbox" name="debt">Qarzdorlik to‘lovi</label><label class="check-inline"><input type="checkbox" name="payments">Kalendar to‘lovlari (kommunal, internet va boshqalar)</label><label class="check-inline"><input type="checkbox" name="daily">Kundalik yozuvlar</label><label class="check-inline"><input type="checkbox" name="weekly">Haftalik hisobot (dushanba)</label><label class="check-inline"><input type="checkbox" name="monthly">Oylik tahlil (1-kun)</label><div class="field-grid"><div><label>Jamg‘arma va investitsiya kuni</label><input type="number" name="day" min="1" max="31" required value="6"></div><div><label>Qarz to‘lovi kuni</label><input type="number" name="debtDay" min="1" max="31" required value="10"></div></div><label>Eslatma vaqti (Toshkent)</label><input type="time" name="time" value="09:00" required><button class="btn gap-top" type="submit">Saqlash</button></form><p class="tiny" id="mn-reminder-status" role="status">Sozlamalarni oching.</p></div></details><details class="card" id="mn-purchase-panel"><summary>🕒 Xariddan oldin 24 soat</summary><div class="gap-top"><p class="tiny">Katta xarid haqida 24 soatdan keyin yana o‘ylash uchun eslatma qo‘ying. Bu xarajat sifatida yozilmaydi.</p><form id="mn-purchase-form"><label>Xarid nomi</label><input name="name" required maxlength="80" placeholder="Masalan: Telefon"><label>Narxi (so‘m)</label><input name="amount" type="number" min="1" max="1000000000000" step="1" required><button class="btn gap-top" type="submit">24 soatdan keyin eslat</button></form><div id="mn-purchase-list"></div></div></details>
+<details class="card" id="mn-appearance"><summary>🎨 Tashqi ko‘rinish</summary><div class="gap-top"><h3>Rang mavzusi</h3><div class="mn-theme-grid" role="group" aria-label="Rang mavzusi"><button type="button" class="mn-theme-option" data-mn-choice="gold" aria-pressed="false"><span class="mn-swatch" style="background:#c8b89a"></span>Premium Gold</button><button type="button" class="mn-theme-option" data-mn-choice="emerald" aria-pressed="true"><span class="mn-swatch" style="background:#153e35"></span>Oq · Zumrad</button><button type="button" class="mn-theme-option" data-mn-choice="blue" aria-pressed="false"><span class="mn-swatch" style="background:#1d4ed8"></span>Ko‘k</button><button type="button" class="mn-theme-option" data-mn-choice="graphite" aria-pressed="false"><span class="mn-swatch" style="background:#303641"></span>Grafit</button><button type="button" class="mn-theme-option" data-mn-choice="violet" aria-pressed="false"><span class="mn-swatch" style="background:#6542a6"></span>Binafsha</button></div><label for="mn-font">Shrift</label><select id="mn-font"><option value="system">Standart</option><option value="clean">Sodda (Arial / Roboto)</option><option value="classic">Klassik</option></select><label for="mn-size">Yozuv kattaligi</label><select id="mn-size"><option value="normal">Standart</option><option value="large">Kattaroq</option><option value="small">Ixcham</option></select><label class="check-inline gap-top"><input id="mn-motion" type="checkbox" checked>Yengil animatsiyalar</label><div class="mn-appearance-preview"><span class="tiny">Namuna · Hisobiy qoldiq</span><strong>2 350 000 so‘m</strong></div><p id="mn-appearance-status" role="status" class="tiny mn-appearance-note">Sozlamalar ushbu qurilmada saqlanadi.</p><button type="button" class="btn alt gap-top" id="mn-appearance-reset">Standart ko‘rinishga qaytish</button></div></details>
 <div class="card recent-card"><div class="flex"><button type="button" id="share-app" class="btn alt">↗ Do‘stlarga ulashish</button></div><p class="tiny">ME Notes — bepul moliyaviy kundalik. ManAmaN mahsuloti.</p></div>
 <div class="card"><h2>ME Notes — bepul</h2><p class="tiny">Sodda. Qulay. Bepul. Barcha mavjud moliyaviy funksiyalar ochiq. Obuna va promo kod kerak emas.</p><details class="report-more"><summary>ManAmaN xizmatlari</summary><p class="tiny">Telegram savdo botlari, Mini App va Instagram avtomatlashtirish xizmatlari haqida ixtiyoriy ma’lumot oling. Moliyaviy yozuvlaringiz reklama uchun ishlatilmaydi.</p><button type="button" id="business-contact" class="btn alt">ManAmaN bilan bog‘lanish</button></details></div>
 <details class="card" id="private-backups">
@@ -212,7 +331,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js?v=62"></script><script src="finance-unified.js?v=62"></script><script>
+<script src="finance-core.js?v=62"></script><script src="finance-unified.js?v=20261204-release1"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');

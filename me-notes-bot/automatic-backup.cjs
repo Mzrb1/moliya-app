@@ -62,10 +62,19 @@ async function create(db,uid,{key=keyFromEnv(),now=new Date(),force=false}={}){
   if(existing.rows.length)return {skipped:'already_exists',day};
  }
  // Read batches use a consistent database snapshot; never store plaintext financial data.
- const res=await db.batch(TABLES.map(([,sql])=>({sql,args:[String(uid)]})),'read');
+ const extra=[
+ ['mn_calendar_rules','SELECT id,uid,workspace_id,name,day,amount,category,created_month,removed_month FROM mn_calendar_rules WHERE uid=?'],
+ ['mn_reminder_prefs','SELECT uid,workspace_id,prefs FROM mn_reminder_prefs WHERE uid=?'],
+ ['mn_reminder_sent','SELECT uid,workspace_id,key,created FROM mn_reminder_sent WHERE uid=?'],
+ ['mn_purchase_wait','SELECT id,uid,workspace_id,name,amount,due_ms,status FROM mn_purchase_wait WHERE uid=?']
+ ];
+ const schema=await db.execute("SELECT name FROM sqlite_master WHERE type='table'");
+ const names=new Set(schema.rows.map(r=>String(r.name)));
+ const snapshotTables=TABLES.concat(extra.filter(([name])=>names.has(name)));
+ const res=await db.batch(snapshotTables.map(([,sql])=>({sql,args:[String(uid)]})),'read');
  const tables={};
  res.forEach((data,i)=>{
-  tables[TABLES[i][0]]=data.rows.map(row=>Object.fromEntries(data.columns.map((col,n)=>[col,row[n]])));
+  tables[snapshotTables[i][0]]=data.rows.map(row=>Object.fromEntries(data.columns.map((col,n)=>[col,row[n]])));
  });
  const raw=JSON.stringify({format:'me-notes-recovery-v1',uid:String(uid),created,tables});
  if(Buffer.byteLength(raw,'utf8')>MAX_BYTES)throw Error('Backup maksimal hajmdan oshdi. Tashqi zaxira kerak');

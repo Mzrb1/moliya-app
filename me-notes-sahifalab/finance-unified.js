@@ -213,8 +213,8 @@ async function fetchMonthHistory(){
  if(!state.workspaces.some(w=>w.id===wid))return;
  const data=await request('/months?workspace='+encodeURIComponent(wid));
  if(wid!==state.active)return;
- state.months=data.months;
- renderMonthHistory();
+ state.months=data.months;trendOwner=wid;
+ renderMonthHistory();refreshTrend();
 }
 async function pull(){
  if(state.deleted||!initData||state.connecting)return;
@@ -294,10 +294,59 @@ async function flush({refresh=true}={}){
   try{await fetchWorkspaces();await fetchLedger();await fetchMonthHistory();render();noteStatus();}catch(e){state.online=false;noteStatus();}
  }
 }
+
+
+const reminderFlags=['payments','savings','investment','debt','daily','weekly','monthly'];
+let reminderBusy=false,reminderGen=0;
+async function loadReminders(){
+ const w=current();if(!w||!state.online)return;const generation=++reminderGen;
+ const status=$('mn-reminder-status'),form=$('mn-reminder-form'),host=$('mn-purchase-list');
+ try{
+  const x=await request('/reminders?workspace='+encodeURIComponent(w.id));
+  if(generation!==reminderGen||current()?.id!==w.id)return;
+  for(const k of reminderFlags)form.elements.namedItem(k).checked=!!x.prefs[k];
+  for(const k of ['time','day','debtDay'])form.elements.namedItem(k).value=x.prefs[k];
+  status.textContent='Eslatmalar serverda saqlangan. Faqat yoqilganlari yuboriladi.';
+  host.replaceChildren();
+  for(const p of x.purchases){const row=el('div','line');row.append(el('div','strong',p.name+' · '+money(p.amount)),el('p','tiny',p.status==='sent'?'Eslatma yuborildi':p.status==='failed'?'Eslatma yuborilmadi':new Date(p.due_ms).toLocaleString('uz-UZ',{timeZone:'Asia/Tashkent'})));
+   const b=el('button','btn alt',p.status!=='pending'?'Yopish':'Bekor qilish');b.type='button';b.onclick=async()=>{if(reminderBusy)return;reminderBusy=true;try{await request('/reminders',{method:'POST',body:{workspace:w.id,action:'cancel',id:p.id}});await loadReminders();}catch(e){alertMessage(e.message);}finally{reminderBusy=false;}};row.append(b);host.append(row);}
+ }catch(e){status.textContent='Eslatmalar: '+e.message;}
+}
+function bindReminders(){
+ const form=$('mn-reminder-form'),purchase=$('mn-purchase-form');
+ for(const id of ['mn-reminder-panel','mn-purchase-panel'])$(id).addEventListener('toggle',()=>{if($(id).open)loadReminders();});
+ form.onsubmit=async e=>{e.preventDefault();const w=current();if(!w||reminderBusy)return;const f=new FormData(form),prefs={};for(const k of reminderFlags)prefs[k]=f.has(k);for(const k of ['day','debtDay'])prefs[k]=Number(f.get(k));prefs.time=String(f.get('time'));reminderBusy=true;try{await request('/reminders',{method:'POST',body:{workspace:w.id,action:'prefs',prefs}});await loadReminders();alertMessage('Eslatmalar saqlandi.',true);}catch(e){alertMessage(e.message);}finally{reminderBusy=false;}};
+ purchase.onsubmit=async e=>{e.preventDefault();const w=current();if(!w||reminderBusy)return;const f=new FormData(purchase);reminderBusy=true;try{await request('/reminders',{method:'POST',body:{workspace:w.id,action:'purchase',name:f.get('name'),amount:Number(f.get('amount'))}});purchase.reset();await loadReminders();alertMessage('24 soatlik eslatma saqlandi.',true);}catch(e){alertMessage(e.message);}finally{reminderBusy=false;}};
+}
+
+let calendarGeneration=0,calendarBusy=false;
+async function loadCalendar(){
+ const w=current();if(!w||!state.online)return;
+ const gen=++calendarGeneration,month=state.month;
+ try{
+  const x=await request('/calendar?workspace='+encodeURIComponent(w.id)+'&month='+encodeURIComponent(month));
+  if(gen!==calendarGeneration||current()?.id!==w.id||state.month!==month)return;
+  const host=$('qa-calendar-list');host.replaceChildren();
+  const next=month===F.today().slice(0,7)?x.rules.filter(r=>!r.paid).sort((a,b)=>a.day-b.day)[0]:null,alert=$('qa-home-alert');
+  alert.replaceChildren();alert.classList.toggle('hidden',!next);
+  if(next){const b=el('button','btn alt','🔔 '+next.day+'-kun · '+next.name+' · '+money(next.amount));b.onclick=()=>chooseBudget('calendar');alert.append(b);}
+  if(!x.rules.length)host.append(el('p','tiny','Hozircha doimiy to‘lov yo‘q.'));
+  for(const r of x.rules){
+   const row=el('div','qa-calendar-row');row.append(el('div','strong',r.day+'-kun · '+r.name),el('div','tiny',money(r.amount)+' · '+(r.paid?'To‘landi':'To‘lanmagan')));
+   if(!r.paid&&month===F.today().slice(0,7)){const b=el('button','btn alt','✓ To‘ladim');b.onclick=async()=>{if(calendarBusy||!confirm('Haqiqatan '+money(r.amount)+' to‘landingizmi?'))return;calendarBusy=true;b.disabled=true;try{await request('/calendar',{method:'POST',body:{workspace:w.id,action:'pay',id:r.id,month}});await fetchLedger();render();await loadCalendar();alertMessage('To‘lov yozildi',true);}catch(e){alertMessage(e.message);}finally{calendarBusy=false;b.disabled=false;}};row.append(b);}
+   const remove=el('button','btn alt','Rejani o‘chirish');remove.onclick=async()=>{if(calendarBusy||!confirm('Faqat keyingi to‘lov rejasi o‘chadi. Yozuvlar saqlanadi.'))return;calendarBusy=true;try{await request('/calendar',{method:'POST',body:{workspace:w.id,action:'remove',id:r.id}});await loadCalendar();}catch(e){alertMessage(e.message);}finally{calendarBusy=false;}};row.append(remove);host.append(row);
+  }
+ }catch(e){if(gen===calendarGeneration)$('qa-calendar-list').textContent='Kalendar: '+e.message;}
+}
+function bindCalendar(){
+ $('qa-calendar-form').onsubmit=async ev=>{ev.preventDefault();const w=current();if(!w||calendarBusy)return;const f=new FormData(ev.target);calendarBusy=true;try{await request('/calendar',{method:'POST',body:{workspace:w.id,action:'add',name:f.get('name'),day:Number(f.get('day')),amount:Number(f.get('amount')),category:f.get('category')}});ev.target.reset();await loadCalendar();alertMessage('Doimiy to‘lov saqlandi',true);}catch(e){alertMessage(e.message);}finally{calendarBusy=false;}};
+}
+
 function chooseView(name,{scroll=true}={}){
  state.views=name;
  for(const view of ['home','records','budget','report','settings'])$('view-'+view).classList.toggle('hidden',view!==name);
  document.querySelectorAll('.bottom [data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===name));
+ if(name==='report')refreshTrend();
  if(name==='records'){
   const data=compute();
   if(data)displayRows('records',data.items,150,data.closedAt);
@@ -305,10 +354,10 @@ function chooseView(name,{scroll=true}={}){
  if(scroll)window.scrollTo?.({top:0,behavior:'auto'});
 }
 function chooseBudget(name){
- if(!['wallets','debt','future','rules'].includes(name))return;
+ if(!['wallets','debt','future','rules','calendar'].includes(name))return;
  chooseView('budget');
- for(const key of ['wallets','debt','future','rules'])$('budget-'+key).classList.toggle('hidden',key!==name);
- document.querySelectorAll('.budget-switch [data-budget]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.budget===name)));
+ for(const key of ['wallets','debt','future','rules','calendar'])$('budget-'+key).classList.toggle('hidden',key!==name);
+ document.querySelectorAll('.budget-switch [data-budget]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.budget===name)));if(name==='calendar')loadCalendar();
 }
 function line(name,value,detail){
  const row=el('div','line row between'),left=el('div');
@@ -512,6 +561,7 @@ function renderAllocationControls(container,data,future){
   const pct=Math.min(100,Math.floor(g.saved/g.target*100));
   goalPanel.append(line(g.name,money(g.saved)+' / '+money(g.target),pct+'% · Qoldi '+money(Math.max(0,g.target-g.saved))));
   const bar=el('div','bar'),fill=el('div','bar-fill');fill.style.width=pct+'%';bar.append(fill);goalPanel.append(bar);
+  const annual=el('details');annual.append(el('summary','tiny','Oylik jamg‘arma hisoblagichi'));const months=input('number','12','Qolgan oylar');months.min='1';months.max='120';months.step='1';const need=el('div','strong');const refresh=()=>{const n=Number(months.value);need.textContent=Number.isInteger(n)&&n>=1&&n<=120?'Oyiga '+money(Math.ceil(Math.max(0,g.target-g.saved)/n)):'1–120 oy kiriting';};months.oninput=refresh;refresh();annual.append(el('p','tiny','Maqsadga yetish uchun qolgan oylar'),months,need);goalPanel.append(annual);
   goalPanel.append(button('Tahrirlash',()=>{name.value=g.name;target.value=g.target;saved.value=g.saved;form.open=true;name.focus();}));
  }
  const saveGoal=button('✓ Maqsadni saqlash',()=>{
@@ -726,7 +776,57 @@ async function runMonthCompare(){
  }catch(e){if(ticket===compareTicket&&wid===state.active){host.replaceChildren(el('p','tiny','Hisobot olinmadi: '+e.message));}}
  finally{if(ticket===compareTicket&&wid===state.active)$('compare-run').disabled=false;}
 }
+
+/* QA: historical charts are read-only, use the existing authenticated API. */
+let trendOwner=null,trendSignature='',balanceTicket=0,balanceLoading=false,balanceSignature='',balanceRows=null;
+function trendMonths(){const count=Number($('qa-trend-period')?.value)||6;const now=F.today().slice(0,7);let m=state.month<=now?state.month:now;const months=[];for(let i=0;i<count;i++){months.unshift(m);m=previousReportMonth(m);}return months;}
+function trendCaption(month){return month.slice(5)+'.'+month.slice(2,4);}
+function chartShort(n){const a=Math.abs(n),sign=n<0?'−':'';return sign+(a>=1e9?(a/1e9).toFixed(1).replace(/\.0$/,'')+' mlrd':a>=1e6?(a/1e6).toFixed(1).replace(/\.0$/,'')+' mln':a>=1000?(a/1000).toFixed(1).replace(/\.0$/,'')+' ming':String(a));}
+function chartSvg(tag,attrs={},label){const node=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));if(label!==undefined)node.textContent=label;return node;}
+function chartCanvas(label){return chartSvg('svg',{viewBox:'0 0 340 175',role:'img','aria-label':label,class:'qa-chart-svg'});}
+function chartLegend(items){const node=el('div','qa-chart-legend');for(const [label,color] of items){const entry=el('span','qa-chart-key'),dot=el('i');dot.style.background=color;entry.append(dot,document.createTextNode(label));node.append(entry);}return node;}
+function trendTable(rows,closing=false){const details=el('details','report-more');details.append(el('summary','','Aniq summalar'));const table=el('table','qa-chart-table');const header=el('tr');for(const n of (closing?['Oy','Qoldiq']:['Oy','Kirim','Chiqim']))header.append(el('th','',n));const head=el('thead');head.append(header);table.append(head);const body=el('tbody');for(const r of rows){const tr=el('tr');tr.append(el('td','',r.month));if(closing)tr.append(el('td','',r.closing===null?'—':money(r.closing)));else tr.append(el('td','green',r.income===null?'—':money(r.income)),el('td','red',r.expense===null?'—':money(r.expense)));body.append(tr);}table.append(body);details.append(table);return details;}
+function drawTrend(rows){const host=$('qa-trend-bars');host.replaceChildren();
+ if(!rows.some(r=>r.income!==null)){host.append(el('p','tiny','Oylar ma’lumoti mavjud emas.'));return;}
+ const svg=chartCanvas('Oyma-oy kirim va chiqim'),x0=46,x1=330,y0=142,top=18,w=(x1-x0)/rows.length;
+ const max=Math.max(1,...rows.flatMap(r=>[r.income||0,r.expense||0]));
+ for(let i=0;i<=3;i++){const y=y0-(y0-top)*i/3;svg.append(chartSvg('line',{x1:x0,y1:y,x2:x1,y2:y,stroke:'var(--stroke)'}),chartSvg('text',{x:x0-5,y:y+3,'text-anchor':'end',fill:'var(--muted)','font-size':9},chartShort(max*i/3)));}
+ rows.forEach((r,i)=>{const cx=x0+w*(i+.5),bw=Math.min(17,w*.30);svg.append(chartSvg('text',{x:cx,y:160,'text-anchor':'middle',fill:'var(--muted)','font-size':10},trendCaption(r.month)));
+ for(const [j,k,color] of [[-1,'income','#16865c'],[1,'expense','#dc5b64']]){const value=r[k];if(value===null||value===0)continue;const h=(y0-top)*value/max,b=chartSvg('rect',{x:cx+(j<0?-bw-1:1),y:y0-h,width:bw,height:h,rx:2,fill:color,class:'qa-chart-bar'});b.append(chartSvg('title',{},r.month+' · '+(k==='income'?'Kirim':'Chiqim')+': '+money(value)));svg.append(b);}
+ });
+ host.append(chartLegend([['Kirim','#16865c'],['Chiqim','#dc5b64']]),svg,trendTable(rows));
+ host.append(el('p','tiny','Serverga saqlangan yozuvlar. Joriy oy hali yakunlanmagan; qarz olishi va qaytarishi alohida hisoblanadi.'));
+}
+function drawBalance(rows){const host=$('qa-balance-chart');host.replaceChildren();const known=rows.filter(r=>r.closing!==null);
+ if(!known.length){host.append(el('p','tiny','Qoldiq ma’lumotlari mavjud emas.'));return;}
+ const svg=chartCanvas('Oy oxiridagi hisobiy qoldiq'),x0=46,x1=330,y0=142,top=18;
+ const lo=Math.min(0,...known.map(r=>r.closing)),hi=Math.max(0,...known.map(r=>r.closing)),span=hi-lo||1;
+ const x=i=>x0+(x1-x0)*(i+.5)/rows.length,y=n=>y0-(n-lo)/span*(y0-top);
+ for(let i=0;i<=3;i++){const v=lo+span*i/3,yy=y(v);svg.append(chartSvg('line',{x1:x0,y1:yy,x2:x1,y2:yy,stroke:'var(--stroke)'}),chartSvg('text',{x:x0-5,y:yy+3,'text-anchor':'end',fill:'var(--muted)','font-size':9},chartShort(v)));}
+ svg.append(chartSvg('line',{x1:x0,y1:y(0),x2:x1,y2:y(0),stroke:'var(--muted)','stroke-dasharray':'3 3',opacity:.65}));
+ let segment=[];const flush=()=>{if(segment.length>1)svg.append(chartSvg('polyline',{points:segment.join(' '),fill:'none',stroke:'var(--mn-primary)','stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round',class:'qa-chart-line'}));segment=[];};
+ rows.forEach((r,i)=>{if(r.closing===null){flush();return;}segment.push(x(i)+','+y(r.closing));});flush();
+ rows.forEach((r,i)=>{svg.append(chartSvg('text',{x:x(i),y:160,'text-anchor':'middle',fill:'var(--muted)','font-size':10},trendCaption(r.month)));if(r.closing!==null){const point=chartSvg('circle',{cx:x(i),cy:y(r.closing),r:4,fill:r.closing<0?'#dc5b64':'var(--mn-primary)',stroke:'var(--card)','stroke-width':1.5});point.append(chartSvg('title',{},r.month+': '+money(r.closing)));svg.append(point);}});
+ host.append(svg,trendTable(rows,true),el('p','tiny','Hisobiy qoldiq: boshlang‘ich qoldiq + kirim − chiqim + olingan qarz − qaytarilgan qarz. Bank balansi emas. — ma’lumot olinmagan.'));
+}
+function refreshTrend(force=false){const host=$('qa-trend-bars');if(!host||state.views!=='report')return;const months=trendMonths(),wid=state.active;
+ if(trendOwner!==wid){host.replaceChildren(el('p','tiny','Oylar ma’lumoti yuklanmoqda…'));return;}
+ const map=new Map(state.months.map(m=>[m.month,m]));const oldest=[...map.keys()].sort()[0];
+ const rows=months.map(month=>{const m=map.get(month);return {month,income:m?Number(m.income):oldest&&month>=oldest?0:null,expense:m?Number(m.expense):oldest&&month>=oldest?0:null};});
+ const signature=JSON.stringify([wid,rows]);if(force||signature!==trendSignature){trendSignature=signature;drawTrend(rows);}
+ const bs=JSON.stringify([wid,months,state.months]);if(bs!==balanceSignature){balanceTicket++;balanceLoading=false;balanceRows=null;balanceSignature=bs;$('qa-balance-chart').replaceChildren(el('p','tiny','Grafikni yuklash uchun tugmani bosing.'));$('qa-balance-run').disabled=false;}
+}
+async function loadBalanceTrend(){const host=$('qa-balance-chart'),btn=$('qa-balance-run'),wid=state.active,months=trendMonths();if(!host||!wid||balanceLoading)return;if(!state.online){host.textContent='Internetga ulang, so‘ng qayta urinib ko‘ring.';return;}
+ const ticket=++balanceTicket;balanceLoading=true;btn.disabled=true;host.replaceChildren(el('p','tiny','Qoldiq ma’lumotlari yuklanmoqda…'));
+ try{const rows=[];for(let i=0;i<months.length;i+=2){const batch=months.slice(i,i+2);const result=await Promise.allSettled(batch.map(month=>request('/ledger?workspace='+encodeURIComponent(wid)+'&month='+encodeURIComponent(month))));if(ticket!==balanceTicket||wid!==state.active||JSON.stringify(months)!==JSON.stringify(trendMonths()))return;for(let j=0;j<batch.length;j++){const v=result[j],m=batch[j],l=v.status==='fulfilled'?v.value:null;const n=l?.workspace?.id===wid&&l?.month===m&&typeof l?.totals?.closing_balance==='number'&&Number.isFinite(l.totals.closing_balance)?l.totals.closing_balance:null;rows.push({month:m,closing:n});}}
+ balanceRows=rows;drawBalance(rows);
+ }catch(e){if(ticket===balanceTicket)host.textContent='Qoldiq grafigi olinmadi: '+e.message;}
+ finally{if(ticket===balanceTicket){balanceLoading=false;btn.disabled=false;}}
+}
+function bindTrend(){const select=$('qa-trend-period'),btn=$('qa-balance-run');if(!select||!btn)return;select.onchange=()=>refreshTrend(true);btn.onclick=loadBalanceTrend;$('qa-trend-refresh').onclick=async()=>{try{await fetchMonthHistory();refreshTrend(true);}catch(e){alertMessage('Grafik yangilanmadi: '+e.message);}};}
+
 function renderReport(data){
+ refreshTrend();
  const coachHost=$('coach-result'),coachKey=key();if(coachHost&&coachHost.dataset.coachKey!==coachKey){coachRequest++;coachHost.dataset.coachKey=coachKey;coachHost.replaceChildren();if($('coach-panel')?.open)openCoach();}
  renderComparison(data);
  const opening=cached()?.opening_balance;
@@ -959,6 +1059,7 @@ function render(){
   const o=el('option');o.value=x.id;o.textContent=x.name+' · '+F.KINDS[x.kind];return o;
  }));selector.value=state.active;
  $('account-kind').textContent=F.KINDS[w.kind];
+ document.querySelector('.account-card')?.classList.toggle('mn-multi-account',state.workspaces.length>1);
  renderAccounts();
  $('month').value=state.month;
  if(!data)return;
@@ -1003,9 +1104,9 @@ function render(){
   panel.append(details);homePlan.prepend(panel);
  }
  renderReport(data);renderSettings(data);renderMonthHistory(data);renderMonthReset(data);
- fillCategory('manual-category',$('manual-kind').value,undefined,data);
+ fillCategory('qa-calendar-category','expense',undefined,data);fillCategory('manual-category',$('manual-kind').value,undefined,data);
  if(editingId)fillCategory('edit-category',$('edit-kind').value,undefined,data);
- noteStatus();
+ noteStatus();if(state.online)loadCalendar();
 }
 // Faqat shaxsiy hisobdagi aniq maosh iborasi «+»siz bo‘lsa ham daromad bo‘lsin.
 function isSalaryNote(note){
@@ -1240,7 +1341,7 @@ function setup(){
  $('simple-expense').onclick=()=>setSimpleKind('expense');
  $('simple-amount').addEventListener('input',previewSimple);
  $('simple-note').addEventListener('input',previewSimple);
- $('simple-form').onsubmit=saveSimpleEntry;
+ bindCalendar();bindReminders();bindTrend();$('simple-form').onsubmit=saveSimpleEntry;
  $('quick-text').addEventListener('input',showPreview);
  $('quick-form').onsubmit=e=>{
   e.preventDefault();
