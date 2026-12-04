@@ -236,7 +236,7 @@ function debtMonths(principal,available){
  const capacity=Math.floor(Math.max(0,Number(available)||0)*0.25);
  return {months:capacity?Math.min(24,Math.max(1,Math.ceil(principal/capacity))):24,capacity};
 }
-function debtCash(rows,month){return (rows||[]).reduce((s,d)=>({received:s.received+(d.start_month===month?Number(d.principal):0),paid:s.paid+Number(d.paid_month||0)}),{received:0,paid:0});}
+function debtCash(rows,month){return (rows||[]).reduce((s,d)=>({received:s.received+(d.start_month===month&&(!d.debt_kind||d.debt_kind==='new')?Number(d.principal):0),paid:s.paid+Number(d.paid_month||0)}),{received:0,paid:0});}
 function debtMonth(rows,month){
  const idx=m=>Number(m.slice(0,4))*12+Number(m.slice(5,7));
  const active=[];
@@ -245,11 +245,11 @@ function debtMonth(rows,month){
   const age=idx(month)-idx(d.start_month)+1;
   const prior=Number(d.paid_before||0),paid=Number(d.paid_month||0);
   if(prior>=d.principal)continue;
-  const scheduled=Math.min(d.principal,Math.ceil(d.principal/d.months)*age);
+  const scheduled=Math.min(d.principal,(Number(d.monthly_due)||Math.ceil(d.principal/d.months))*age);
   const due=Math.max(0,scheduled-prior);
-  active.push({...d,due,paid,remaining:Math.max(0,d.principal-prior-paid)});
+  active.push({...d,due,paid,outstanding:Math.max(0,due-paid),remaining:Math.max(0,d.principal-prior-paid)});
  }
- return {active,due:active.reduce((s,d)=>s+d.due,0),paid:active.reduce((s,d)=>s+d.paid,0)};
+ return {active,due:active.reduce((s,d)=>s+Math.max(d.due,d.paid),0),paid:active.reduce((s,d)=>s+d.paid,0),outstanding:active.reduce((s,d)=>s+d.outstanding,0)};
 }
 function reserveDebt(parts,w,month){
  const debt=debtMonth(w.debts,month);
@@ -262,7 +262,7 @@ function reserveDebt(parts,w,month){
  const scaled=eligible.map(b=>({b,exact:available?left*b.value/available:0}));
  for(const x of scaled){x.b.value=Math.floor(x.exact);assigned+=x.b.value;}
  for(const x of scaled.sort((a,b)=>(b.exact-Math.floor(b.exact))-(a.exact-Math.floor(a.exact))))if(assigned<left){x.b.value++;assigned++;}
- return {...debt,funded,shortfall:debt.due-funded};
+ return {...debt,funded,shortfall:Math.max(0,debt.outstanding-Math.max(0,funded-debt.paid))};
 }
 function attachDebt(plan,debt){
  if(!debt)return plan;

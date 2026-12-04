@@ -21,7 +21,7 @@ async function restoreMissing(db,uid,day,body,{key}={}){
   ['mn_month_opening',['uid','workspace_id','month','suggested','confirmed','update_id']],
   ['mn_investments',['uid','workspace_id','name','principal','value','update_id']],
   ['mn_savings_goals',['uid','workspace_id','name','target','saved','update_id']],
-  ['mn_debts',['id','uid','workspace_id','name','principal','months','start_month']],
+  ['mn_debts',['id','uid','workspace_id','name','principal','months','start_month','debt_kind','monthly_due','due_day','term_months']],
   ['mn_debt_payments',['id','uid','workspace_id','debt_id','amount','month']],
   ['mn_transactions',['id','uid','workspace_id','update_id','kind','category','amount','note','day','created']]
  ];
@@ -29,7 +29,8 @@ async function restoreMissing(db,uid,day,body,{key}={}){
  for(const [table,cols] of layouts){
   const rows=tables[table]||[];
   if(!Array.isArray(rows))throw Error('Zaxira jadvali noto‘g‘ri');
-  for(const row of rows){
+  for(const original of rows){
+   const row=table==='mn_debts'?{debt_kind:'new',monthly_due:null,due_day:null,term_months:null,...original}:original;
    if(!allowed.has(String(row.workspace_id)))throw Error('Boshqa hisobga tiklash mumkin emas');
    if('uid' in row&&String(row.uid)!==String(uid))throw Error('Zaxira egasi mos kelmadi');
    if(cols.some(col=>row[col]===undefined))throw Error('Zaxira maydonlari yetishmayapti');
