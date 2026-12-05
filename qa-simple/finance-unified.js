@@ -261,9 +261,15 @@ function enqueue(data){
  if(state.queue.length>250)throw Error('Navbatda 250 tadan ko‘p amal. Avval internetni ulang');
  const op=newOp(data);
  if(op.action==='delete'&&state.queue.some(x=>x.action==='delete'&&x.workspace_id===op.workspace_id&&x.transaction_id===op.transaction_id))return;
+ if(op.action==='add'||op.action==='add_many'){
+  const same=state.queue.some(x=>x.workspace_id===op.workspace_id&&x.action===op.action&&JSON.stringify(x.entry??x.entries)===JSON.stringify(op.entry??op.entries));
+  if(same)throw Error('Shu yozuv allaqachon yuborish navbatida. Qayta kiritmang; avval sinxronlang.');
+ }
  state.queue.push(op);
  try{save();}catch(e){state.queue.pop();throw e;}
- render();noteStatus();flush();
+ // The entry is already durable. A view error must not report a failed save or stop sync.
+ try{render();noteStatus();}catch(e){console.error('Render after enqueue failed',e);}
+ flush();
 }
 async function flush({refresh=true}={}){
  if(state.deleted||state.busy||!initData||!navigator.onLine||!state.queue.length)return;
@@ -520,6 +526,7 @@ function strategyEstimate(annual,goals,emergency){
  return {average:annual/12,salary,reserve:annual/12-salary,required,missing,emergency};
 }
 function renderStrategyPreview(data){
+ const input=(type,value,placeholder)=>{const x=el('input');x.type=type;x.value=value??'';x.placeholder=placeholder||'';return x;};
  const panel=el('details','line');panel.append(el('summary','strong','📅 Moliyaviy reja · barqaror oylik'));
  panel.append(el('p','tiny','Sinov hisoblagichi: yozuvlar, haqiqiy balans va amaldagi limitlar o‘zgarmaydi. Maqsadlar mavjud jamg‘arma ro‘yxatidan olinadi.'));
  const mode=el('select');for(const [value,label] of [['fixed','Doimiy oylik'],['variable','O‘zgaruvchan daromad']]){const o=el('option','',label);o.value=value;mode.append(o);}
@@ -644,7 +651,8 @@ function renderAllocationControls(container,data,future){
  },!writable);
  panel.append(line('Oldingi oylar tasdiqlangan',money(history)),line('Jami tasdiqlangan',money(history+actual)));
  panel.append(el('p','tiny','Shu oy haqiqatda ajratgan jami pul. Bankka o‘tkazma yoki qo‘shimcha xarajat emas.'),actualInput,confirmBtn);
- future.append(renderStrategyPreview(data),panel);
+ try{future.append(renderStrategyPreview(data));}catch(e){console.error('Strategy preview failed',e);future.append(el('p','tiny','Moliyaviy reja vaqtincha ochilmadi. Asosiy hisoblar ishlashda davom etadi.'));}
+ future.append(panel);
  const goalPanel=el('div','line');goalPanel.append(el('h3','','🎯 Moliyaviy maqsadlar'));
  const form=el('details');form.append(el('summary','strong','+ Yangi maqsad / tahrirlash'));
  const name=input('text','','Maqsad nomi'),target=input('number','','Maqsad summasi'),saved=input('number','0','Yig‘ilgan jami');
