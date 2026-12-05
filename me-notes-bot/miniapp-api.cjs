@@ -56,6 +56,20 @@ function respondError(res,e,headers){
  json(res,status,{ok:false,error:isAuth?'Telegram Mini App orqali qayta kiring':String(e.message||'Xato').slice(0,180)},headers);
 }
 function forbidden(message,status=403){const e=new Error(message);e.status=status;return e;}
+function validateStrategy(raw){
+ if(!raw||!['fixed','variable'].includes(raw.mode))throw Error('Daromad turini tanlang');
+ const {mode,months,total,stable,emergency,essential,emergencyMonths}=raw;
+ const num=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
+ if(!Number.isInteger(months)||months<1||months>12||!num(total,12000000000000)||![stable,emergency,essential].every(v=>num(v,1000000000000))||![3,6].includes(emergencyMonths))throw Error('Moliyaviy reja raqamlarini tekshiring');
+ if(mode==='variable'&&total===0)throw Error('Sof daromadni kiriting');
+ if(!raw.deadlines||typeof raw.deadlines!=='object'||Array.isArray(raw.deadlines)||Object.keys(raw.deadlines).length>20)throw Error('Maqsad muddatlari noto‘g‘ri');
+ const deadlines=Object.create(null);
+ for(const [name,end] of Object.entries(raw.deadlines)){
+  if(!name||name.length>60||!validMonth(end))throw Error('Maqsad muddati noto‘g‘ri');
+  deadlines[name]=end;
+ }
+ return {mode,months,total,stable,emergency,essential,emergencyMonths,deadlines};
+}
 function makeFinanceApi({db,botToken,ensure}){
  const sendCors={'access-control-allow-origin':ORIGIN,'vary':'Origin','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'Content-Type,X-Telegram-Init-Data','access-control-max-age':'600'};
  async function init(){
@@ -73,6 +87,7 @@ function makeFinanceApi({db,botToken,ensure}){
  ],'write');
   await db.execute('CREATE TABLE IF NOT EXISTS mn_allocation_rules(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,rules TEXT NOT NULL,PRIMARY KEY(uid,workspace_id,month))');
   await db.execute('CREATE TABLE IF NOT EXISTS mn_calendar_rules(id TEXT PRIMARY KEY,uid TEXT NOT NULL,workspace_id TEXT NOT NULL,name TEXT NOT NULL,day INTEGER NOT NULL,amount INTEGER NOT NULL,category TEXT NOT NULL,created_month TEXT NOT NULL,removed_month TEXT)');
+  await db.execute('CREATE TABLE IF NOT EXISTS mn_strategy_plans(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,settings TEXT NOT NULL,PRIMARY KEY(uid,workspace_id,month))');
   await Savings.init(db);
   await Reminders.init(db);
   await Debt.init(db);
@@ -187,6 +202,11 @@ function makeFinanceApi({db,botToken,ensure}){
   ],'read');
   return F.walletHistory({kind:w.kind,allocation_enabled:true,categories:(await preferences(w)).categories},month,tx.rows.map(t=>({kind:'expense',category:String(t.category),note:String(t.note||''),amount:Number(t.amount),date:String(t.month)+'-01'})),ruleRows.rows.map(r=>({month:String(r.month),rules:F.validateAllocationRules(JSON.parse(r.rules))})),confirmations.rows);
  }
+ async function strategyPlan(uid,wid,month){
+  const r=await db.execute({sql:'SELECT month,settings FROM mn_strategy_plans WHERE uid=? AND workspace_id=? AND month<=? ORDER BY month DESC LIMIT 1',args:[uid,wid,month]});
+  if(!r.rows.length)return null;
+  return {...validateStrategy(JSON.parse(r.rows[0].settings)),month:String(r.rows[0].month)};
+ }
  async function ledger(uid,wid,month){
   const w=await owned(uid,wid);
   if(!validMonth(month))throw Error('Hisobot oyi noto‘g‘ri');
@@ -208,12 +228,12 @@ function makeFinanceApi({db,botToken,ensure}){
   const plan=F.salaryAllocation(shadow,month);
   const wallet_history=await walletHistory(uid,wid,month);
   return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,debts,debt_cash,more:false,opening_confirmation:{has_history:!!Number(prior.rows[0].has_history),confirmed:prior.rows[0].confirmed===null?null:Number(prior.rows[0].confirmed)},
-    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net+debt_cash.received-debt_cash.paid},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
+    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net+debt_cash.received-debt_cash.paid},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,strategy:await strategyPlan(uid,wid,month),allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
  }
  async function execute(uid,body){
   const opId=body?.op_id,wid=body?.workspace_id,action=body?.action;
   if(!validId(opId)||typeof wid!=='string'||wid.length>128)throw Error('Amal ID yoki hisob noto‘g‘ri');
-  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment'].includes(action))throw Error('Amal turi noto‘g‘ri');
+  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment','strategy_save'].includes(action))throw Error('Amal turi noto‘g‘ri');
   const previous=await db.execute({sql:'SELECT uid FROM mn_api_ops WHERE id=?',args:[opId]});
   if(previous.rows.length){
    if(previous.rows[0].uid!==uid)throw forbidden('Amal boshqa foydalanuvchiga tegishli');
@@ -223,7 +243,17 @@ function makeFinanceApi({db,botToken,ensure}){
   const prefs=await preferences(w);
   const temp={kind:w.kind,categories:prefs.categories,keywords:prefs.keywords};
   let result={};
-  if(action==='debt_create'||action==='debt_payment'){
+  if(action==='strategy_save'){
+   const month=F.today().slice(0,7);
+   if(body.month!==month)throw Error('Moliyaviy rejani joriy oyda saqlang');
+   await assertMonthWritable(uid,wid,month);
+   const settings=validateStrategy(body.settings);
+   const goals=await Savings.goals(db,uid,wid);
+   if(Object.keys(settings.deadlines).some(name=>!goals.some(g=>String(g.name)===name)))throw Error('Maqsad ro‘yxatini yangilang');
+   steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
+   steps.push({sql:'INSERT INTO mn_strategy_plans(uid,workspace_id,month,settings) VALUES(?,?,?,?) ON CONFLICT(uid,workspace_id,month) DO UPDATE SET settings=excluded.settings',args:[uid,wid,month,JSON.stringify(settings)]});
+   result={strategy:{...settings,month}};
+  }else if(action==='debt_create'||action==='debt_payment'){
    const month=F.today().slice(0,7);if(body.month!==month)throw Error('Qarz amali faqat joriy oyda');
    await assertMonthWritable(uid,wid,month);
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
