@@ -550,7 +550,7 @@ function renderStrategyPreview(data){
    if(!r)break;closedRows.push(r);
   }
  }
- historyButton.disabled=!closedRows.length;
+ historyButton.disabled=!closedRows.length||month!==currentMonth;
  hist.textContent=closedRows.length?closedRows.length+' ta ketma-ket yopilgan oy mavjud. Kirim yig‘indisi sof foyda bo‘lmasligi mumkin; ish xarajatlarini ayirib tasdiqlang.':'Yopilgan oylar tarixi yetarli emas. Eski sof daromad va oy sonini bir marta kiriting.';
  historyButton.onclick=()=>{months.value=String(closedRows.length);total.value=String(closedRows.reduce((a,r)=>a+Number(r.income),0));refresh();};
  const stable=input('number',saved.stable??0,'Barqarorlik zaxirasida haqiqatan bor pul');stable.min='0';stable.step='1';
@@ -580,7 +580,7 @@ function renderStrategyPreview(data){
    }else result.append(line('Oylik daromad',money(calc.salary)));
    result.append(line('Maqsadli jamg‘armalar',money(calc.required),'Oyiga kerak'),line('Favqulodda zaxira',money(v.emergency)+' / '+(v.essential?money(calc.emergencyTarget):'Me’yor belgilanmagan')));
    if(calc.missing)result.append(el('p','tiny',calc.missing+' ta maqsad muddati belgilanmagan.'));
-   const phase=!calc.salary?'Daromadni aniqlash':calc.stableMissing?'Barqarorlik zaxirasini to‘ldirish':!v.essential||calc.emergencyMissing?'Favqulodda zaxirani to‘ldirish':calc.required||calc.missing?'Maqsadli xarajatlarni rejalashtirish':'Investitsiya imkoniyatini ko‘rib chiqish';
+   const phase=!calc.salary?'Daromadni aniqlash':!v.essential?'Zaruriy xarajat me’yorini belgilash':v.emergency<v.essential?'Kichik favqulodda zaxira va barqarorlikni shakllantirish':calc.stableMissing?'Barqarorlik zaxirasini to‘ldirish':calc.required||calc.missing?'Maqsadli xarajatlarni rejalashtirish':calc.emergencyMissing?'Favqulodda zaxirani to‘ldirish':'Investitsiya imkoniyatini ko‘rib chiqish';
    result.append(el('div','notice','Keyingi qadam: '+phase));
    if(calc.urgent)result.append(el('p','tiny','Shu oy muddati keladigan maqsadlar: '+money(calc.urgent)+'. Ularni kutib qoldirmang.'));
    if(!data.allocationEnabled||!calc.salary)return;
@@ -598,7 +598,9 @@ function renderStrategyPreview(data){
  const saveBtn=el('button','btn alt','✓ Rejani saqlash');saveBtn.type='button';saveBtn.disabled=month!==currentMonth||!!data.closedAt;
  saveBtn.onclick=async()=>{saveBtn.disabled=true;try{const v=settings();if(v.mode==='variable'&&(!total.value||!v.total))throw Error('Sof daromadni kiriting');await directAccountOp('strategy_save',data.w.id,{month,settings:v});alertMessage('Moliyaviy reja saqlandi.',true);}catch(e){alertMessage(e.message);saveBtn.disabled=false;}};
  edit.append(label('Daromad turi',mode),annualBox,label('Barqarorlik zaxirasi',stable),label('Zaruriy oylik xarajat',essential),label('Favqulodda zaxira me’yori',emergencyMonths),label('Favqulodda zaxira',emergency),goalBox,saveBtn);
- for(const x of [mode,months,total,stable,essential,emergency,emergencyMonths]){x.oninput=refresh;x.onchange=refresh;}
+ for(const x of [months,total,stable,essential,emergency,emergencyMonths]){x.oninput=refresh;x.onchange=refresh;}
+ mode.onchange=()=>{if(mode.value==='variable'&&!total.value&&closedRows.length&&month===currentMonth){months.value=String(closedRows.length);total.value=String(closedRows.reduce((a,r)=>a+Number(r.income),0));}refresh();};
+ mode.oninput=mode.onchange;
  panel.append(el('p','tiny','Saqlangan reja amaldagi kirim-chiqim va hamyonlar balansini o‘zgartirmaydi. Oylik reja alohida ko‘rsatiladi.'),result,edit);
  edit.open=!data.strategy;
  if(data.strategy&&data.strategy.month!==month&&month===currentMonth)panel.append(el('p','tiny','Oldingi oy rejasi. Yangi oy uchun tarixdan yangilab saqlang.'));
