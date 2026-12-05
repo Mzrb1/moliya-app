@@ -1185,6 +1185,14 @@ function render(){
   const o=el('option');o.value=x.id;o.textContent=x.name+' · '+F.KINDS[x.kind];return o;
  }));selector.value=state.active;
  $('account-kind').textContent=F.KINDS[w.kind];
+ const demoButton=$('qa-demo-year'),demoBack=$('qa-demo-back');
+ if(demoButton&&demoBack){
+  const demo=w.id.startsWith('demo_year_');
+  demoButton.textContent=state.workspaces.some(x=>x.id.startsWith('demo_year_'))?'🧪 12 oylik DEMO hisobni ochish':'🧪 12 oylik DEMO yaratish';
+  demoButton.classList.toggle('hidden',demo);
+  demoBack.classList.toggle('hidden',!demo);
+  if(demo){const p=el('option','','Boshqa hisobga qaytish');p.value='';demoBack.replaceChildren(p,...state.workspaces.filter(x=>!x.id.startsWith('demo_year_')).map(x=>{const o=el('option','',x.name);o.value=x.id;return o;}));demoBack.value='';}
+ }
  renderAccounts();
  $('month').value=state.month;
  if(!data)return;
@@ -1467,6 +1475,26 @@ function setup(){
  $('simple-amount').addEventListener('input',previewSimple);
  $('simple-note').addEventListener('input',previewSimple);
  bindCalendar();bindReminders();bindTrend();$('simple-form').onsubmit=saveSimpleEntry;
+ $('qa-demo-year').onclick=async()=>{
+  const b=$('qa-demo-year');
+  if(!state.online||state.busy||state.queue.length){alertMessage('Avval serverga ulaning va yozuvlarni sinxronlang.');return;}
+  if(!confirm('Alohida DEMO hisob ochiladi. Mavjud hisoblaringiz o‘zgarmaydi. Davom etamizmi?'))return;
+  b.disabled=true;
+  try{
+   const out=await request('/demo-year',{method:'POST',body:{}});
+   await fetchWorkspaces();
+   if(state.active!==out.workspace_id)throw Error('DEMO hisobni qayta tanlang');
+   state.month=F.today().slice(0,7);state.months=[];
+   await Promise.all([fetchLedger(),fetchMonthHistory()]);
+   chooseBudget('future');render();
+   alertMessage(out.already?'DEMO hisob ochildi.':'12 oylik DEMO hisob yaratildi.',true);
+  }catch(e){alertMessage(e.message);}finally{b.disabled=false;}
+ };
+ $('qa-demo-back').onchange=async()=>{
+  const target=$('qa-demo-back').value;
+  if(!target||target===state.active)return;
+  try{state.month=F.today().slice(0,7);await directAccountOp('switch',target);chooseView('home');}catch(e){alertMessage(e.message);}
+ };
  $('quick-text').addEventListener('input',showPreview);
  $('quick-form').onsubmit=e=>{
   e.preventDefault();
