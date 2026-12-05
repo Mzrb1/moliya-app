@@ -505,6 +505,75 @@ function renderPlan(data){
  if(p.hardShortfall>0)container.append(el('div','notice','⚠️ Qat’iy limitlar uchun '+money(p.hardShortfall)+' yetishmaydi. Qat’iy limitlar avtomatik kamaytirilmaydi.'));
  if(p.leisureShortfall>0)container.append(el('div','notice','⚠️ Dam olish limitiga '+money(p.leisureShortfall)+' yetishmaydi.'));
 }
+
+function strategyEstimate(annual,goals,emergency){
+ if(!Number.isSafeInteger(annual)||annual<0||annual>12000000000000)throw Error('12 oylik sof daromadni tekshiring');
+ if(!Number.isSafeInteger(emergency)||emergency<0||emergency>1000000000000)throw Error('Zaxira summasini tekshiring');
+ let required=0,missing=0;
+ for(const g of goals){
+  const remaining=Math.max(0,g.target-g.saved);
+  if(!remaining)continue;
+  if(!Number.isInteger(g.months)||g.months<1||g.months>120){missing++;continue;}
+  required+=Math.ceil(remaining/g.months);
+ }
+ const salary=Math.floor(annual/15);
+ return {average:annual/12,salary,reserve:annual/12-salary,required,missing,emergency};
+}
+function renderStrategyPreview(data){
+ const panel=el('details','line');panel.append(el('summary','strong','📅 Moliyaviy reja · barqaror oylik'));
+ panel.append(el('p','tiny','Sinov hisoblagichi: yozuvlar, haqiqiy balans va amaldagi limitlar o‘zgarmaydi. Maqsadlar mavjud jamg‘arma ro‘yxatidan olinadi.'));
+ const mode=el('select');for(const [value,label] of [['fixed','Doimiy oylik'],['variable','O‘zgaruvchan daromad']]){const o=el('option','',label);o.value=value;mode.append(o);}
+ const annual=input('number','','12 oylik jami sof daromad');annual.min='0';annual.max='12000000000000';annual.step='1';
+ const annualBox=el('div');annualBox.append(el('p','tiny','12 oylik sof daromad (ish xarajatlaridan keyin)'),annual);
+ const historyButton=el('button','btn alt','12 yopilgan oy kirimini olish');historyButton.type='button';
+ const hist=el('p','tiny');annualBox.append(historyButton,hist);
+ const currentMonth=F.today().slice(0,7);
+ const history=Array.from({length:12},(_,i)=>{const d=new Date(currentMonth+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()-i-1);return d.toISOString().slice(0,7);});
+ const rows=trendOwner===data.w.id?history.map(m=>state.months.find(x=>x.month===m&&x.closed_at)):[];
+ historyButton.disabled=rows.length!==12||rows.some(x=>!x);
+ hist.textContent=historyButton.disabled?'12 ta yakunlangan oy yetarli emas. Yillik sof summani qo‘lda kiritish mumkin.':'12 yopilgan oy kirimi mavjud. Ish xarajatlarini ayirib, sof summaga to‘g‘rilang.';
+ historyButton.onclick=()=>{annual.value=String(rows.reduce((s,r)=>s+Number(r.income),0));refresh();};
+ const goalInputs=[];
+ const goalBox=el('div');goalBox.append(el('p','tiny','Maqsadli jamg‘arma: har bir maqsad uchun qolgan oylarni kiriting. Oddiy oylik xarajatlarni takrorlamang.'));
+ for(const g of data.savingsGoals){
+  if(g.saved>=g.target)continue;
+  const m=input('number','','Qolgan oylar (1–120)');m.min='1';m.max='120';m.step='1';
+  goalInputs.push({g,m});goalBox.append(line(g.name,money(Math.max(0,g.target-g.saved)),'Qolgan summa'),m);
+  m.oninput=()=>refresh();
+ }
+ if(!goalInputs.length)goalBox.append(el('p','tiny','Quyidagi mavjud Moliyaviy maqsadlar bo‘limidan maqsad yarating.'));
+ const emergency=input('number','0','Favqulodda zaxiraga oylik ajratma');emergency.min='0';emergency.step='1';
+ const result=el('div');
+ function refresh(){
+  annualBox.hidden=mode.value!=='variable';result.replaceChildren();
+  try{
+   const variable=mode.value==='variable';
+   if(variable&&annual.value===''){result.append(el('p','tiny','12 oylik sof daromadni kiriting.'));return;}
+   const calc=strategyEstimate(variable?Number(annual.value):0,goalInputs.map(({g,m})=>({...g,months:Number(m.value)})),Number(emergency.value));
+   const base=variable?calc.salary:Number(data.plan?.salary??data.summary.income);
+   if(variable){result.append(line('O‘rtacha oylik',money(calc.average)),line('Daromad zaxirasi (o‘rtacha)',money(calc.reserve)));}
+   result.append(line('Taqsimlanadigan oylik',money(base)),line('Maqsadli jamg‘arma',money(calc.required)),line('Favqulodda zaxira',money(calc.emergency)));
+   if(calc.missing){result.append(el('p','notice',''+calc.missing+' ta maqsad muddati kiritilmagan. Umumiy reja to‘liq emas.'));}
+   if(!data.allocationEnabled){result.append(el('p','tiny','Taqsimot o‘chiq. Mavjud sozlamalarda yoqing.'));return;}
+   if(!base){result.append(el('p','tiny','Taqsimlash uchun oylik mavjud emas.'));return;}
+   const shadow={kind:data.w.kind,allocation_enabled:true,allocation_rules:data.allocationRules,categories:data.prefs.categories,keywords:data.prefs.keywords,debts:data.debts,budgets:{[state.month]:cached()?.budgets||{}},transactions:[...data.items.filter(x=>x.kind!=='income'),{kind:'income',amount:base,date:state.month+'-01',category:data.prefs.categories.income[0],note:'Faqat reja'}]};
+   const plan=F.salaryAllocation(shadow,state.month);
+   const funding=Math.max(0,Number(plan.rozgor||0))+Math.max(0,Number(plan.biznes||0));
+   const requested=calc.required+calc.emergency;
+   const funded=Math.min(funding,requested),fromHouse=funding?Math.round(funded*Number(plan.rozgor||0)/funding):0;
+   for(const [key,label] of plan.buckets){
+    const n=Number(plan[key]||0)-(key==='rozgor'?fromHouse:key==='biznes'?funded-fromHouse:0);
+    result.append(line(label,money(n)));
+   }
+   if(plan.debt?.shortfall>0)result.append(el('p','notice','Majburiy qarz to‘loviga '+money(plan.debt.shortfall)+' yetishmaydi.'));
+   if(requested>funding)result.append(el('p','notice','Jamg‘arma va zaxira rejasiga '+money(requested-funding)+' yetishmaydi.'));
+   if(plan.hardShortfall>0||funded>0)result.append(el('p','tiny','Qat’iy xarajat limitlari va yashash minimumini ham tekshiring. Bu yangi ajratmalar Ro‘zg‘or/Biznesdan reja sifatida ayirildi; pul o‘tkazilmadi.'));
+  }catch(e){result.append(el('p','notice',e.message));}
+ }
+ mode.onchange=refresh;annual.oninput=refresh;emergency.oninput=refresh;
+ panel.append(mode,annualBox,goalBox,el('p','tiny','Favqulodda zaxiraga oylik ajratma'),emergency,result);refresh();return panel;
+}
+
 function renderAllocationControls(container,data,future){
  const writable=!data.closedAt&&state.month===F.today().slice(0,7);
  const button=(label,fn,disabled=false)=>{const b=el('button','btn alt',label);b.type='button';b.disabled=disabled;b.onclick=fn;return b;};
@@ -575,7 +644,7 @@ function renderAllocationControls(container,data,future){
  },!writable);
  panel.append(line('Oldingi oylar tasdiqlangan',money(history)),line('Jami tasdiqlangan',money(history+actual)));
  panel.append(el('p','tiny','Shu oy haqiqatda ajratgan jami pul. Bankka o‘tkazma yoki qo‘shimcha xarajat emas.'),actualInput,confirmBtn);
- future.append(panel);
+ future.append(renderStrategyPreview(data),panel);
  const goalPanel=el('div','line');goalPanel.append(el('h3','','🎯 Moliyaviy maqsadlar'));
  const form=el('details');form.append(el('summary','strong','+ Yangi maqsad / tahrirlash'));
  const name=input('text','','Maqsad nomi'),target=input('number','','Maqsad summasi'),saved=input('number','0','Yig‘ilgan jami');
