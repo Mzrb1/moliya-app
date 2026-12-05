@@ -180,6 +180,52 @@ function makeFinanceApi({db,botToken,ensure}){
   return {id:String(info.id),created:String(info.created),count:Number(rows.rows[0].n),
    income:Number(rows.rows[0].income),expense:Number(rows.rows[0].expense),budgets:Number(budgets.rows[0].n)};
  }
+ async function demoYear(uid){
+  // This operation is available ONLY on the isolated @oksalom_bot QA database.
+  if(process.env.TURSO_DATABASE_URL!=='file:/tmp/me-notes-isolated-qa.db'||ORIGIN!=='https://me-notes-simple-qa.onrender.com')throw forbidden('Faqat test botda mavjud');
+  const wid='demo_year_'+createHash('sha256').update(String(uid)).digest('hex').slice(0,32);
+  const existing=await db.execute({sql:'SELECT uid FROM mn_workspaces WHERE id=?',args:[wid]});
+  if(existing.rows.length){
+   if(String(existing.rows[0].uid)!==String(uid))throw forbidden('Hisob egasi mos emas');
+   await owned(uid,wid);
+   await db.execute({sql:'UPDATE mn_users SET active=? WHERE uid=?',args:[wid,uid]});
+   return {workspace_id:wid,already:true};
+  }
+  const count=await db.execute({sql:'SELECT COUNT(*) AS n FROM mn_workspaces w WHERE uid=? AND NOT EXISTS(SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=w.id)',args:[uid]});
+  if(Number(count.rows[0].n)>=12)throw Error('12 ta faol hisob chegarasi');
+  const now=new Date().toISOString(),month=F.today().slice(0,7);
+  const shift=(n)=>{const d=new Date(month+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,7);};
+  const steps=[{sql:'INSERT INTO mn_workspaces(id,uid,kind,name,created) VALUES(?,?,?,?,?)',args:[wid,uid,'personal','DEMO — 12 oylik sinov',now]}];
+  const add=(m,day,kind,category,amount,note,index)=>{
+   const id=wid+'_'+m+'_'+index;
+   steps.push({sql:'INSERT INTO mn_transactions(id,uid,workspace_id,update_id,kind,category,amount,note,day,created) VALUES(?,?,?,?,?,?,?,?,?,?)',args:[id,uid,wid,updateId(id,0),kind,category,amount,'DEMO: '+note,m+'-'+String(day).padStart(2,'0'),now]});
+  };
+  const incomes=[4000000,6000000,8000000,5000000,7000000,3000000,9000000,4000000,6000000,8000000,5000000,7000000];
+  for(let i=0;i<12;i++){
+   const m=shift(i-12),income=incomes[i];
+   const avans=Math.floor(income/3);
+   add(m,3,'income','Maosh',avans,'Avans (sof)',0);
+   add(m,18,'income',"Qo'shimcha ish",income-avans,'Ustachilik (sof)',1);
+   const costs=[['Oziq-ovqat',1050000,'Bozorlik'],['Kommunal',250000,'Gaz, svet, suv'],['Transport',200000,'Yo‘l xarajati'],['Bolalar',300000,'Bolalar ehtiyoji'],["Uy-ro'zg'or",300000,'Uy jihozlari'],["Sog'liq",100000,'Dori'],['Dam olish',150000,'Oilaviy dam olish'],['Ehson',100000,'Ehson']];
+   costs.forEach(([cat,n,note],j)=>add(m,5+j*2,'expense',cat,n,note,j+2));
+   const extra=(i%4===0)?500000:200000;
+   add(m,24,'expense','Kiyim',extra,'Mavsumiy kiyim',10);
+   steps.push({sql:'INSERT INTO mn_closed_months(workspace_id,uid,month,closed_at) VALUES(?,?,?,?)',args:[wid,uid,m,now]});
+   steps.push({sql:'INSERT INTO mn_savings_confirmations(uid,workspace_id,month,amount,update_id) VALUES(?,?,?,?,0)',args:[uid,wid,m,Math.floor(income/10)]});
+  }
+  add(month,1,'income','Maosh',2500000,'Joriy oy avansi',0);
+  add(month,1,'expense','Oziq-ovqat',400000,'Joriy oy bozorlik',1);
+  const goals=[['Maktab',2400000,600000,shift(9)],['Telefon',3600000,900000,shift(30)],['Kir mashinasi',6000000,1200000,shift(48)],['Qishki tayyorgarlik',1200000,300000,shift(6)]];
+  for(const [name,target,saved] of goals)steps.push({sql:'INSERT INTO mn_savings_goals(uid,workspace_id,name,target,saved,update_id) VALUES(?,?,?,?,?,0)',args:[uid,wid,name,target,saved]});
+  const strategy=validateStrategy({mode:'variable',months:12,total:incomes.reduce((a,b)=>a+b,0),stable:10000000,emergency:3000000,essential:2500000,emergencyMonths:6,deadlines:Object.fromEntries(goals.map(g=>[g[0],g[3]]))});
+  steps.push({sql:'INSERT INTO mn_strategy_plans(uid,workspace_id,month,settings) VALUES(?,?,?,?)',args:[uid,wid,month,JSON.stringify(strategy)]});
+  steps.push({sql:'INSERT INTO mn_debts(id,uid,workspace_id,name,principal,months,start_month,debt_kind,monthly_due,due_day,term_months) VALUES(?,?,?,?,?,?,?,?,?,?,?)',args:[wid+'_loan',uid,wid,'DEMO bank krediti',6000000,10,month,'bank',600000,15,10]});
+  steps.push({sql:'INSERT INTO mn_calendar_rules(id,uid,workspace_id,name,day,amount,category,created_month) VALUES(?,?,?,?,?,?,?,?)',args:[wid+'_internet',uid,wid,'DEMO internet',29,200000,'Kommunal',month]});
+  steps.push({sql:'INSERT INTO mn_investments(uid,workspace_id,name,principal,value,update_id) VALUES(?,?,?,?,?,0)',args:[uid,wid,'DEMO sarmoya',1500000,1650000]});
+  steps.push({sql:'UPDATE mn_users SET active=? WHERE uid=?',args:[wid,uid]});
+  await db.batch(steps,'write');
+  return {workspace_id:wid,already:false,history_months:12,transactions:134,total:strategy.total};
+ }
  async function workspaces(uid){
   const [ws,arch,user]=await Promise.all([
    db.execute({sql:"SELECT w.id,w.kind,w.name,(SELECT COUNT(*) FROM mn_transactions t WHERE t.uid=? AND t.workspace_id=w.id) AS records FROM mn_workspaces w WHERE w.uid=? AND NOT EXISTS (SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=w.id) ORDER BY w.created,w.id",args:[uid,uid]}),
@@ -590,6 +636,7 @@ function makeFinanceApi({db,botToken,ensure}){
    if(req.method==='POST'&&req.url==='/api/v1/reminders'){const body=await readJson(req),wid=body.workspace;await owned(uid,wid);json(res,200,{ok:true,...await Reminders.write(db,uid,wid,body)},headers);return true;}
    if(req.method==='GET'&&req.url?.startsWith('/api/v1/calendar?')){const u=new URL(req.url,'https://localhost');json(res,200,{ok:true,...await calendar(uid,u.searchParams.get('workspace'),u.searchParams.get('month'))},headers);return true;}
    if(req.method==='POST'&&req.url==='/api/v1/calendar'){json(res,200,{ok:true,...await calendarWrite(uid,await readJson(req))},headers);return true;}
+   if(req.method==='POST'&&req.url==='/api/v1/demo-year'){json(res,200,{ok:true,...await demoYear(uid)},headers);return true;}
    if(req.method==='GET'&&req.url==='/api/v1/workspaces'){
     json(res,200,{ok:true,...await workspaces(uid)},headers);return true;
    }
