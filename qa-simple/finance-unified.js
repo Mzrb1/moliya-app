@@ -8,6 +8,27 @@ const cacheUid=String(tg?.initDataUnsafe?.user?.id||'');
 const CACHE_KEY='me_notes_unified_cache_'+cacheUid,QUEUE_KEY='me_notes_unified_queue_'+cacheUid;
 const state={uid:cacheUid,workspaces:[],active:null,month:F.today().slice(0,7),seenToday:F.today().slice(0,7),views:'home',base:{},queue:[],months:[],archived:[],online:false,connecting:false,storageOK:true,busy:false,accountStatus:null,deleted:false};
 let legacyBackup=null;
+const healthStore={profiles:{},prompt:null,questions:true};
+let healthUI=null;
+function healthContext(){
+ const data=compute(),snap=cached();if(!data||!snap)return null;
+ const today=F.today(),month=state.month,currentMonth=today.slice(0,7),now=month===currentMonth;
+ const rows=data.items.filter(t=>t.date<=today),history=trendOwner===data.w.id?state.months:[];
+ const income=rows.filter(t=>t.kind==='income').reduce((n,t)=>n+t.amount,0),expense=rows.filter(t=>t.kind==='expense').reduce((n,t)=>n+t.amount,0);
+ const debt=F.debtMonth(data.debts,month),opening=snap.opening_balance;
+ const cash=typeof opening==='number'&&snap.opening_confirmation?.confirmed!==null&&snap.opening_confirmation?.confirmed!==undefined?opening+income-expense+data.debtCash.received-data.debtCash.paid:null;
+ const investments=data.investments.reduce((a,r)=>({p:a.p+r.principal,v:a.v+r.value}),{p:0,v:0});
+ const d=new Date(today+'T12:00:00Z'),last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
+ const strategy=now&&data.strategy?.month===month?{...data.strategy,confirmed:true}:{};
+ const ends=[];for(const r of history){if(!r.count||r.month>=currentMonth)continue;const d=new Date(r.month+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);d.setUTCDate(0);ends.push(d.toISOString().slice(0,10));}
+ const first=[...ends,...rows.map(t=>t.date)].sort()[0],age=first?Math.max(0,Math.floor((Date.parse(today)-Date.parse(first))/86400000)):0;
+ const ready=rows.length>0&&month<=currentMonth;
+ return {key:state.active+'|'+month,month,today,current:now,home:state.views==='home',online:state.online,pending:accountPending(data.w.id),age,activeDays:new Set(rows.map(t=>t.date)).size,hasClosed:history.some(r=>r.closed_at&&r.count>0),history,strategy,
+ income:ready?income:null,expense:ready?expense:null,cash:now?cash:null,confirmedSavings:ready?data.savingsConfirmed:null,debtDue:ready?debt.due:null,debtOutstanding:now?debt.outstanding:null,daysLeft:now?last-d.getUTCDate()+1:null,invested:now?investments.p:null,investmentValue:now?investments.v:null};
+}
+function refreshHealth(){try{healthUI?.refresh();}catch(e){console.error('QA health panel',e);}}
+function setupHealth(){if(!window.MEHealth)return;healthUI=window.MEHealth.attach({context:healthContext,store:()=>healthStore,save:()=>{try{save();return true;}catch(e){alertMessage('Moliyaviy sozlama saqlanmadi: '+e.message);return false;}},message:alertMessage,open:()=>{chooseView('settings');$('qa-health-panel').open=true;$('qa-health-panel').scrollIntoView({block:'start'});}});}
+
 let workspaceListVerified=false;
 const blockedWorkspaces=new Map();
 let demoBusy=false;
@@ -47,7 +68,7 @@ function restore(){
  try{
   const cache=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');
   if(cache&&typeof cache==='object'&&Array.isArray(cache.workspaces)&&cache.base&&typeof cache.base==='object'){
-   state.workspaces=cache.workspaces;state.active=cache.active;state.base=cache.base;state.archived=cache.archived||[];
+   state.workspaces=cache.workspaces;state.active=cache.active;state.base=cache.base;state.archived=cache.archived||[];if(cache.health&&typeof cache.health==='object'){healthStore.profiles=cache.health.profiles||{};healthStore.prompt=cache.health.prompt||null;healthStore.questions=cache.health.questions!==false;}
   }
   const pending=JSON.parse(localStorage.getItem(QUEUE_KEY)||'[]');
   if(!Array.isArray(pending)||pending.length>3000)throw Error('Navbat ma’lumoti noto‘g‘ri');
@@ -56,7 +77,7 @@ function restore(){
 }
 function save(){
  if(!state.storageOK)throw Error('Mahalliy xotira ishlamayapti');
- localStorage.setItem(CACHE_KEY,JSON.stringify({workspaces:state.workspaces,active:state.active,base:state.base,archived:state.archived}));
+ localStorage.setItem(CACHE_KEY,JSON.stringify({workspaces:state.workspaces,active:state.active,base:state.base,archived:state.archived,health:healthStore}));
  localStorage.setItem(QUEUE_KEY,JSON.stringify(state.queue));
 }
 const key=()=>state.active+'|'+state.month;
@@ -229,7 +250,7 @@ async function fetchMonthHistory(){
  const data=await request('/months?workspace='+encodeURIComponent(wid));
  if(wid!==state.active)return;
  state.months=data.months;trendOwner=wid;
- renderMonthHistory();refreshTrend();
+ renderMonthHistory();refreshTrend();refreshHealth();
 }
 async function pull(){
  if(state.deleted||!initData||state.connecting||demoBusy||state.busy)return;
@@ -369,7 +390,7 @@ function chooseView(name,{scroll=true}={}){
  state.views=name;
  for(const view of ['home','records','budget','report','settings'])$('view-'+view).classList.toggle('hidden',view!==name);
  document.querySelectorAll('.bottom [data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===name));
- if(name==='report')refreshTrend();
+ if(name==='report')refreshTrend();refreshHealth();
  if(name==='records'){
   const data=compute();
   if(data){displayRows('records',data.items,150,data.closedAt);appendDebtHistory(data);}
@@ -1306,7 +1327,7 @@ function render(){
   details.append(el('p','tiny','Oy boshidagi haqiqiy qoldiqni kiriting, bugungi qoldiqni emas. Yangi daromad sifatida taqsimlanmaydi.'),inp,btn);
   panel.append(details);homePlan.prepend(panel);
  }
- renderReport(data);renderSettings(data);renderMonthHistory(data);renderMonthReset(data);
+ renderReport(data);renderSettings(data);renderMonthHistory(data);renderMonthReset(data);refreshHealth();
  fillCategory('qa-calendar-category','expense',undefined,data);fillCategory('manual-category',$('manual-kind').value,undefined,data);
  if(editingId)fillCategory('edit-category',$('edit-kind').value,undefined,data);
  noteStatus();if(state.online)loadCalendar();
@@ -1512,7 +1533,7 @@ async function openCoach(){
  }catch(e){if(!stale())host.replaceChildren(el('p','notice','Tahlil ochilmadi. Internetni tekshirib, qayta urinib ko‘ring.'));}
 }
 function setup(){
- $('daily-backup-download').onclick=downloadDailyBackup;
+ setupHealth();$('daily-backup-download').onclick=downloadDailyBackup;
  $('daily-backup-restore').onclick=restoreDailyBackup;
  $('erase-my-account-button').onclick=deleteMyAccount;
  if(tg){try{tg.ready();tg.expand();}catch(e){}}
