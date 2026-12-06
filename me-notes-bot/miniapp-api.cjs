@@ -233,7 +233,7 @@ function makeFinanceApi({db,botToken,ensure}){
  async function execute(uid,body){
   const opId=body?.op_id,wid=body?.workspace_id,action=body?.action;
   if(!validId(opId)||typeof wid!=='string'||wid.length>128)throw Error('Amal ID yoki hisob noto‘g‘ri');
-  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment','strategy_save'].includes(action))throw Error('Amal turi noto‘g‘ri');
+  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment','debt_quick','strategy_save'].includes(action))throw Error('Amal turi noto‘g‘ri');
   const previous=await db.execute({sql:'SELECT uid FROM mn_api_ops WHERE id=?',args:[opId]});
   if(previous.rows.length){
    if(previous.rows[0].uid!==uid)throw forbidden('Amal boshqa foydalanuvchiga tegishli');
@@ -253,15 +253,21 @@ function makeFinanceApi({db,botToken,ensure}){
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
    steps.push({sql:'INSERT INTO mn_strategy_plans(uid,workspace_id,month,settings) VALUES(?,?,?,?) ON CONFLICT(uid,workspace_id,month) DO UPDATE SET settings=excluded.settings',args:[uid,wid,month,JSON.stringify(settings)]});
    result={strategy:{...settings,month}};
-  }else if(action==='debt_create'||action==='debt_payment'){
+  }else if(action==='debt_create'||action==='debt_payment'||action==='debt_quick'){
 
    const month=F.today().slice(0,7);if(body.month!==month)throw Error('Qarz amali faqat joriy oyda');
    await assertMonthWritable(uid,wid,month);
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
-   if(action==='debt_create'){
+   const quick=action==='debt_quick'?F.parseDebtQuick(body.text):null;
+   if(action==='debt_quick'&&(!quick||quick.invalid))throw Error('Misol: Akamdan 200 ming qarz oldim yoki Akamga 100 ming qarzni qaytardim');
+   if(action==='debt_create'||quick?.action==='debt_create'){
     const data=await ledger(uid,wid,month),p=data.plan;
     const available=p? (p.buckets||[]).filter(([id])=>!['ehson','kelajak','oyin','qarz'].includes(id)).reduce((s,[id])=>s+Number(p[id]||0),0):0;
-    const d=Debt.create(uid,wid,body,month,available);steps.push(d.statement);result={debt_id:d.id,months:d.months,capacity:d.capacity};
+    const d=Debt.create(uid,wid,quick||body,month,available);steps.push(d.statement);result={debt_id:d.id,months:d.months,capacity:d.capacity};
+   }else if(quick){
+    const plan=F.debtPaymentPlan(await Debt.list(db,uid,wid,month),quick.name,quick.amount);
+    for(const payment of plan.payments)steps.push(Debt.payment(uid,wid,payment,month));
+    result={remaining:plan.remaining,paid:quick.amount};
    }else steps.push(Debt.payment(uid,wid,body,month));
   }else if(action==='opening_confirm'){
    if(body.month!==F.today().slice(0,7))throw Error('Faqat joriy oy qoldig‘i tahrirlanadi');
