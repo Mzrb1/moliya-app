@@ -393,12 +393,23 @@ function displayRows(target,items,limit=100,closedAt=false){
  if(items.length>limit)dest.append(el('p','tiny','Faqat so‘nggi '+limit+' ta yozuv ko‘rsatildi.'));
 }
 function appendDebtHistory(data){
- const dest=$('records'),d=F.debtMonth(data.debts,state.month),rows=data.debts.filter(x=>x.start_month===state.month||x.paid_month>0);
+ const dest=$('records'),rows=data.debts.filter(x=>x.start_month===state.month||x.paid_month>0);
  if(!rows.length)return;
+ const isPaid=x=>Number(x.principal)>0&&Number(x.paid_before||0)+Number(x.paid_month||0)>=Number(x.principal);
  const box=el('details','card');box.open=true;box.append(el('summary','strong','Qarz amallari · '+state.month));
- for(const x of rows){
+ const paid=rows.filter(isPaid);
+ for(const x of rows.filter(x=>!isPaid(x))){
   if(x.start_month===state.month){const kind=x.debt_kind||'new';box.append(line(x.name,kind==='new'?'+'+money(x.principal):money(x.principal),kind==='new'?'Qarz olindi · daromad emas':kind==='bank'?'Bank majburiyati kiritildi · balans o‘zgarmadi':'Mavjud qarz kiritildi · balans o‘zgarmadi'));}
   if(x.paid_month>0)box.append(line(x.name,'−'+money(x.paid_month),'Bu oy qaytarildi · qarz to‘lovi'));
+ }
+ if(paid.length){
+  const history=el('details','line');
+  history.append(el('summary','strong','✓ To‘langan qarzlar ('+paid.length+')'));
+  for(const x of paid){
+   const row=line(x.name,money(x.principal),'✓ To‘liq to‘landi · Bu oy: '+money(Number(x.paid_month||0))+' · Qoldiq: '+money(0));
+   row.lastElementChild.classList.add('green');history.append(row);
+  }
+  box.append(history);
  }
  dest.prepend(box);
 }
