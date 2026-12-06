@@ -207,10 +207,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   <button id="simple-save" class="btn gap-top" type="submit">Saqlash</button>
  </form></details>
 </div>
-<div id="qa-home-alert" class="qa-home-alert hidden"></div><div class="card recent-card"><div class="shortcut-grid">
+<div id="qa-home-alert" class="qa-home-alert hidden"></div><div class="card"><button type="button" id="home-foundation" class="btn alt" style="width:100%">🌱 Moliyaviy poydevor · 8-modul</button><div class="gap-top"><button type="button" id="qa-demo-year" class="btn alt">🧪 12 oylik DEMO yaratish</button><select id="qa-demo-back" class="hidden" aria-label="Boshqa hisobga qaytish"></select></div></div><div class="card recent-card"><div class="shortcut-grid">
 <button type="button" class="btn alt" data-budget="wallets">👛 Hamyonlar</button><button type="button" id="home-debt" class="btn alt">＋ Qarz oldim</button>
 <button type="button" class="btn alt" data-budget="future">🌱 Kelajak</button><button type="button" id="home-coach" class="btn alt">💡 Me Mentor</button>
-</div><div id="home-allocation" class="tiny"></div><div class="gap-top"><button type="button" id="qa-demo-year" class="btn alt">🧪 12 oylik DEMO yaratish</button><select id="qa-demo-back" class="hidden" aria-label="Boshqa hisobga qaytish"></select></div></div>
+</div><div id="home-allocation" class="tiny"></div></div>
 <div class="card recent-card"><div class="headline"><h2>So‘nggi yozuvlar</h2><button type="button" data-view="records" class="btn alt">Hammasi</button></div><div id="recent"></div></div>
 </section>
 <section id="view-records" class="hidden">
@@ -330,7 +330,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js?v=qa-debt2"></script><script src="finance-unified.js?v=qa-demo-year1"></script><script>
+<script src="finance-core.js?v=qa-debt2"></script><script src="finance-unified.js?v=qa-foundation-nav1"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');
