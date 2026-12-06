@@ -51,7 +51,7 @@ async function readJson(req,maxBytes=40000){
  return JSON.parse(body);
 }
 function respondError(res,e,headers){
- const isAuth=e.status===401||e.status===403;
+ const isAuth=e.status===401;
  const status=e.status||(e.message.includes('UNIQUE')?409:400);
  json(res,status,{ok:false,error:isAuth?'Telegram Mini App orqali qayta kiring':String(e.message||'Xato').slice(0,180)},headers);
 }
@@ -98,7 +98,7 @@ function makeFinanceApi({db,botToken,ensure}){
  }
  async function owned(uid,wid){
   const r=await db.execute({sql:'SELECT id,kind,name FROM mn_workspaces WHERE uid=? AND id=? AND NOT EXISTS (SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=mn_workspaces.id)',args:[uid,wid]});
-  if(!r.rows.length)throw forbidden('Bu hisobga kirishga ruxsat yo‘q');
+  if(!r.rows.length)throw forbidden('Bu hisob serverda mavjud emas yoki unga kirish huquqi yo‘q');
   return r.rows[0];
  }
  // Allocation is account-scoped, never tied to the Telegram user's current workspace.
