@@ -167,6 +167,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <header class="top"><div class="logo">ME</div><div class="grow"><h1 class="title">ME Notes</h1><div class="sub">Bepul moliyaviy kundalik</div></div><button class="header-action" type="button" id="open-settings" aria-label="Sozlamalar">⚙️</button></header>
 <div id="notices" role="status" aria-live="polite"></div><div id="sync-status" class="status">Ulanish tekshirilmoqda…</div>
 <button type="button" id="retry-sync" class="btn alt hidden" aria-label="Navbatdagi yozuvni serverga qayta yuborish">🔄 Qayta sinxronlash</button>
+<div id="qa-pending-warning" class="card hidden"><p id="qa-pending-message" class="tiny"></p><button type="button" id="qa-export-pending" class="btn alt">Navbatdagi yozuvlarni zaxiralash</button><div class="hidden"><p class="tiny">Fayl yuklanmasa, quyidagi matnni nusxalab xavfsiz joyda saqlang. Bu shaxsiy hisob ma’lumotlari.</p><textarea id="qa-pending-export" readonly aria-label="Navbat zaxirasi"></textarea></div></div>
 <section id="welcome" class="card hidden"><h2>Telegram ichidan oching</h2><p class="tiny">@ME_notes_bot orqali Mini App’ni oching.</p><a href="https://t.me/ME_notes_bot" class="btn" style="display:inline-block">Telegram botga o‘tish</a></section>
 <section id="connection-help" class="card hidden">
  <h2>Hisobga ulanish</h2>
@@ -201,7 +202,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   <button id="simple-save" class="btn gap-top" type="submit">Saqlash</button>
  </form></details>
 </div>
-<div id="qa-home-alert" class="qa-home-alert hidden"></div><div class="card recent-card"><div class="shortcut-grid">
+<div id="qa-home-alert" class="qa-home-alert hidden"></div><div id="qa-health-risk" class="hidden"></div><div id="qa-health-question" class="card hidden"></div><div class="card"><button type="button" id="home-foundation" class="btn alt" style="width:100%">🌱 Moliyaviy poydevor</button></div><div class="card recent-card"><div class="shortcut-grid">
 <button type="button" class="btn alt" data-budget="wallets">👛 Hamyonlar</button><button type="button" id="home-debt" class="btn alt">＋ Qarz oldim</button>
 <button type="button" class="btn alt" data-budget="future">🌱 Kelajak</button><button type="button" id="home-coach" class="btn alt">💡 Me Mentor</button>
 </div><div id="home-allocation" class="tiny"></div></div>
@@ -236,7 +237,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <div class="report-mini-row"><span class="tiny">Oy oxiridagi hisobiy qoldiq</span><strong id="report-closing">—</strong></div>
 <details class="report-more"><summary>Qoldiq tafsilotlari</summary><div class="report-mini-row"><span class="tiny">Oydan oldingi qoldiq</span><strong id="report-opening">—</strong></div><p id="report-balance-note" class="tiny"></p></details>
 </div>
-<details class="card report-card" id="coach-panel"><summary>💡 Me Mentor <span class="tiny">7, 15 va 30 kunlik tahlil, maslahat va tejash kalkulyatori</span></summary><div class="gap-top"><button type="button" class="btn alt" id="coach-refresh">Tahlilni ochish / yangilash</button><div id="coach-result" aria-live="polite" class="gap-top"></div></div></details>
+<details class="card report-card"><summary>🛡 Moliyaviy salomatlik</summary><div id="qa-health-report"></div></details><details class="card report-card" id="coach-panel"><summary>💡 Me Mentor <span class="tiny">7, 15 va 30 kunlik tahlil, maslahat va tejash kalkulyatori</span></summary><div class="gap-top"><button type="button" class="btn alt" id="coach-refresh">Tahlilni ochish / yangilash</button><div id="coach-result" aria-live="polite" class="gap-top"></div></div></details>
 <div class="card report-card"><h2>Xarajatlar va qolgan pul</h2><div id="report-categories"></div></div>
 <div class="card report-card" id="qa-trend-panel"><h2>📊 Oyma-oy kirim va chiqim</h2><div class="qa-trend-tools"><select id="qa-trend-period" aria-label="Grafik davri"><option value="6">So‘nggi 6 oy</option><option value="3">So‘nggi 3 oy</option></select><button class="btn alt" type="button" id="qa-trend-refresh">Yangilash</button></div><div id="qa-trend-bars" aria-live="polite"><p class="tiny">Oylar ma’lumoti yuklanmoqda…</p></div></div>
 <details class="card report-card" id="qa-balance-panel"><summary>📈 Qoldiq o‘zgarishi <span class="tiny">Oyma-oy hisobiy qoldiq</span></summary><button class="btn alt gap-top" type="button" id="qa-balance-run">Grafikni yuklash / yangilash</button><div id="qa-balance-chart" aria-live="polite"><p class="tiny">Grafikni yuklash uchun tugmani bosing.</p></div></details>
@@ -250,7 +251,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <div class="headline allocation-control"><span class="strong">Shu hisob uchun taqsimot</span><button id="allocation-toggle" type="button" class="btn alt">Tekshirilmoqda…</button></div>
 <p id="allocation-scope" class="tiny"></p>
 <p id="allocation-intro" class="tiny"></p><div id="allocation"></div></div></div><div id="budget-debt" class="hidden"><div id="debt-panel"></div></div><div id="budget-future" class="hidden"><div class="card" id="future-content"></div></div><div id="budget-rules" class="hidden"><div class="card" id="allocation-controls"></div><div class="card"><h2>🎯 Kategoriya limitlari</h2><div id="limits"></div></div></div></section>
-<section id="view-settings" class="hidden">
+<section id="view-settings" class="hidden"><details class="card" id="qa-health-panel"><summary>🛡 Moliyaviy salomatlik</summary><div id="qa-health-results"></div><label class="check-inline"><input type="checkbox" id="qa-health-questions" checked> Vaqti-vaqti bilan ixtiyoriy savollar</label><details><summary>Qo‘shimcha ma’lumotlar / tahrirlash</summary><div id="qa-health-form"></div></details></details><details class="card"><summary>🧮 Moliyaviy formulalar</summary><div id="qa-health-calculators"></div></details>
+
 <details class="card account-tools" id="account-tools"><summary>⚙️ Hisoblarni boshqarish</summary><div class="flex gap-top"><button type="button" id="new-account" class="btn alt">+ Hisob ochish</button><button type="button" id="manage-accounts" class="btn alt" aria-expanded="false" aria-controls="account-manager">⚙️ Boshqarish</button><span class="pill" id="account-kind"></span></div><form id="account-form" class="hidden gap-top"><div class="field-grid"><div><label for="account-type">Hisob turi</label><select id="account-type"><option value="personal">Shaxsiy</option><option value="family">Oilaviy</option><option value="business">Biznes</option></select></div><div><label for="account-name">Hisob nomi</label><input id="account-name" maxlength="60" placeholder="Masalan: Oilamiz"/></div></div><button type="submit" id="create-account-submit" class="btn gap-top">Hisobni ochish</button></form>
 <div id="account-manager" class="hidden gap-top">
 <p class="tiny">Hisobni tanlang, nomini o‘zgartiring yoki yoping. Yopilgan hisobning barcha yozuvlari va limitlari saqlanadi, keyin tiklash mumkin.</p>
@@ -331,7 +333,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js?v=20261204-debt2"></script><script src="finance-unified.js?v=20261204-debt2"></script><script>
+<script src="finance-core.js?v=20261204-debt2"></script><script src="finance-health.js?v=20261206-modules89"></script><script src="finance-unified.js?v=20261206-modules89"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');
