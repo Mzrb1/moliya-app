@@ -400,7 +400,7 @@ function appendDebtHistory(data){
   if(x.start_month===state.month){const kind=x.debt_kind||'new';box.append(line(x.name,kind==='new'?'+'+money(x.principal):money(x.principal),kind==='new'?'Qarz olindi · daromad emas':kind==='bank'?'Bank majburiyati kiritildi · balans o‘zgarmadi':'Mavjud qarz kiritildi · balans o‘zgarmadi'));}
   if(x.paid_month>0)box.append(line(x.name,'−'+money(x.paid_month),'Bu oy qaytarildi · qarz to‘lovi'));
  }
- dest.append(box);
+ dest.prepend(box);
 }
 function walletCard(data,b,compact=false){
  const past=data.walletHistory.find(x=>x.id===b.id),prior=b.savings?(past?.totalConfirmed||0):(past?.totalExpense||0);
