@@ -8,6 +8,18 @@ const cacheUid=String(tg?.initDataUnsafe?.user?.id||'');
 const CACHE_KEY='me_notes_unified_cache_'+cacheUid,QUEUE_KEY='me_notes_unified_queue_'+cacheUid;
 const state={uid:cacheUid,workspaces:[],active:null,month:F.today().slice(0,7),seenToday:F.today().slice(0,7),views:'home',base:{},queue:[],months:[],archived:[],online:false,connecting:false,storageOK:true,busy:false,accountStatus:null,deleted:false};
 let legacyBackup=null;
+let workspaceListVerified=false;
+const blockedWorkspaces=new Map();
+let demoBusy=false;
+function accountPending(wid=state.active){return state.queue.some(op=>op.workspace_id===wid);}
+function missingOps(){return workspaceListVerified?state.queue.filter(op=>!state.workspaces.some(w=>w.id===op.workspace_id)):[];}
+function nextSyncOp(queue,ownedIds,blocked){return queue.find(op=>ownedIds.has(op.workspace_id)&&!blocked.has(op.workspace_id));}
+function queuedArchive(){return {format:'me-notes-qa-pending-v1',exported_at:new Date().toISOString(),pending:state.queue,missing_workspaces:[...new Set(missingOps().map(x=>x.workspace_id))],cached_ledgers:Object.fromEntries(Object.entries(state.base).filter(([k])=>state.queue.some(op=>k.startsWith(op.workspace_id+'|'))))};}
+function exportPending(){
+ const payload=JSON.stringify(queuedArchive(),null,2),field=$('qa-pending-export');
+ field.value=payload;field.parentElement.classList.remove('hidden');
+ const url=URL.createObjectURL(new Blob([payload],{type:'application/json'})),a=el('a');a.href=url;a.download='me-notes-test-navbat.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),12000);
+}
 let simpleKind='income';
 let editingId=null;
 let reconnectTimer=null,reconnectDelay=2500;
@@ -96,7 +108,10 @@ function noteStatus(text){
  $('sync-status').textContent=text||((state.connecting?'⏳ Serverga ulanmoqda…':state.online?'🟢 Telegram bilan ulangan':'🟠 Offline / ulanmagan')+
   (state.queue.length?' · '+state.queue.length+' ta amal navbatda':''));
  $('sync-status').className='status'+(!state.online?' warn':'')+(state.online&&!state.connecting&&!state.queue.length&&current()?' hidden':'');
- $('retry-sync').classList.toggle('hidden',!state.queue.length);
+ $('retry-sync').classList.toggle('hidden',state.online&&!state.queue.length);
+ const lost=missingOps().length,warning=$('qa-pending-warning');
+ warning.classList.toggle('hidden',!lost&&!blockedWorkspaces.size);
+ $('qa-pending-message').textContent=lost?lost+' ta eski amal serverda topilmagan hisobga tegishli. Ular telefonda saqlanmoqda. DEMO va boshqa hisoblar ishlashi mumkin.':blockedWorkspaces.size?'Ayrim amallar saqlanmadi. Ular telefonda saqlanmoqda. Boshqa hisoblar ishlashi mumkin.':'';
  $('retry-sync').disabled=state.connecting||state.busy;
  $('queue-info').textContent=state.queue.length?
   state.queue.length+' ta yozuv yuborilishini kutmoqda.':
@@ -115,7 +130,7 @@ async function request(path,options={}){
 }
 async function fetchWorkspaces(){
  const data=await request('/workspaces');
- state.workspaces=data.workspaces;state.archived=data.archived||[];state.active=data.active||data.workspaces[0]?.id||null;
+ state.workspaces=data.workspaces;state.archived=data.archived||[];state.active=data.active||data.workspaces[0]?.id||null;workspaceListVerified=true;
  save();
 }
 async function fetchAccountStatus(){
@@ -217,18 +232,18 @@ async function fetchMonthHistory(){
  renderMonthHistory();refreshTrend();
 }
 async function pull(){
- if(state.deleted||!initData||state.connecting)return;
+ if(state.deleted||!initData||state.connecting||demoBusy||state.busy)return;
  state.connecting=true;
  noteStatus();
  $('connection-help').classList.add('hidden');
  try{
-  await fetchWorkspaces();state.online=true;await flush({refresh:false});await fetchLedger();
+  await fetchWorkspaces();state.online=true;blockedWorkspaces.clear();await flush({refresh:false});await fetchLedger();
   // A successful read does not mean a pending write reached Turso.
   // Preserve its op_id and keep retrying after a temporary POST failure.
   if(state.queue.length&&!state.online){
    render();noteStatus();return;
   }
-  state.online=true;stopReconnect();render();alertMessage('');
+  state.online=true;stopReconnect();render();if(!blockedWorkspaces.size&&!missingOps().length)alertMessage('');
   $('connection-help').classList.add('hidden');
   // The main ledger is already visible. Optional panels must not block it or mark it offline.
   await Promise.allSettled([
@@ -239,7 +254,7 @@ async function pull(){
   state.online=false;
   const recoverable=!e.status||e.status>=500;
   const message=e.status===401?'Telegram sessiyasi tugagan. Botga /start yuborib, Mini App tugmasidan qayta kiring.':
-   e.status===403?'Mini App’ni ME Notes botining tugmasi orqali oching.':
+   e.status===403?'Server ruxsat bermadi: '+e.message:
    e.status===404?'Mini App serveriga ulanish yo‘li topilmadi. Ilova yangilanganini tekshiring.':
    recoverable&&navigator.onLine?'Server vaqtincha javob bermayapti. Qayta ulanish avtomatik bajariladi.':
    'Server bilan aloqa uzildi. Internetni tekshiring va qayta urinib ko‘ring.';
@@ -272,32 +287,34 @@ function enqueue(data){
  flush();
 }
 async function flush({refresh=true}={}){
- if(state.deleted||state.busy||!initData||!navigator.onLine||!state.queue.length)return;
+ if(state.deleted||state.busy||demoBusy||!initData||!navigator.onLine||!state.queue.length||!workspaceListVerified)return;
  state.busy=true;
+ const ownedIds=new Set(state.workspaces.map(w=>w.id));
+ let sent=0;
  try{
-  while(state.queue.length){
-   const op=state.queue[0];
+  for(let op; (op=nextSyncOp(state.queue,ownedIds,blockedWorkspaces)); ){
    try{
     await request('/op',{method:'POST',body:op});
     if(op.action==='delete'){
      for(const [key,snapshot] of Object.entries(state.base))if(key.startsWith(op.workspace_id+'|')&&Array.isArray(snapshot.transactions))snapshot.transactions=snapshot.transactions.filter(t=>t.id!==op.transaction_id);
     }
-    state.queue.shift();save();
-    state.online=true;
+    const index=state.queue.indexOf(op);
+    if(index>=0){state.queue.splice(index,1);try{save();}catch(e){state.queue.splice(index,0,op);throw e;}}
+    sent++;state.online=true;
    }catch(e){
-    state.online=false;
     const recoverable=!e.status||e.status>=500||e.status===429;
-    alertMessage(e.status===401?'Telegram sessiyasi tugagan, Mini App’ni qayta oching.':(
-     e.status&&e.status<500?'Saqlanmagan amalda xato: '+e.message+'. Ma’lumot o‘chirilmagan.':
-     'Ulanish uzildi. Yozuvlar navbatda xavfsiz saqlangan. Avtomatik qayta yuborish rejalashtirildi.'));
-    // Never remove a failed op or mint a new op_id: the server is idempotent.
-    if(recoverable)scheduleReconnect();
-    break;
+    if(recoverable||e.status===401){
+     state.online=false;
+     alertMessage(e.status===401?'Telegram sessiyasi tugagan, Mini App’ni qayta oching.':'Ulanish uzildi. Yozuvlar navbatda saqlangan.');
+     if(recoverable)scheduleReconnect();break;
+    }
+    blockedWorkspaces.set(op.workspace_id,e.message);
+    alertMessage('Saqlanmagan amal: '+e.message+'. Yozuv o‘chirilmagan; boshqa hisoblar ishlashi mumkin.');
    }
   }
  }finally{state.busy=false;noteStatus();render();}
- if(refresh&&!state.queue.length&&state.online){
-  try{await fetchWorkspaces();await fetchLedger();await fetchMonthHistory();render();noteStatus();}catch(e){state.online=false;noteStatus();}
+ if(refresh&&sent&&state.online){
+  try{await fetchWorkspaces();await fetchLedger();await fetchMonthHistory();render();noteStatus();}catch(e){state.online=false;noteStatus();scheduleReconnect();}
  }
 }
 
@@ -1163,7 +1180,7 @@ function accountNodeButton(label,cls,handler,disabled=false){
 }
 async function directAccountOp(action,wid,extra={}){
  if(!state.online||!navigator.onLine)throw Error('Hisobni boshqarish uchun internetga ulaning');
- if(state.busy||state.queue.length)throw Error('Avval barcha yozuvlarni sinxronlang');
+ if(state.busy||demoBusy||(action!=='switch'&&accountPending(wid||state.active)))throw Error('Avval shu hisobdagi yozuvlarni sinxronlang');
  const op={op_id:'web_'+crypto.randomUUID(),workspace_id:wid||state.active,action,...extra};
  await request('/op',{method:'POST',body:op});
  // Server is the only source of truth. Never remove cached ledger records.
@@ -1520,18 +1537,19 @@ function setup(){
  bindCalendar();bindReminders();bindTrend();$('simple-form').onsubmit=saveSimpleEntry;
  $('qa-demo-year').onclick=async()=>{
   const b=$('qa-demo-year');
-  if(!state.online||state.busy||state.queue.length){alertMessage('Avval serverga ulaning va yozuvlarni sinxronlang.');return;}
+  if(state.connecting||state.busy||demoBusy){alertMessage('Serverdagi joriy amal tugagach qayta bosing.');return;}
+  if(!navigator.onLine){alertMessage('Internetni ulang. Navbatdagi yozuvlar saqlanmoqda.');return;}
   if(!confirm('Alohida DEMO hisob ochiladi. Mavjud hisoblaringiz o‘zgarmaydi. Davom etamizmi?'))return;
-  b.disabled=true;
+  b.disabled=true;demoBusy=true;
   try{
-   const out=await request('/demo-year',{method:'POST',body:{}});
+   const out=await request('/demo-year',{method:'POST',body:{}});state.online=true;
    await fetchWorkspaces();
    if(state.active!==out.workspace_id)throw Error('DEMO hisobni qayta tanlang');
    state.month=F.today().slice(0,7);state.months=[];
    await Promise.all([fetchLedger(),fetchMonthHistory()]);
    futureTab='foundation';chooseBudget('future');render();
    alertMessage(out.already?'DEMO hisob ochildi.':'12 oylik DEMO hisob yaratildi.',true);
-  }catch(e){alertMessage(e.message);}finally{b.disabled=false;}
+  }catch(e){alertMessage('DEMO: '+e.message);}finally{b.disabled=false;demoBusy=false;noteStatus();}
  };
  $('qa-demo-back').onchange=async()=>{
   const target=$('qa-demo-back').value;
@@ -1649,6 +1667,7 @@ function setup(){
   }catch(err){alertMessage('Zaxira o‘qilmadi: '+err.message);}
  };
  $('confirm-import').onclick=importLegacy;
+ $('qa-export-pending').onclick=exportPending;
  $('retry-connect').onclick=pull;
  $('retry-sync').onclick=()=>{if(navigator.onLine)pull();else alertMessage('Internetni ulang: navbatdagi amal xavfsiz saqlanmoqda.');};
  $('archive-export').onclick=exportData;
