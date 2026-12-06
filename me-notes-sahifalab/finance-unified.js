@@ -8,6 +8,39 @@ const cacheUid=String(tg?.initDataUnsafe?.user?.id||'');
 const CACHE_KEY='me_notes_unified_cache_'+cacheUid,QUEUE_KEY='me_notes_unified_queue_'+cacheUid;
 const state={uid:cacheUid,workspaces:[],active:null,month:F.today().slice(0,7),seenToday:F.today().slice(0,7),views:'home',base:{},queue:[],months:[],archived:[],online:false,connecting:false,storageOK:true,busy:false,accountStatus:null,deleted:false};
 let legacyBackup=null;
+const healthStore={profiles:{},prompt:null,questions:true};
+let healthUI=null;
+function healthContext(){
+ const data=compute(),snap=cached();if(!data||!snap)return null;
+ const today=F.today(),month=state.month,currentMonth=today.slice(0,7),now=month===currentMonth;
+ const rows=data.items.filter(t=>t.date<=today),history=trendOwner===data.w.id?state.months:[];
+ const income=rows.filter(t=>t.kind==='income').reduce((n,t)=>n+t.amount,0),expense=rows.filter(t=>t.kind==='expense').reduce((n,t)=>n+t.amount,0);
+ const debt=F.debtMonth(data.debts,month),opening=snap.opening_balance;
+ const cash=typeof opening==='number'&&snap.opening_confirmation?.confirmed!==null&&snap.opening_confirmation?.confirmed!==undefined?opening+income-expense+data.debtCash.received-data.debtCash.paid:null;
+ const investments=data.investments.reduce((a,r)=>({p:a.p+r.principal,v:a.v+r.value}),{p:0,v:0});
+ const d=new Date(today+'T12:00:00Z'),last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
+ const strategy=now&&data.strategy?.month===month?{...data.strategy,confirmed:true}:{};
+ const ends=[];for(const r of history){if(!r.count||r.month>=currentMonth)continue;const d=new Date(r.month+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);d.setUTCDate(0);ends.push(d.toISOString().slice(0,10));}
+ const first=[...ends,...rows.map(t=>t.date)].sort()[0],age=first?Math.max(0,Math.floor((Date.parse(today)-Date.parse(first))/86400000)):0;
+ const ready=rows.length>0&&month<=currentMonth;
+ return {key:state.active+'|'+month,month,today,current:now,home:state.views==='home',online:state.online,pending:accountPending(data.w.id),age,activeDays:new Set(rows.map(t=>t.date)).size,hasClosed:history.some(r=>r.closed_at&&r.count>0),history,strategy,
+ income:ready?income:null,expense:ready?expense:null,cash:now?cash:null,confirmedSavings:ready?data.savingsConfirmed:null,debtDue:ready?debt.due:null,debtOutstanding:now?debt.outstanding:null,daysLeft:now?last-d.getUTCDate()+1:null,invested:now?investments.p:null,investmentValue:now?investments.v:null};
+}
+function refreshHealth(){try{healthUI?.refresh();}catch(e){console.error('Finance health panel',e);}}
+function setupHealth(){if(!window.MEHealth)return;healthUI=window.MEHealth.attach({context:healthContext,store:()=>healthStore,save:()=>{try{save();return true;}catch(e){alertMessage('Moliyaviy sozlama saqlanmadi: '+e.message);return false;}},message:alertMessage,open:()=>{chooseView('settings');$('qa-health-panel').open=true;$('qa-health-panel').scrollIntoView({block:'start'});}});}
+
+let workspaceListVerified=false;
+const blockedWorkspaces=new Map();
+function accountPending(wid=state.active){return state.queue.some(op=>op.workspace_id===wid);}
+function missingOps(){return workspaceListVerified?state.queue.filter(op=>!state.workspaces.some(w=>w.id===op.workspace_id)):[];}
+function nextSyncOp(queue,ownedIds,blocked){return queue.find(op=>ownedIds.has(op.workspace_id)&&!blocked.has(op.workspace_id));}
+function queuedArchive(){return {format:'me-notes-pending-v1',exported_at:new Date().toISOString(),pending:state.queue,missing_workspaces:[...new Set(missingOps().map(x=>x.workspace_id))],cached_ledgers:Object.fromEntries(Object.entries(state.base).filter(([k])=>state.queue.some(op=>k.startsWith(op.workspace_id+'|'))))};}
+function exportPending(){
+ const payload=JSON.stringify(queuedArchive(),null,2),field=$('qa-pending-export');
+ field.value=payload;field.parentElement.classList.remove('hidden');
+ const url=URL.createObjectURL(new Blob([payload],{type:'application/json'})),a=el('a');a.href=url;a.download='me-notes-navbat.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),12000);
+}
+
 let simpleKind='income';
 let editingId=null;
 let reconnectTimer=null,reconnectDelay=2500;
@@ -35,7 +68,7 @@ function restore(){
  try{
   const cache=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');
   if(cache&&typeof cache==='object'&&Array.isArray(cache.workspaces)&&cache.base&&typeof cache.base==='object'){
-   state.workspaces=cache.workspaces;state.active=cache.active;state.base=cache.base;state.archived=cache.archived||[];
+   state.workspaces=cache.workspaces;state.active=cache.active;state.base=cache.base;state.archived=cache.archived||[];if(cache.health&&typeof cache.health==='object'){healthStore.profiles=cache.health.profiles||{};healthStore.prompt=cache.health.prompt||null;healthStore.questions=cache.health.questions!==false;}
   }
   const pending=JSON.parse(localStorage.getItem(QUEUE_KEY)||'[]');
   if(!Array.isArray(pending)||pending.length>3000)throw Error('Navbat ma’lumoti noto‘g‘ri');
@@ -44,7 +77,7 @@ function restore(){
 }
 function save(){
  if(!state.storageOK)throw Error('Mahalliy xotira ishlamayapti');
- localStorage.setItem(CACHE_KEY,JSON.stringify({workspaces:state.workspaces,active:state.active,base:state.base,archived:state.archived}));
+ localStorage.setItem(CACHE_KEY,JSON.stringify({workspaces:state.workspaces,active:state.active,base:state.base,archived:state.archived,health:healthStore}));
  localStorage.setItem(QUEUE_KEY,JSON.stringify(state.queue));
 }
 const key=()=>state.active+'|'+state.month;
@@ -90,13 +123,16 @@ function compute(){
  const allocationRules=snapshot.allocation_rules||null;
  const shadow={debts:snapshot.debts||[],kind:w.kind,allocation_rules:allocationRules,allocation_enabled:allocationEnabled,categories:prefs.categories,keywords:prefs.keywords,transactions:items,budgets:{[state.month]:budgets}};
  const summary=F.summary(shadow,state.month),debtCash=F.debtCash(shadow.debts,state.month);
- return {debtCash,debts:snapshot.debts||[],items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),walletHistory:snapshot.wallet_history||[],wallets:F.walletMonth(shadow,state.month,Number(snapshot.savings_confirmed||0)),savingsGoals:snapshot.savings_goals||[],investments:snapshot.investments||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
+ return {debtCash,debts:snapshot.debts||[],items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),walletHistory:snapshot.wallet_history||[],wallets:F.walletMonth(shadow,state.month,Number(snapshot.savings_confirmed||0)),strategy:snapshot.strategy||null,savingsGoals:snapshot.savings_goals||[],investments:snapshot.investments||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
 }
 function noteStatus(text){
  $('sync-status').textContent=text||((state.connecting?'⏳ Serverga ulanmoqda…':state.online?'🟢 Telegram bilan ulangan':'🟠 Offline / ulanmagan')+
   (state.queue.length?' · '+state.queue.length+' ta amal navbatda':''));
  $('sync-status').className='status'+(!state.online?' warn':'')+(state.online&&!state.connecting&&!state.queue.length&&current()?' hidden':'');
- $('retry-sync').classList.toggle('hidden',!state.queue.length);
+ $('retry-sync').classList.toggle('hidden',state.online&&!state.queue.length);
+ const lost=missingOps().length,warning=$('qa-pending-warning');
+ warning.classList.toggle('hidden',!lost&&!blockedWorkspaces.size);
+ $('qa-pending-message').textContent=lost?lost+' ta eski amal serverda topilmagan hisobga tegishli. Ular telefonda saqlanmoqda. Boshqa hisoblar ishlashi mumkin.':blockedWorkspaces.size?'Ayrim amallar saqlanmadi. Ular telefonda saqlanmoqda. Boshqa hisoblar ishlashi mumkin.':'';
  $('retry-sync').disabled=state.connecting||state.busy;
  $('queue-info').textContent=state.queue.length?
   state.queue.length+' ta yozuv yuborilishini kutmoqda.':
@@ -115,7 +151,7 @@ async function request(path,options={}){
 }
 async function fetchWorkspaces(){
  const data=await request('/workspaces');
- state.workspaces=data.workspaces;state.archived=data.archived||[];state.active=data.active||data.workspaces[0]?.id||null;
+ state.workspaces=data.workspaces;state.archived=data.archived||[];state.active=data.active||data.workspaces[0]?.id||null;workspaceListVerified=true;
  save();
 }
 async function fetchAccountStatus(){
@@ -203,7 +239,7 @@ async function fetchLedger(){
  // Pin an asynchronous response to the requested account and month, not the
  // account/month currently selected when it eventually arrives.
  if(data.workspace?.id!==wid||data.month!==month)throw Error('Serverdan boshqa oy yoki hisob kelgan');
- state.base[wid+'|'+month]={transactions:data.transactions,debts:data.debts||[],budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,wallet_history:data.wallet_history||[],savings_goals:data.savings_goals||[],investments:data.investments||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,opening_confirmation:data.opening_confirmation||null,
+ state.base[wid+'|'+month]={transactions:data.transactions,debts:data.debts||[],budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,wallet_history:data.wallet_history||[],strategy:data.strategy||null,savings_goals:data.savings_goals||[],investments:data.investments||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,opening_confirmation:data.opening_confirmation||null,
   category_options:data.category_options||F.BASE[workspace.kind],
   keywords:data.keywords||{income:{},expense:{}}};
  save();
@@ -214,21 +250,21 @@ async function fetchMonthHistory(){
  const data=await request('/months?workspace='+encodeURIComponent(wid));
  if(wid!==state.active)return;
  state.months=data.months;trendOwner=wid;
- renderMonthHistory();refreshTrend();
+ renderMonthHistory();refreshTrend();refreshHealth();
 }
 async function pull(){
- if(state.deleted||!initData||state.connecting)return;
+ if(state.deleted||!initData||state.connecting||state.busy)return;
  state.connecting=true;
  noteStatus();
  $('connection-help').classList.add('hidden');
  try{
-  await fetchWorkspaces();state.online=true;await flush({refresh:false});await fetchLedger();
+  await fetchWorkspaces();state.online=true;blockedWorkspaces.clear();await flush({refresh:false});await fetchLedger();
   // A successful read does not mean a pending write reached Turso.
   // Preserve its op_id and keep retrying after a temporary POST failure.
   if(state.queue.length&&!state.online){
    render();noteStatus();return;
   }
-  state.online=true;stopReconnect();render();alertMessage('');
+  state.online=true;stopReconnect();render();if(!blockedWorkspaces.size&&!missingOps().length)alertMessage('');
   $('connection-help').classList.add('hidden');
   // The main ledger is already visible. Optional panels must not block it or mark it offline.
   await Promise.allSettled([
@@ -239,7 +275,7 @@ async function pull(){
   state.online=false;
   const recoverable=!e.status||e.status>=500;
   const message=e.status===401?'Telegram sessiyasi tugagan. Botga /start yuborib, Mini App tugmasidan qayta kiring.':
-   e.status===403?'Mini App’ni ME Notes botining tugmasi orqali oching.':
+   e.status===403?'Server ruxsat bermadi: '+e.message:
    e.status===404?'Mini App serveriga ulanish yo‘li topilmadi. Ilova yangilanganini tekshiring.':
    recoverable&&navigator.onLine?'Server vaqtincha javob bermayapti. Qayta ulanish avtomatik bajariladi.':
    'Server bilan aloqa uzildi. Internetni tekshiring va qayta urinib ko‘ring.';
@@ -266,32 +302,34 @@ function enqueue(data){
  render();noteStatus();flush();
 }
 async function flush({refresh=true}={}){
- if(state.deleted||state.busy||!initData||!navigator.onLine||!state.queue.length)return;
+ if(state.deleted||state.busy||!initData||!navigator.onLine||!state.queue.length||!workspaceListVerified)return;
  state.busy=true;
+ const ownedIds=new Set(state.workspaces.map(w=>w.id));
+ let sent=0;
  try{
-  while(state.queue.length){
-   const op=state.queue[0];
+  for(let op; (op=nextSyncOp(state.queue,ownedIds,blockedWorkspaces)); ){
    try{
     await request('/op',{method:'POST',body:op});
     if(op.action==='delete'){
      for(const [key,snapshot] of Object.entries(state.base))if(key.startsWith(op.workspace_id+'|')&&Array.isArray(snapshot.transactions))snapshot.transactions=snapshot.transactions.filter(t=>t.id!==op.transaction_id);
     }
-    state.queue.shift();save();
-    state.online=true;
+    const index=state.queue.indexOf(op);
+    if(index>=0){state.queue.splice(index,1);try{save();}catch(e){state.queue.splice(index,0,op);throw e;}}
+    sent++;state.online=true;
    }catch(e){
-    state.online=false;
     const recoverable=!e.status||e.status>=500||e.status===429;
-    alertMessage(e.status===401?'Telegram sessiyasi tugagan, Mini App’ni qayta oching.':(
-     e.status&&e.status<500?'Saqlanmagan amalda xato: '+e.message+'. Ma’lumot o‘chirilmagan.':
-     'Ulanish uzildi. Yozuvlar navbatda xavfsiz saqlangan. Avtomatik qayta yuborish rejalashtirildi.'));
-    // Never remove a failed op or mint a new op_id: the server is idempotent.
-    if(recoverable)scheduleReconnect();
-    break;
+    if(recoverable||e.status===401){
+     state.online=false;
+     alertMessage(e.status===401?'Telegram sessiyasi tugagan, Mini App’ni qayta oching.':'Ulanish uzildi. Yozuvlar navbatda saqlangan.');
+     if(recoverable)scheduleReconnect();break;
+    }
+    blockedWorkspaces.set(op.workspace_id,e.message);
+    alertMessage('Saqlanmagan amal: '+e.message+'. Yozuv o‘chirilmagan; boshqa hisoblar ishlashi mumkin.');
    }
   }
  }finally{state.busy=false;noteStatus();render();}
- if(refresh&&!state.queue.length&&state.online){
-  try{await fetchWorkspaces();await fetchLedger();await fetchMonthHistory();render();noteStatus();}catch(e){state.online=false;noteStatus();}
+ if(refresh&&sent&&state.online){
+  try{await fetchWorkspaces();await fetchLedger();await fetchMonthHistory();render();noteStatus();}catch(e){state.online=false;noteStatus();scheduleReconnect();}
  }
 }
 
@@ -346,7 +384,7 @@ function chooseView(name,{scroll=true}={}){
  state.views=name;
  for(const view of ['home','records','budget','report','settings'])$('view-'+view).classList.toggle('hidden',view!==name);
  document.querySelectorAll('.bottom [data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===name));
- if(name==='report')refreshTrend();
+ if(name==='report')refreshTrend();refreshHealth();
  if(name==='records'){
   const data=compute();
   if(data){displayRows('records',data.items,150,data.closedAt);appendDebtHistory(data);}
@@ -516,6 +554,142 @@ function renderPlan(data){
  if(p.hardShortfall>0)container.append(el('div','notice','⚠️ Qat’iy limitlar uchun '+money(p.hardShortfall)+' yetishmaydi. Qat’iy limitlar avtomatik kamaytirilmaydi.'));
  if(p.leisureShortfall>0)container.append(el('div','notice','⚠️ Dam olish limitiga '+money(p.leisureShortfall)+' yetishmaydi.'));
 }
+function foundationEstimate(total,months,stable,emergency,essential,emergencyMonths,goals,month,mode,fixedIncome){
+ if(!Number.isSafeInteger(total)||total<0||total>12000000000000||!Number.isInteger(months)||months<1||months>12||![stable,emergency,essential].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000000000)||![3,6].includes(emergencyMonths))throw Error('Raqamlarni tekshiring');
+ const average=mode==='variable'?total/months:fixedIncome;
+ const salary=mode==='variable'?Math.floor(total*4/(months*5)):fixedIncome;
+ const stableTarget=mode==='variable'?salary*3:0;
+ const emergencyTarget=essential*emergencyMonths;
+ let required=0,urgent=0,missing=0;
+ const serial=m=>Number(m.slice(0,4))*12+Number(m.slice(5));
+ for(const g of goals){
+  const remaining=Math.max(0,g.target-g.saved);
+  if(!remaining)continue;
+  if(!F.validMonth(g.end)){missing++;continue;}
+  const left=Math.max(1,serial(g.end)-serial(month)+1),part=Math.ceil(remaining/left);
+  required+=part;if(left===1)urgent+=part;
+ }
+ return {salary,average,reserve:Math.max(0,average-salary),stableTarget,stableMissing:Math.max(0,stableTarget-stable),emergencyTarget,emergencyMissing:Math.max(0,emergencyTarget-emergency),required,urgent,missing};
+}
+let futureTab='foundation';
+function chooseFutureTab(key){
+ const host=$('future-content');if(!host||!['foundation','savings','goals','investments'].includes(key))return;
+ futureTab=key;
+ for(const section of host.querySelectorAll('[data-future-section]'))section.hidden=section.dataset.futureSection!==key;
+ for(const button of host.querySelectorAll('[data-future-tab]'))button.setAttribute('aria-pressed',String(button.dataset.futureTab===key));
+}
+function futureNavigation(host){
+ const nav=el('div','shortcut-grid budget-switch');
+ nav.setAttribute('role','group');nav.setAttribute('aria-label','Kelajak navigatsiyasi');
+ const panels={};
+ for(const [key,title] of [['foundation','🌱 Poydevor'],['savings','👛 Jamg‘arma'],['goals','🎯 Maqsadlar'],['investments','📈 Investitsiya']]){
+  const btn=el('button','btn alt',title);btn.type='button';btn.dataset.futureTab=key;btn.onclick=()=>chooseFutureTab(key);nav.append(btn);
+  const panel=el('div');panel.dataset.futureSection=key;panels[key]=panel;
+ }
+ host.append(el('h2','','Kelajak'),nav,...Object.values(panels));chooseFutureTab(futureTab);return panels;
+}
+function renderStrategyPreview(data){
+ const saved=data.strategy||{},month=state.month;
+ const panel=el('details','line');panel.open=true;panel.append(el('summary','strong','🌱 Moliyaviy poydevor'));
+ const result=el('div'),edit=el('details');edit.append(el('summary','strong','Sozlash / tahrirlash'));
+ const input=(type,value,placeholder)=>{const x=el('input');x.type=type;x.value=value??'';x.placeholder=placeholder||'';x.setAttribute('aria-label',placeholder||'Qiymat');return x;};
+ const select=(options,value)=>{const x=el('select');for(const [v,l] of options){const o=el('option','',l);o.value=v;x.append(o);}x.value=value;return x;};
+ const label=(name,x)=>{const box=el('label');box.append(el('div','tiny',name),x);return box;};
+ const mode=select([['fixed','Doimiy oylik'],['variable','Har xil daromad']],saved.mode||'fixed');
+ const months=input('number',saved.months||12,'Oylar soni');months.min='1';months.max='12';months.step='1';
+ const total=input('number',saved.total??'','Davrdagi jami sof daromad');total.min='0';total.step='1';
+ const annualBox=el('div');annualBox.append(label('Necha oy hisoblaymiz? (1–12)',months),label('Shu davrdagi sof daromad (ish xarajati ayirilgan)',total));
+ const historyButton=el('button','btn alt','Tarixdan hisoblash');historyButton.type='button';
+ const hist=el('p','tiny');annualBox.append(historyButton,hist);
+ const currentMonth=F.today().slice(0,7),closedRows=[];
+ if(trendOwner===data.w.id){
+  for(let i=1;i<=12;i++){
+   const d=new Date(currentMonth+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()-i);
+   const key=d.toISOString().slice(0,7),r=state.months.find(x=>x.month===key&&x.closed_at);
+   if(!r)break;closedRows.push(r);
+  }
+ }
+ historyButton.disabled=!closedRows.length||month!==currentMonth;
+ hist.textContent=closedRows.length?closedRows.length+' ta ketma-ket yopilgan oy mavjud. Kirim yig‘indisi sof foyda bo‘lmasligi mumkin; ish xarajatlarini ayirib tasdiqlang.':'Yopilgan oylar tarixi yetarli emas. Eski sof daromad va oy sonini bir marta kiriting.';
+ historyButton.onclick=()=>{
+  const n=Number(months.value);
+  if(!Number.isInteger(n)||n<1||n>12){alertMessage('1–12 oy kiriting');return;}
+  if(n>closedRows.length){alertMessage('Faqat '+closedRows.length+' ta yopilgan oy mavjud. Oy sonini kamaytiring yoki sof daromadni qo‘lda kiriting.');return;}
+  if(!confirm('Tanlangan '+n+' oy kirimlari yig‘indisi olinadi. Ish xarajatlari ayirilmagan bo‘lsa, natijani sof daromadga to‘g‘rilang. Davom etasizmi?'))return;
+  total.value=String(closedRows.slice(0,n).reduce((a,r)=>a+Number(r.income),0));refresh();
+ };
+ const stable=input('number',saved.stable??0,'Barqarorlik zaxirasida haqiqatan bor pul');stable.min='0';stable.step='1';
+ const essential=input('number',saved.essential??0,'Bir oylik zaruriy xarajat');essential.min='0';essential.step='1';
+ const emergency=input('number',saved.emergency??0,'Favqulodda zaxirada haqiqatan bor pul');emergency.min='0';emergency.step='1';
+ const emergencyMonths=select([['3','3 oy'],['6','6 oy']],String(saved.emergencyMonths||6));
+ const goalInputs=[];
+ const goalBox=el('details');goalBox.append(el('summary','strong','Maqsadli jamg‘arma muddatlari'));
+ for(const g of data.savingsGoals){
+  if(g.saved>=g.target)continue;
+  const end=input('month',Object.hasOwn(saved.deadlines||{},g.name)?saved.deadlines[g.name]:'','Maqsad muddati');goalInputs.push({g,end});
+  goalBox.append(line(g.name,money(Math.max(0,g.target-g.saved)),'Qolgan summa'),end);end.oninput=()=>refresh();
+ }
+ if(!goalInputs.length)goalBox.append(el('p','tiny','Quyidagi Moliyaviy maqsadlar bo‘limidan maqsad qo‘shing.'));
+ function settings(){
+  return {mode:mode.value,months:Number(months.value),total:Number(total.value),stable:Number(stable.value),emergency:Number(emergency.value),essential:Number(essential.value),emergencyMonths:Number(emergencyMonths.value),deadlines:Object.fromEntries(goalInputs.filter(x=>x.end.value).map(x=>[x.g.name,x.end.value]))};
+ }
+ function refresh(){
+  annualBox.hidden=mode.value!=='variable';stable.parentElement&&(stable.parentElement.hidden=mode.value!=='variable');
+  result.replaceChildren();
+  try{
+   const v=settings(),variable=v.mode==='variable';
+   if(variable&&(!total.value||!v.total)){result.append(el('p','tiny','Sof daromad va oy sonini kiriting.'));return;}
+   const calc=foundationEstimate(v.total,v.months,v.stable,v.emergency,v.essential,v.emergencyMonths,goalInputs.map(({g,end})=>({...g,end:end.value})),month,v.mode,Number(data.plan?.salary??data.summary.income));
+   if(variable){
+    result.append(line('Barqaror oylik',money(calc.salary),v.months+' oylik daromad asosida'),line('O‘rtacha oylik zaxira',money(calc.reserve)),line('3 oylik barqarorlik zaxirasi',money(v.stable)+' / '+money(calc.stableTarget)),line('Yana kerak',money(calc.stableMissing)));
+   }else result.append(line('Oylik daromad',money(calc.salary)));
+   result.append(line('Maqsadli jamg‘armalar',money(calc.required),'Oyiga kerak'),line('Favqulodda zaxira',money(v.emergency)+' / '+(v.essential?money(calc.emergencyTarget):'Me’yor belgilanmagan')));
+   if(calc.missing)result.append(el('p','tiny',calc.missing+' ta maqsad muddati belgilanmagan.'));
+   const phase=!calc.salary?'Daromadni aniqlash':!v.essential?'Zaruriy xarajat me’yorini belgilash':v.emergency<v.essential?'Kichik favqulodda zaxira va barqarorlikni shakllantirish':calc.stableMissing?'Barqarorlik zaxirasini to‘ldirish':calc.required||calc.missing?'Maqsadli xarajatlarni rejalashtirish':calc.emergencyMissing?'Favqulodda zaxirani to‘ldirish':'Investitsiya imkoniyatini ko‘rib chiqish';
+   result.append(el('div','notice','Keyingi qadam: '+phase));
+   const steps=el('details','line');steps.append(el('summary','strong','7 qadam · yo‘l xaritasi'));
+   const step=(name,done,action,skip=false)=>{
+    const row=el('div','line row between');
+    row.append(el('span','tiny',(skip?'— ':done?'✓ ':'○ ')+name));
+    if(action){const btn=el('button','btn alt','Ochish');btn.type='button';btn.onclick=action;row.append(btn);}steps.append(row);
+   };
+   const focusField=x=>()=>{edit.open=true;x.scrollIntoView({block:'center'});x.focus();};
+   step('1. Daromad turi',!!calc.salary,focusField(mode));
+   step('2. Barqaror oylik',!!calc.salary,focusField(variable?total:mode),!variable);
+   step('3. Kichik zaxira (1 oy)',v.essential>0&&v.emergency>=v.essential,focusField(essential));
+   step('4. Barqarorlik zaxirasi (3 oy)',calc.stableTarget>0&&!calc.stableMissing,focusField(stable),!variable);
+   step('5. Maqsadli jamg‘armalar',!calc.missing&&!calc.required,()=>chooseFutureTab('goals'));
+   step('6. Favqulodda zaxira (3–6 oy)',v.essential>0&&!calc.emergencyMissing,focusField(emergency));
+   step('7. Investitsiyani ko‘rib chiqish',false,()=>chooseFutureTab('investments'));
+   result.append(steps);
+   if(v.essential>0)result.append(line('Kichik zaxira uchun yana',money(Math.max(0,v.essential-v.emergency))));
+   if(calc.urgent)result.append(el('p','tiny','Shu oy muddati keladigan maqsadlar: '+money(calc.urgent)+'. Ularni kutib qoldirmang.'));
+   if(!data.allocationEnabled||!calc.salary)return;
+   const shadow={kind:data.w.kind,allocation_enabled:true,allocation_rules:data.allocationRules,categories:data.prefs.categories,keywords:data.prefs.keywords,debts:data.debts,budgets:{[month]:cached()?.budgets||{}},transactions:[...data.items.filter(x=>x.kind!=='income'),{kind:'income',amount:calc.salary,date:month+'-01',category:data.prefs.categories.income[0],note:'Faqat reja'}]};
+   const plan=F.salaryAllocation(shadow,month);
+   const detail=el('details');detail.append(el('summary','strong','Barqaror oylik taqsimoti · reja'));
+   for(const [key,name] of plan.buckets)detail.append(line(name,money(plan[key]||0)));
+   if(plan.debt?.shortfall>0)detail.append(el('p','notice','Qarz to‘loviga '+money(plan.debt.shortfall)+' yetishmaydi.'));
+   if(plan.hardShortfall>0)detail.append(el('p','notice','Qat’iy limitlarga '+money(plan.hardShortfall)+' yetishmaydi.'));
+   const future=Number(plan[plan.savingsKey]||0);
+   detail.append(line('Kelajak ajratmasi (reja)',money(future)),line('Maqsadlar uchun oyiga kerak',money(calc.required)));
+   if(calc.required>future)detail.append(el('p','notice','⚠️ Maqsadli jamg‘armalarga oyiga '+money(calc.required-future)+' yetishmaydi. Boshqa bo‘limlardan avtomatik olinmaydi.'));
+   detail.append(el('p','tiny','20% barqarorlik zaxirasi va Kelajak ajratmasi alohida rejalardir. Bir pulni ikki marta zaxira sifatida tasdiqlamang. Kichik zaxira to‘liq favqulodda zaxiraning bir qismi. Bu bank o‘tkazmasi emas.'));
+   result.append(detail);
+  }catch(e){result.append(el('p','notice',e.message));}
+ }
+ const saveBtn=el('button','btn alt','✓ Rejani saqlash');saveBtn.type='button';saveBtn.disabled=month!==currentMonth||!!data.closedAt;
+ saveBtn.onclick=async()=>{saveBtn.disabled=true;try{const v=settings();if(v.mode==='variable'&&(!total.value||!v.total))throw Error('Sof daromadni kiriting');await directAccountOp('strategy_save',data.w.id,{month,settings:v});alertMessage('Moliyaviy reja saqlandi.',true);}catch(e){alertMessage(e.message);saveBtn.disabled=false;}};
+ edit.append(label('Daromad turi',mode),annualBox,label('Barqarorlik zaxirasi',stable),label('Zaruriy oylik xarajat',essential),label('Favqulodda zaxira me’yori',emergencyMonths),label('Favqulodda zaxira',emergency),goalBox,saveBtn);
+ for(const x of [months,total,stable,essential,emergency,emergencyMonths]){x.oninput=refresh;x.onchange=refresh;}
+ mode.onchange=refresh;
+ mode.oninput=mode.onchange;
+ panel.append(el('p','tiny','Saqlangan reja amaldagi kirim-chiqim va hamyonlar balansini o‘zgartirmaydi. Oylik reja alohida ko‘rsatiladi.'),result,edit);
+ edit.open=!data.strategy;
+ if(data.strategy&&data.strategy.month!==month&&month===currentMonth)panel.append(el('p','tiny','Oldingi oy rejasi. Yangi oy uchun tarixdan yangilab saqlang.'));
+ refresh();return panel;
+}
+
 function renderAllocationControls(container,data,future){
  const writable=!data.closedAt&&state.month===F.today().slice(0,7);
  const button=(label,fn,disabled=false)=>{const b=el('button','btn alt',label);b.type='button';b.disabled=disabled;b.onclick=fn;return b;};
@@ -586,7 +760,10 @@ function renderAllocationControls(container,data,future){
  },!writable);
  panel.append(line('Oldingi oylar tasdiqlangan',money(history)),line('Jami tasdiqlangan',money(history+actual)));
  panel.append(el('p','tiny','Shu oy haqiqatda ajratgan jami pul. Bankka o‘tkazma yoki qo‘shimcha xarajat emas.'),actualInput,confirmBtn);
- future.append(panel);
+ const futurePanels=futureNavigation(future);
+ try{futurePanels.foundation.append(renderStrategyPreview(data));}catch(e){console.error('Strategy preview failed',e);futurePanels.foundation.append(el('p','tiny','Moliyaviy reja vaqtincha ochilmadi. Asosiy hisoblar ishlashda davom etadi.'));}
+ futurePanels.savings.append(panel);
+
  const goalPanel=el('div','line');goalPanel.append(el('h3','','🎯 Moliyaviy maqsadlar'));
  const form=el('details');form.append(el('summary','strong','+ Yangi maqsad / tahrirlash'));
  const name=input('text','','Maqsad nomi'),target=input('number','','Maqsad summasi'),saved=input('number','0','Yig‘ilgan jami');
@@ -604,7 +781,7 @@ function renderAllocationControls(container,data,future){
   doSave(saveGoal,'savings_goal',{goal:g});
  });
  form.append(name,target,saved,saveGoal);goalPanel.append(form,el('p','tiny','Bir xil nom mavjud maqsadni yangilaydi. Maqsadlar balansga qo‘shilmaydi.'));
- future.append(goalPanel);
+ futurePanels.goals.append(goalPanel);
  const inv=el('div','line');inv.append(el('h3','','📈 Investitsiyalar'));
  const sums=data.investments.reduce((a,r)=>({principal:a.principal+r.principal,value:a.value+r.value}),{principal:0,value:0});
  const gain=sums.value-sums.principal;
@@ -623,7 +800,7 @@ function renderAllocationControls(container,data,future){
   doSave(saveInv,'investment_save',{investment:g});
  });
  invForm.append(invName,principal,value,saveInv);inv.append(invForm,el('p','tiny','Joriy qiymat qo‘lda yangilanadi. Bir xil nom avvalgi yozuvni yangilaydi. Bu summa balansga qo‘shilmaydi; bank yoki birja bilan bog‘lanmagan.'));
- future.append(inv);
+ futurePanels.investments.append(inv);
 }
 function renderBudgets(data){
  const dest=$('limits');dest.replaceChildren();
@@ -1029,7 +1206,7 @@ function accountNodeButton(label,cls,handler,disabled=false){
 }
 async function directAccountOp(action,wid,extra={}){
  if(!state.online||!navigator.onLine)throw Error('Hisobni boshqarish uchun internetga ulaning');
- if(state.busy||state.queue.length)throw Error('Avval barcha yozuvlarni sinxronlang');
+ if(state.busy||(action!=='switch'&&state.queue.length))throw Error('Avval barcha yozuvlarni sinxronlang');
  const op={op_id:'web_'+crypto.randomUUID(),workspace_id:wid||state.active,action,...extra};
  await request('/op',{method:'POST',body:op});
  // Server is the only source of truth. Never remove cached ledger records.
@@ -1137,7 +1314,7 @@ function render(){
   details.append(el('p','tiny','Oy boshidagi haqiqiy qoldiqni kiriting, bugungi qoldiqni emas. Yangi daromad sifatida taqsimlanmaydi.'),inp,btn);
   panel.append(details);homePlan.prepend(panel);
  }
- renderReport(data);renderSettings(data);renderMonthHistory(data);renderMonthReset(data);
+ renderReport(data);renderSettings(data);renderMonthHistory(data);renderMonthReset(data);refreshHealth();
  fillCategory('qa-calendar-category','expense',undefined,data);fillCategory('manual-category',$('manual-kind').value,undefined,data);
  if(editingId)fillCategory('edit-category',$('edit-kind').value,undefined,data);
  noteStatus();if(state.online)loadCalendar();
@@ -1343,7 +1520,7 @@ async function openCoach(){
  }catch(e){if(!stale())host.replaceChildren(el('p','notice','Tahlil ochilmadi. Internetni tekshirib, qayta urinib ko‘ring.'));}
 }
 function setup(){
- $('daily-backup-download').onclick=downloadDailyBackup;
+ setupHealth();$('daily-backup-download').onclick=downloadDailyBackup;
  $('daily-backup-restore').onclick=restoreDailyBackup;
  $('erase-my-account-button').onclick=deleteMyAccount;
  if(tg){try{tg.ready();tg.expand();}catch(e){}}
@@ -1358,6 +1535,7 @@ function setup(){
   if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;
  };
  $('business-contact').onclick=()=>{const url='https://t.me/manaman_service_bot';if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;};
+ $('home-foundation').onclick=()=>{chooseBudget('future');chooseFutureTab('foundation');};
  $('home-debt').onclick=()=>{chooseBudget('debt');const panel=$('debt-panel');if(panel){const details=panel.querySelector('details');if(details)details.open=true;panel.scrollIntoView({block:'start'});}};
  $('home-coach').onclick=()=>{chooseView('report',{scroll:false});const panel=$('coach-panel');if(panel.open)openCoach();else panel.open=true;panel.scrollIntoView({block:'start',behavior:'auto'});};
  $('month').onchange=()=>changeMonth($('month').value);
@@ -1487,6 +1665,7 @@ function setup(){
   }catch(err){alertMessage('Zaxira o‘qilmadi: '+err.message);}
  };
  $('confirm-import').onclick=importLegacy;
+ $('qa-export-pending').onclick=exportPending;
  $('retry-connect').onclick=pull;
  $('retry-sync').onclick=()=>{if(navigator.onLine)pull();else alertMessage('Internetni ulang: navbatdagi amal xavfsiz saqlanmoqda.');};
  $('archive-export').onclick=exportData;
