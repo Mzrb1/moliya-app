@@ -115,3 +115,24 @@ test('Balance chart includes positive closing balance and never fabricates negat
 test('Bottom navigation stays on one row with four original sections',()=>{const nav=finance.match(/<nav class="bottom"[^>]*>(.*?)<\/nav>/s)[1];assert.deepEqual([...nav.matchAll(/data-view="([^"]+)"/g)].map(x=>x[1]),['home','records','budget','report']);assert.equal((nav.match(/<button\b/g)||[]).length,4);assert.doesNotMatch(controller,/home-add/);assert.match(finance,/id="quick-form"/);});
 
 test('Compact home shortcuts and four budget sections preserve core actions',()=>{for(const id of ['budget-wallets','budget-debt','budget-future','budget-rules','allocation-controls','future-content','home-allocation','home-debt','home-coach','share-app'])assert.ok(finance.includes('id="'+id+'"'));const home=finance.slice(finance.indexOf('<section id="view-home">'),finance.indexOf('<section id="view-records"'));assert.doesNotMatch(home,/id="share-app"/);assert.doesNotMatch(controller,/homePlan\.append\(walletCard/);assert.match(controller,/futurePanels\.goals\.append\(goalPanel\)/);assert.match(controller,/futurePanels\.investments\.append\(inv\)/);});
+
+test('Debt records show one collapsed balance per creditor above transactions; corrections remain inside',()=>{
+ const vm=require('node:vm');
+ const src=controller.slice(controller.indexOf('function appendDebtHistory('),controller.indexOf('function walletCard('));
+ const node=(tag,cls,text)=>({tag,cls,text,style:{},children:[],append(...items){this.children.push(...items);},prepend(...items){this.children.unshift(...items);}});
+ const dest=node('records'),transaction=node('transaction');dest.append(transaction);
+ const F=require('../me-notes-sahifalab/finance-core.js');
+ const draw=vm.runInNewContext(src+'\n appendDebtHistory',{el:node,$:()=>dest,money:String,F,state:{month:'2026-12'},line:(name,value)=>node('line',name,value),debtCorrectionRow:()=>node('correction')});
+ draw({debts:[
+  {id:'1',name:'Akam',start_month:'2026-12',principal:750000,paid_month:200000,payments:[{id:'p',amount:200000}]},
+  {id:'2',name:'Akam',start_month:'2026-12',principal:100000},
+  {id:'3',name:'Nodir',start_month:'2026-11',principal:50000},
+  {id:'4',name:'Jamshid',start_month:'2026-12',principal:30000,paid_month:30000}
+ ]});
+ const box=dest.children[0];assert.equal(dest.children[1],transaction);assert.equal(box.open,true);
+ assert.equal(box.children[0].text,'Qarzlar');
+ const akam=box.children[1],nodir=box.children[2],total=box.children[3],paid=box.children[4];
+ assert.equal(akam.children[0].text,'Akam');assert.equal(akam.children[0].children[0].text,'650000');assert.ok(!akam.open);assert.equal(akam.children.filter(x=>x.tag==='correction').length,3);
+ assert.equal(nodir.children[0].text,'Nodir');assert.equal(nodir.children[0].children[0].text,'50000');assert.ok(!nodir.open);
+ assert.equal(total.text,'700000');assert.ok(!paid.open);assert.equal(paid.children[1].children[0].text,'Jamshid');
+});

@@ -463,9 +463,7 @@ function debtCorrectionRow(data,type,id,name,amount,detail){
  edit.onclick=()=>run('edit');del.onclick=()=>run('delete');buttons.append(edit,del);row.append(buttons);return row;
 }
 function appendDebtHistory(data){
- const dest=$('records'),all=data.debts||[],month=state.month;
- const activity=all.filter(x=>x.start_month===month||x.paid_month>0);
- if(!activity.length)return;
+ const dest=$('records'),month=state.month,all=(data.debts||[]).filter(x=>!x.start_month||x.start_month<=month);
  const groups=new Map();
  for(const d of all){
   const name=d.debt_kind==='bank'?d.name:all.filter(x=>x.debt_kind!=='bank'&&F.debtNameMatches(x.name,d.name)).map(x=>x.name).sort((a,b)=>a.length-b.length)[0]||d.name;
@@ -473,31 +471,32 @@ function appendDebtHistory(data){
   if(!groups.has(key))groups.set(key,{name,rows:[]});
   groups.get(key).rows.push(d);
  }
- const box=el('details','card');box.open=true;box.append(el('summary','strong','Qarz amallari · '+month));
- const paid=[];
+ const active=[],paid=[];
+ let total=0;
  for(const g of groups.values()){
-  const rows=g.rows.filter(x=>x.start_month===month||x.paid_month>0);if(!rows.length)continue;
   const remaining=g.rows.reduce((s,x)=>s+Math.max(0,Number(x.principal)-Number(x.paid_before||0)-Number(x.paid_month||0)),0);
-  const received=rows.filter(x=>x.start_month===month&&(!x.debt_kind||x.debt_kind==='new')).reduce((s,x)=>s+Number(x.principal),0);
-  const returned=rows.reduce((s,x)=>s+Number(x.paid_month||0),0);
-  const draw=host=>{
-   if(received)host.append(line(g.name,'+'+money(received),'Qarz olindi · daromad emas'));
-   for(const x of rows.filter(x=>x.start_month===month&&x.debt_kind&&x.debt_kind!=='new'))host.append(line(g.name,money(x.principal),'Mavjud majburiyat · balans o‘zgarmadi'));
-   if(returned)host.append(line(g.name,'−'+money(returned),'Qarz qaytarildi'));
-   host.append(line(g.name,money(remaining),remaining?'Jami qarz qoldig‘i':'✓ To‘liq to‘landi'));
-   const records=el('details','line');records.append(el('summary','strong','Amallarni tahrirlash'));
-   let count=0;
-   for(const x of rows){
-    if(x.start_month===month&&x.debt_kind!=='bank'){
-     records.append(debtCorrectionRow(data,'loan',x.id,x.name,Number(x.principal),x.debt_kind==='existing'?'Mavjud qarz':'Qarz olindi'));count++;
-    }
-    for(const p of x.payments||[]){records.append(debtCorrectionRow(data,'payment',p.id,x.name,Number(p.amount),'Qarz qaytarildi'));count++;}
+  const rows=g.rows.filter(x=>x.start_month===month||x.paid_month>0);
+  if(!remaining&&!rows.length)continue;
+  const row=el('details','line'),summary=el('summary','strong',g.name);
+  const amount=el('span','strong',remaining?money(remaining):'✓ To‘landi');
+  amount.style.cssText='float:right;margin-left:8px';
+  summary.append(amount);row.append(summary);
+  let count=0;
+  for(const x of rows){
+   if(x.start_month===month){
+    if(x.debt_kind==='bank')row.append(line(x.name,money(x.principal),'Bank majburiyati · balans o‘zgarmadi'));
+    else {row.append(debtCorrectionRow(data,'loan',x.id,x.name,Number(x.principal),x.debt_kind==='existing'?'Mavjud qarz':'Qarz olindi · daromad emas'));count++;}
    }
-   if(count)host.append(records);
-  };
-  if(remaining===0)paid.push(draw);else draw(box);
+   for(const p of x.payments||[]){row.append(debtCorrectionRow(data,'payment',p.id,x.name,Number(p.amount),'Qarz qaytarildi'));count++;}
+  }
+  if(row.children.length===1)row.append(el('p','tiny','Qarz tafsilotlari va to‘lovlar Byudjet → Qarzdorlik bo‘limida.'));
+  if(remaining){active.push(row);total+=remaining;}else paid.push(row);
  }
- if(paid.length){const history=el('details','line');history.append(el('summary','strong','✓ To‘langan qarzlar ('+paid.length+')'));for(const draw of paid)draw(history);box.append(history);}
+ if(!active.length&&!paid.length)return;
+ const box=el('details','card');box.open=true;box.append(el('summary','strong','Qarzlar'));
+ for(const row of active)box.append(row);
+ box.append(line('Jami qarzdorlik',money(total)));
+ if(paid.length){const history=el('details','line');history.append(el('summary','strong','✓ To‘langan qarzlar ('+paid.length+')'));for(const row of paid)history.append(row);box.append(history);}
  dest.prepend(box);
 }
 function walletCard(data,b,compact=false){
