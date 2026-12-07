@@ -35,7 +35,7 @@ test('App session fallback opens the same finance screen',()=>{
 test('Mini App retries transient connection failures and refreshes chat records on return',()=>{
  assert.match(ui,/function scheduleReconnect\(/);
  assert.match(ui,/if\(recoverable\)scheduleReconnect\(\)/);
- assert.match(ui,/state\.connecting\)return/);
+ assert.match(ui,/state\.connecting\|\|state\.busy\)return/);
  assert.match(ui,/document\.addEventListener\('visibilitychange'/);
  assert.match(ui,/if\(navigator\.onLine\)pull\(\)/);
  assert.match(ui,/const knownLedger=Boolean\(cached\(\)\)/);
