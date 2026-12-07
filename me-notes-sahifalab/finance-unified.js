@@ -425,6 +425,18 @@ function displayRows(target,items,limit=100,closedAt=false){
     if(confirm('Shu yozuvni o‘chirasizmi?')){try{enqueue({action:'delete',transaction_id:t.id});}catch(e){alertMessage(e.message);}}
    };
    end.append(edit,button);
+   const legacy=t.kind==='expense'&&state.month===F.today().slice(0,7)&&F.debtFromExpense(t.note,Number(t.amount));
+   if(legacy){
+    const convert=el('button','btn alt','Qarz to‘loviga o‘tkazish');convert.type='button';
+    convert.style.cssText='display:block;font-size:11px;padding:5px 8px;min-height:30px;margin:5px 0 0 auto';
+    convert.disabled=!state.online;
+    convert.onclick=async()=>{
+     if(!confirm(legacy.name+' · '+money(legacy.amount)+'\nBu eski chiqim haqiqiy qarz to‘lovi bo‘lsa va qarzlar bo‘limida avval qayd qilinmagan bo‘lsa, qarz to‘loviga o‘tkazing. Pul qoldig‘i o‘zgarmaydi. Tasdiqlaysizmi?'))return;
+     convert.disabled=true;
+     try{await directAccountOp('debt_convert_expense',state.active,{month:state.month,transaction_id:t.id,confirm:true});alertMessage('Chiqim qarz to‘loviga o‘tkazildi. Pul qoldig‘i o‘zgarmadi.',true);}
+     catch(e){alertMessage(e.message);convert.disabled=!state.online;}
+    };end.append(convert);
+   }
   }
   row.append(info,end);dest.append(row);
  }
