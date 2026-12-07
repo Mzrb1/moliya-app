@@ -234,9 +234,9 @@ function allocationBucket(w,t,rules){
 // Explicit debt sentences are routed outside ordinary income/expense parsing.
 function parseDebtQuick(raw){
  const s=String(raw??'').trim().replace(/[‘’ʻʼ]/g,"'");
- if(!/\bqarz(?:ni)?\s+(?:oldim|ollim|ol dim|qaytardim|to'ladim|toladim|yopdim|berdim)\b/i.test(s))return null;
+ if(!/\bqarz(?:ni|im(?:ni)?|ini)?\s+(?:oldim|ollim|ol dim|qaytardim|to'ladim|toladim|yopdim|berdim)\b/i.test(s))return null;
  if(/[\r\n]/.test(s))return {invalid:true};
- const m=s.match(/^(.+?)\s+(\d[\d .,]*\s*(?:ming|mln|million|k)?)(?:\s*so'?m)?\s+qarz(?:ni)?\s+(oldim|ollim|ol dim|qaytardim|to'ladim|toladim|yopdim)\s*$/i);
+ const m=s.match(/^(.+?)\s+(\d[\d .,]*\s*(?:ming|mln|million|k)?)(?:\s*so'?m)?\s+qarz(?:ni|im(?:ni)?|ini)?\s+(oldim|ollim|ol dim|qaytardim|to'ladim|toladim|yopdim)\s*$/i);
  if(!m)return {invalid:true};
  const receive=/^(?:oldim|ollim|ol dim)$/i.test(m[3]);
  const suffix=receive?/dan$/i:/(?:ga|ka|qa)$/i;
@@ -249,7 +249,7 @@ function parseDebtQuick(raw){
 function debtFromExpense(note,amount){
  if(!Number.isSafeInteger(amount)||amount<1)return null;
  const s=String(note||'').trim().replace(/[‘’ʻʼ]/g,"'");
- const m=s.match(/^(.+?)\s+qarz(?:ni)?\s+(qaytardim|to'ladim|toladim|yopdim)$/i);
+ const m=s.match(/^(.+?)\s+qarz(?:ni|im(?:ni)?|ini)?\s+(qaytardim|to'ladim|toladim|yopdim)$/i);
  if(!m)return null;
  const parsed=parseDebtQuick(m[1]+' '+amount+' qarz '+m[2]);
  return parsed&&!parsed.invalid&&parsed.action==='debt_payment'?parsed:null;
