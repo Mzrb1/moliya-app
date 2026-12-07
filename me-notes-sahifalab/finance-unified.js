@@ -477,19 +477,44 @@ function appendDebtHistory(data){
   const remaining=g.rows.reduce((s,x)=>s+Math.max(0,Number(x.principal)-Number(x.paid_before||0)-Number(x.paid_month||0)),0);
   const rows=g.rows.filter(x=>x.start_month===month||x.paid_month>0);
   if(!remaining&&!rows.length)continue;
-  const row=el('details','line'),summary=el('summary','strong',g.name);
-  const amount=el('span','strong',remaining?money(remaining):'✓ To‘landi');
-  amount.style.cssText='float:right;margin-left:8px';
-  summary.append(amount);row.append(summary);
-  let count=0;
+  const row=el('div','debt-person line'),header=el('div','debt-person-head');
+  const name=el('span','strong debt-person-name',g.name);
+  const amount=el('span','strong debt-person-amount',remaining?money(remaining):'✓ To‘landi');
+  const more=el('button','debt-person-more','⋮');more.type='button';
+  more.setAttribute('aria-label',g.name+' — qo‘shimcha amallar');more.setAttribute('aria-expanded','false');
+  header.append(name,amount,more);row.append(header);
+  const menu=el('div','debt-extra debt-person-menu'),history=el('div','debt-extra'),editor=el('div','debt-extra');
+  menu.hidden=history.hidden=editor.hidden=true;
+  const historyBtn=el('button','btn alt','Qarz tarixi'),editBtn=el('button','btn alt','Tahrirlash');
+  historyBtn.type=editBtn.type='button';menu.append(historyBtn,editBtn);
+  const historyTitle=el('div','tiny','Bu oy amallari · '+month);history.append(historyTitle);
+  const editTitle=el('div','tiny','Tahrirlash uchun amalni tanlang');editor.append(editTitle);
+  let count=0,shown=0;
+  const historyItem=(label,value,sign)=>{
+   const item=el('div','debt-history-item');item.append(el('span','',label),el('span','strong '+(sign==='+'?'green':sign==='−'?'red':''),sign+money(value)));history.append(item);shown++;
+  };
   for(const x of rows){
    if(x.start_month===month){
-    if(x.debt_kind==='bank')row.append(line(x.name,money(x.principal),'Bank majburiyati · balans o‘zgarmadi'));
-    else {row.append(debtCorrectionRow(data,'loan',x.id,x.name,Number(x.principal),x.debt_kind==='existing'?'Mavjud qarz':'Qarz olindi · daromad emas'));count++;}
+    const kind=x.debt_kind||'new',label=kind==='bank'?'Bank majburiyati':kind==='existing'?'Mavjud qarz':'Qarz olindi';
+    historyItem(label,Number(x.principal),kind==='new'?'+':'');
+    if(kind!=='bank'){editor.append(debtCorrectionRow(data,'loan',x.id,x.name,Number(x.principal),label));count++;}
    }
-   for(const p of x.payments||[]){row.append(debtCorrectionRow(data,'payment',p.id,x.name,Number(p.amount),'Qarz qaytarildi'));count++;}
+   const payments=x.payments||[];
+   for(const p of payments){historyItem('Qarz qaytarildi',Number(p.amount),'−');editor.append(debtCorrectionRow(data,'payment',p.id,x.name,Number(p.amount),'Qarz qaytarildi'));count++;}
+   if(!payments.length&&Number(x.paid_month||0)>0)historyItem('Qarz qaytarildi',Number(x.paid_month),'−');
   }
-  if(row.children.length===1)row.append(el('p','tiny','Qarz tafsilotlari va to‘lovlar Byudjet → Qarzdorlik bo‘limida.'));
+  if(!shown)history.append(el('p','tiny','Bu oy qarz amali yo‘q.'));
+  if(!count)editor.append(el('p','tiny','Bu oy tahrirlanadigan amal yo‘q. Qarzdorlikni Byudjet bo‘limidan boshqarishingiz mumkin.'));
+  const show=which=>{
+   menu.hidden=!which;history.hidden=which!=='history';editor.hidden=which!=='edit';
+   more.setAttribute('aria-expanded',which?'true':'false');
+   historyBtn.setAttribute('aria-pressed',which==='history'?'true':'false');
+   editBtn.setAttribute('aria-pressed',which==='edit'?'true':'false');
+  };
+  more.onclick=()=>show(menu.hidden?'menu':'');
+  historyBtn.onclick=()=>show(history.hidden?'history':'menu');
+  editBtn.onclick=()=>show(editor.hidden?'edit':'menu');
+  row.append(menu,history,editor);
   if(remaining){active.push(row);total+=remaining;}else paid.push(row);
  }
  if(!active.length&&!paid.length)return;

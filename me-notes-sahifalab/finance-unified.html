@@ -136,6 +136,9 @@ main{max-width:520px;padding:16px 15px 100px}.top{margin-bottom:10px}.logo{backg
 @keyframes qa-chart-fade{from{opacity:0}to{opacity:1}}
 :root[data-mn-motion="on"] .qa-chart-bar{transform-box:fill-box;transform-origin:center bottom;animation:qa-bar-rise .28s ease-out both}
 :root[data-mn-motion="on"] .qa-chart-line{animation:qa-chart-fade .28s ease-out both}
+
+/* Compact debt rows: details and correction controls are opt-in. */
+.debt-person{padding:6px 0}.debt-person-head{display:flex;align-items:center;gap:8px;min-height:36px}.debt-person-name{flex:1;min-width:0;overflow-wrap:anywhere}.debt-person-amount{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.debt-person-more{flex:none;width:36px;min-height:36px;padding:0;border:0;background:transparent;color:inherit;font-size:24px;line-height:1;cursor:pointer;border-radius:8px}.debt-person-more[aria-expanded=true]{background:var(--stroke)}.debt-extra[hidden]{display:none!important}.debt-extra{padding:8px 0}.debt-person-menu{display:flex;flex-wrap:wrap;gap:6px}.debt-person-menu .btn{font-size:12px;padding:6px 10px;min-height:34px}.debt-person-menu .btn[aria-pressed=true]{outline:1px solid currentColor}.debt-history-item{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;padding:5px 0}.debt-extra .line{padding:8px 0}.debt-extra .line .btn{font-size:12px;padding:6px 10px;min-height:34px}
 </style><script>(()=>{'use strict';
 const root=document.documentElement,key='mn_appearance_v1',defaults={theme:'emerald',font:'system',size:'normal',motion:true};
 const allowed={theme:['gold','emerald','blue','graphite','violet'],font:['system','clean','classic'],size:['normal','large','small']};
@@ -333,7 +336,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js?v=20261207-debtgrammar"></script><script src="finance-health.js?v=20261206-modules89"></script><script src="finance-unified.js?v=20261207-compactdebt"></script><script>
+<script src="finance-core.js?v=20261207-debtgrammar"></script><script src="finance-health.js?v=20261206-modules89"></script><script src="finance-unified.js?v=20261207-debtmenu"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');
