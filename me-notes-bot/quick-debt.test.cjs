@@ -28,3 +28,213 @@ test('natural Uzbek possessive debt text, joined amount and legacy notes',()=>{
  assert.equal(F.parseDebtQuick('Akamga 200ming qarzimni qaytardim\n25 ming taksi').invalid,true);
  assert.equal(F.debtPaymentPlan([{id:'a',name:'Akam',principal:750000,start_month:'2026-12'}],'Akam',200000).remaining,550000);
 });
+
+test('Natural debt verbs without the word qarz, names and non-debt exclusions',()=>{
+ const examples=[
+  [
+    "Akamga 200ming berdim",
+    {
+      "action": "debt_payment",
+      "name": "Akam",
+      "amount": 200000,
+      "implicit": true
+    }
+  ],
+  [
+    "Akamga 200 ming qaytardim",
+    {
+      "action": "debt_payment",
+      "name": "Akam",
+      "amount": 200000,
+      "implicit": true
+    }
+  ],
+  [
+    "Akamga 200 ming pulni qaytarib berdim",
+    {
+      "action": "debt_payment",
+      "name": "Akam",
+      "amount": 200000,
+      "implicit": true
+    }
+  ],
+  [
+    "Akamga 200 ming to‘lab berdim",
+    {
+      "action": "debt_payment",
+      "name": "Akam",
+      "amount": 200000,
+      "implicit": true
+    }
+  ],
+  [
+    "Akamga 200 ming uzdim",
+    {
+      "action": "debt_payment",
+      "name": "Akam",
+      "amount": 200000,
+      "implicit": true
+    }
+  ],
+  [
+    "Nodirga 50 ming yopdim",
+    {
+      "action": "debt_payment",
+      "name": "Nodir",
+      "amount": 50000,
+      "implicit": true
+    }
+  ],
+  [
+    "Nodirga 50 ming o‘tkazdim",
+    {
+      "action": "debt_payment",
+      "name": "Nodir",
+      "amount": 50000,
+      "implicit": true
+    }
+  ],
+  [
+    "Akamga 200 ming berib yubordim",
+    {
+      "action": "debt_payment",
+      "name": "Akam",
+      "amount": 200000,
+      "implicit": true
+    }
+  ],
+  [
+    "Jamshiddan 300ming oldim",
+    {
+      "action": "debt_create",
+      "name": "Jamshid",
+      "amount": 300000,
+      "implicit": true
+    }
+  ],
+  [
+    "Jamshiddan 300 ming olib turdim",
+    {
+      "action": "debt_create",
+      "name": "Jamshid",
+      "amount": 300000,
+      "implicit": true
+    }
+  ],
+  [
+    "Jamshiddan 300 ming pul oldim",
+    {
+      "action": "debt_create",
+      "name": "Jamshid",
+      "amount": 300000,
+      "implicit": true
+    }
+  ],
+  [
+    "200 ming Akamga berdim",
+    {
+      "action": "debt_payment",
+      "name": "Akam",
+      "amount": 200000,
+      "implicit": true
+    }
+  ],
+  [
+    "Akamga 200 000 so‘m berdim",
+    {
+      "action": "debt_payment",
+      "name": "Akam",
+      "amount": 200000,
+      "implicit": true
+    }
+  ],
+  [
+    "Akamdan 2,5 mln oldim",
+    {
+      "action": "debt_create",
+      "name": "Akam",
+      "amount": 2500000,
+      "implicit": true
+    }
+  ],
+  [
+    "Akamga 200ming qarzimni qaytardim",
+    {
+      "action": "debt_payment",
+      "name": "Akam",
+      "amount": 200000
+    }
+  ],
+  [
+    "Jamshiddan 300 ming qarzga oldim",
+    {
+      "action": "debt_create",
+      "name": "Jamshid",
+      "amount": 300000
+    }
+  ],
+  [
+    "Akamga 200 ming qarz berdim",
+    {
+      "invalid": true
+    }
+  ],
+  [
+    "Akamga 0 ming berdim",
+    {
+      "invalid": true
+    }
+  ],
+  [
+    "Akamga 200 ming berdim\n25 ming taksi",
+    {
+      "invalid": true
+    }
+  ],
+  [
+    "1000000 avans oldim",
+    null
+  ],
+  [
+    "100 ming oylik oldim",
+    null
+  ],
+  [
+    "25 ming taksi",
+    null
+  ],
+  [
+    "Taksiga 25 ming berdim",
+    null
+  ],
+  [
+    "Do‘kondan 25 ming oldim",
+    null
+  ],
+  [
+    "Bankdan 200 ming oldim",
+    null
+  ],
+  [
+    "Ishxonadan 300 ming oldim",
+    null
+  ],
+  [
+    "Akasi uchun 200 ming berdim",
+    null
+  ],
+  [
+    "Akamdan 200 ming sovg‘a oldim",
+    null
+  ],
+  [
+    "Akamga 200 ming ovqat uchun berdim",
+    null
+  ],
+  [
+    "Akamdan 100 ming ish haqi oldim",
+    null
+  ]
+];
+ for(const [input,expected] of examples)assert.deepEqual(F.parseDebtQuick(input),expected,input);
+});

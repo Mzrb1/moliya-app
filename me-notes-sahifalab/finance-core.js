@@ -233,17 +233,43 @@ function allocationBucket(w,t,rules){
 // Debt schedules are fixed at confirmation; income changes only the funded amount.
 // Explicit debt sentences are routed outside ordinary income/expense parsing.
 function parseDebtQuick(raw){
- const s=String(raw??'').trim().replace(/[‘’ʻʼ]/g,"'");
- if(!/\bqarz(?:ni|im(?:ni)?|ini)?\s+(?:oldim|ollim|ol dim|qaytardim|to'ladim|toladim|yopdim|berdim)\b/i.test(s))return null;
- if(/[\r\n]/.test(s))return {invalid:true};
- const m=s.match(/^(.+?)\s+(\d[\d .,]*\s*(?:ming|mln|million|k)?)(?:\s*so'?m)?\s+qarz(?:ni|im(?:ni)?|ini)?\s+(oldim|ollim|ol dim|qaytardim|to'ladim|toladim|yopdim)\s*$/i);
- if(!m)return {invalid:true};
- const receive=/^(?:oldim|ollim|ol dim)$/i.test(m[3]);
- const suffix=receive?/dan$/i:/(?:ga|ka|qa)$/i;
- const name=m[1].trim().replace(suffix,'').trim();
- const a=parseFast(m[2].trim()+' qarz');
- if(!name||name.length>80||!/^[\p{L}][\p{L}\p{M} .'-]*$/u.test(name)||!a)return {invalid:true};
- return {action:receive?'debt_create':'debt_payment',name,amount:a.amount};
+ const input=String(raw??'').trim().replace(/[‘’ʻʼ]/g,"'");
+ if(/[\r\n]/.test(input))return input.split(/\r?\n/).some(line=>parseDebtQuick(line))?{invalid:true}:null;
+ const s=input.replace(/\s+/g,' ').replace(/[.!]+$/,'').trim();
+ const receive="(?:oldim|ollim|oldm|ol dim|olib turdim|olib oldim)";
+ const repay="(?:qaytardim|qaytardm|qaytarib berdim|qaytarib yubordim|to'ladim|toladim|to'lab berdim|tolab berdim|yopdim|uzdim|qopladim|berdim|berdm|berib yubordim|o'tkazdim|otkazdim)";
+ const verb="(?:"+receive+"|"+repay+")";
+ const debtWord="qarz(?:ni|im(?:ni)?|ini|ga)?";
+ const sum="(?:\\d{1,3}(?:[ .]\\d{3})+|\\d+)(?:[.,]\\d{1,2})?\\s*(?:ming|mln|million|k)?";
+ const currency="(?:\\s*(?:so'?m|som))?";
+ const explicit=new RegExp("\\b"+debtWord+"\\s+"+verb+"$","i").test(s);
+ const marker=explicit?debtWord:"(?:pul(?:ni)?)?";
+ const pattern="\\s+"+marker+"\\s*("+verb+")$";
+ let m=s.match(new RegExp("^(.+?)\\s+("+sum+")"+currency+pattern,"i")),person,amountText,actionWord;
+ if(m){person=m[1];amountText=m[2];actionWord=m[3];}
+ else{
+  m=s.match(new RegExp("^("+sum+")"+currency+"\\s+(.+?)"+pattern,"i"));
+  if(m){person=m[2];amountText=m[1];actionWord=m[3];}
+ }
+ if(!m)return explicit?{invalid:true}:null;
+ const borrowing=new RegExp("^"+receive+"$","i").test(actionWord);
+ const suffix=borrowing?/dan$/i:/(?:ga|ka|qa)$/i;
+ if(!explicit&&!suffix.test(person))return null;
+ const name=person.trim().replace(suffix,'').trim();
+ if(!name||name.length>80||!/^[\p{L}][\p{L}\p{M} .'-]*$/u.test(name))return explicit?{invalid:true}:null;
+ if(!explicit){
+  // Without the word 'qarz', only a person-like source/recipient is a debt candidate.
+  // A source of wages, goods, services, a bank, or a purpose is not a creditor name.
+  const blocked=/^(?:ish|ishxona|ishxona[mn]|korxona|firma|kompaniya|oylik|maosh|avans|bonus|premiya|mukofot|daromad|sovg'a|sovga|ehson|do'kon|dokon|magazin|market|bozor|bank|kassa|karta|kartam|hisob|terminal|bankomat|taksi|avtobus|metro|transport|internet|telefon|kommunal|gaz|svet|elektr|suv|ijara|maktab|bog'cha|bogcha|aptek[a]|dorixona|shifoxona|dori|ovqat|tushlik|non|kiyim|benzin|zapravka|ustaxon[a]|material|xizmat|mijoz|xaridor|savdo|sotuv|hamyon|biznes|ro'zg'or|rozgor|uchun|haq|haqi)$/i;
+  const parts=name.split(/\s+/);
+  if(parts.length>2||parts.some(x=>blocked.test(x)))return null;
+ }
+ // "Qarz berdim" is a loan to somebody, not a repayment of my debt.
+ // Do not silently put receivables into the liabilities ledger.
+ if(explicit&&!borrowing&&/\bqarz(?:ga)?\s+(?:berdim|berdm|berib yubordim)$/i.test(s))return {invalid:true};
+ const a=parseFast(amountText.trim()+' qarz');
+ if(!a)return {invalid:true};
+ return {action:borrowing?'debt_create':'debt_payment',name,amount:a.amount,...(!explicit?{implicit:true}:{})};
 }
 // Recognize old ordinary expense notes without guessing who received the money.
 function debtFromExpense(note,amount){

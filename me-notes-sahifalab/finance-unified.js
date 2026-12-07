@@ -1430,7 +1430,7 @@ function showPreview(){
  if(!raw.trim()){target.textContent='';return;}
  try{
   const debt=F.parseDebtQuick(raw);
-  if(debt){if(debt.invalid)throw Error('Misol: Akamdan 200 ming qarz oldim yoki Akamga 100 ming qarzni qaytardim');target.textContent=debt.name+' · '+(debt.action==='debt_create'?'+':'−')+money(debt.amount)+' · Qarz amali';return;}
+  if(debt){if(debt.invalid)throw Error('Misol: Akamdan 200 ming qarz oldim yoki Akamga 100 ming qarzni qaytardim');target.textContent='Qarzlar → '+debt.name+' · '+(debt.action==='debt_create'?'+':'−')+money(debt.amount)+' · '+(debt.action==='debt_create'?'Qarz olish':'Qarz qaytarish');return;}
   const parts=parseInput(raw);
   target.textContent=parts.map(x=>x.category+' '+money(x.amount)).join(' · ');
  }catch(e){target.textContent='Tekshiring: '+e.message;}

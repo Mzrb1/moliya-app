@@ -692,6 +692,8 @@ async function handleMessage(update){
   await send(chat_id,'🎯 '+cat+' uchun limit: '+F.money(parsed.amount));return;
  }
  const quickDebt=F.parseDebtQuick(text);
+ // Chat has no preview: a debt inferred without the word qarz needs explicit wording.
+ if(quickDebt?.implicit){await send(chat_id,'Qarz sifatida tushundim: '+quickDebt.name+' · '+(quickDebt.action==='debt_create'?'+':'−')+F.money(quickDebt.amount)+'. Saqlash uchun '+(quickDebt.action==='debt_create'?'«'+quickDebt.name+'dan '+quickDebt.amount+' qarz oldim»':'«'+quickDebt.name+'ga '+quickDebt.amount+' qarzimni qaytardim»')+' deb yozing yoki Mini App tezkor yozuvini ishlating.');return;}
  if(command==='/qarzlar'||command==='/qarz'||command==='/qarz_tolash'||quickDebt){
   try{
    if(command==='/qarzlar'){
