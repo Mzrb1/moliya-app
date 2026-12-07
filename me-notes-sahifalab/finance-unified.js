@@ -430,6 +430,26 @@ function displayRows(target,items,limit=100,closedAt=false){
  }
  if(items.length>limit)dest.append(el('p','tiny','Faqat so‘nggi '+limit+' ta yozuv ko‘rsatildi.'));
 }
+function debtCorrectionRow(data,type,id,name,amount,detail){
+ const row=el('div','line');row.append(line(name,money(amount),detail));
+ const buttons=el('div','row');const edit=el('button','btn alt','Tahrirlash'),del=el('button','btn alt','Bekor qilish');
+ const writable=state.online&&!data.closedAt&&state.month===F.today().slice(0,7);
+ edit.type=del.type='button';edit.disabled=del.disabled=!writable;
+ const run=async(mode)=>{
+  const wid=data.w.id,month=state.month;
+  let extra={month,target_id:id,target_type:type,mode};
+  if(mode==='edit'){
+   if(type==='loan'){const n=prompt('Qarz bergan odam',name);if(n===null)return;extra.name=n.trim();if(!extra.name){alertMessage('Ismni kiriting');return;}}
+   const raw=prompt('To‘g‘ri summa (so‘m)',String(amount));if(raw===null)return;
+   extra.amount=Number(raw);if(!Number.isSafeInteger(extra.amount)||extra.amount<1){alertMessage('Summa noto‘g‘ri');return;}
+  }
+  if(!confirm(mode==='delete'?'Faqat shu qarz amalini bekor qilasizmi? Balans va qarz qoldig‘i qayta hisoblanadi.':'Qarz amali va balansni yangilaysizmi?'))return;
+  edit.disabled=del.disabled=true;
+  try{await directAccountOp('debt_correct',wid,extra);alertMessage(mode==='delete'?'Qarz amali bekor qilindi.':'Qarz amali yangilandi.',true);}
+  catch(e){alertMessage(e.message);edit.disabled=del.disabled=!writable;}
+ };
+ edit.onclick=()=>run('edit');del.onclick=()=>run('delete');buttons.append(edit,del);row.append(buttons);return row;
+}
 function appendDebtHistory(data){
  const dest=$('records'),all=data.debts||[],month=state.month;
  const activity=all.filter(x=>x.start_month===month||x.paid_month>0);
@@ -453,6 +473,15 @@ function appendDebtHistory(data){
    for(const x of rows.filter(x=>x.start_month===month&&x.debt_kind&&x.debt_kind!=='new'))host.append(line(g.name,money(x.principal),'Mavjud majburiyat · balans o‘zgarmadi'));
    if(returned)host.append(line(g.name,'−'+money(returned),'Qarz qaytarildi'));
    host.append(line(g.name,money(remaining),remaining?'Jami qarz qoldig‘i':'✓ To‘liq to‘landi'));
+   const records=el('details','line');records.append(el('summary','strong','Amallarni tahrirlash'));
+   let count=0;
+   for(const x of rows){
+    if(x.start_month===month&&x.debt_kind!=='bank'){
+     records.append(debtCorrectionRow(data,'loan',x.id,x.name,Number(x.principal),x.debt_kind==='existing'?'Mavjud qarz':'Qarz olindi'));count++;
+    }
+    for(const p of x.payments||[]){records.append(debtCorrectionRow(data,'payment',p.id,x.name,Number(p.amount),'Qarz qaytarildi'));count++;}
+   }
+   if(count)host.append(records);
   };
   if(remaining===0)paid.push(draw);else draw(box);
  }
@@ -1572,6 +1601,7 @@ function setup(){
    const raw=$('quick-text').value, debt=F.parseDebtQuick(raw);
    if(debt){
     if(debt.invalid)throw Error('Qarz amalini alohida yozing. Misol: Akamga 100 ming qarzni qaytardim');
+    if(debt.action==='debt_payment'&&state.online&&!state.queue.length&&cached())F.debtPaymentPlan(cached().debts||[],debt.name,debt.amount);
     enqueue({action:'debt_quick',month:state.month,text:raw});
     $('quick-text').value='';showPreview();alertMessage('Qarz amali navbatga saqlandi. Server tasdiqlagach qarzlar bo‘limida ko‘rinadi.',true);return;
    }
