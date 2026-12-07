@@ -98,7 +98,7 @@ function makeFinanceApi({db,botToken,ensure}){
  }
  async function owned(uid,wid){
   const r=await db.execute({sql:'SELECT id,kind,name FROM mn_workspaces WHERE uid=? AND id=? AND NOT EXISTS (SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=mn_workspaces.id)',args:[uid,wid]});
-  if(!r.rows.length)throw forbidden('Bu hisob serverda mavjud emas yoki unga kirish huquqi yo‘q');
+  if(!r.rows.length)throw forbidden('Bu hisob serverda mavjud emas yoki unga kirish uchun ruxsat yo‘q');
   return r.rows[0];
  }
  // Allocation is account-scoped, never tied to the Telegram user's current workspace.
@@ -233,7 +233,7 @@ function makeFinanceApi({db,botToken,ensure}){
  async function execute(uid,body){
   const opId=body?.op_id,wid=body?.workspace_id,action=body?.action;
   if(!validId(opId)||typeof wid!=='string'||wid.length>128)throw Error('Amal ID yoki hisob noto‘g‘ri');
-  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment','debt_quick','strategy_save'].includes(action))throw Error('Amal turi noto‘g‘ri');
+  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment','debt_quick','debt_correct','strategy_save'].includes(action))throw Error('Amal turi noto‘g‘ri');
   const previous=await db.execute({sql:'SELECT uid FROM mn_api_ops WHERE id=?',args:[opId]});
   if(previous.rows.length){
    if(previous.rows[0].uid!==uid)throw forbidden('Amal boshqa foydalanuvchiga tegishli');
@@ -253,6 +253,13 @@ function makeFinanceApi({db,botToken,ensure}){
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
    steps.push({sql:'INSERT INTO mn_strategy_plans(uid,workspace_id,month,settings) VALUES(?,?,?,?) ON CONFLICT(uid,workspace_id,month) DO UPDATE SET settings=excluded.settings',args:[uid,wid,month,JSON.stringify(settings)]});
    result={strategy:{...settings,month}};
+  }else if(action==='debt_correct'){
+   const month=F.today().slice(0,7);
+   if(body.month!==month)throw Error('Qarz amali faqat joriy oyda tahrirlanadi');
+   await assertMonthWritable(uid,wid,month);
+   const correction=await Debt.correction(db,uid,wid,body,month);
+   steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]},correction);
+   result={corrected:true};
   }else if(action==='debt_create'||action==='debt_payment'||action==='debt_quick'){
 
    const month=F.today().slice(0,7);if(body.month!==month)throw Error('Qarz amali faqat joriy oyda');
