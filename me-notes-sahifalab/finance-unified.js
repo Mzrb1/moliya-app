@@ -462,7 +462,7 @@ function debtCorrectionRow(data,type,id,name,amount,detail){
  };
  edit.onclick=()=>run('edit');del.onclick=()=>run('delete');buttons.append(edit,del);row.append(buttons);return row;
 }
-function appendDebtHistory(data){
+function appendDebtHistory(data, isOpen=false){
  const dest=$('records'),month=state.month,all=(data.debts||[]).filter(x=>!x.start_month||x.start_month<=month);
  const groups=new Map();
  for(const d of all){
@@ -518,7 +518,7 @@ function appendDebtHistory(data){
   if(remaining){active.push(row);total+=remaining;}else paid.push(row);
  }
  if(!active.length&&!paid.length)return;
- const box=el('details','card');box.open=true;box.append(el('summary','strong','Qarzlar'));
+ const box=el('details','card');box.dataset.recordsDebtKey=key();box.open=isOpen;box.append(el('summary','strong','Qarzlar'));
  for(const row of active)box.append(row);
  box.append(line('Jami qarzdorlik',money(total)));
  if(paid.length){const history=el('details','line');history.append(el('summary','strong','✓ To‘langan qarzlar ('+paid.length+')'));for(const row of paid)history.append(row);box.append(history);}
@@ -1368,7 +1368,11 @@ function render(){
  $('manual-form').querySelector('button[type=submit]').disabled=!!data.closedAt;
  if(data.closedAt){$('quick-month-hint').textContent='🗃 Bu oy arxivlangan. Qayta ochish uchun ⚙️ → Oylik arxiv.';$('quick-month-hint').classList.remove('hidden');}
  displayRows('recent',data.items,3);
- if(state.views==='records'){displayRows('records',data.items,150,data.closedAt);appendDebtHistory(data);}
+ if(state.views==='records'){
+  const previous=$('records').querySelector('details[data-records-debt-key]');
+  const isOpen=Boolean(previous?.dataset.recordsDebtKey===key()&&previous.open);
+  displayRows('records',data.items,150,data.closedAt);appendDebtHistory(data,isOpen);
+ }
  renderPlan(data);renderBudgets(data);
  const homeDebt=$('home-debt');homeDebt.textContent=F.debtMonth(data.debts,state.month).active.length?'💳 Qarzdorlik':'＋ Qarz oldim';
  const homePlan=$('home-allocation');homePlan.replaceChildren();
