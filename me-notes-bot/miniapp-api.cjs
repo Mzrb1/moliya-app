@@ -264,7 +264,7 @@ function makeFinanceApi({db,botToken,ensure}){
    // A transaction-specific operation key prevents converting the same expense twice.
    const key='debt_convert:'+createHash('sha256').update(id).digest('hex');
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
-   steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[key,uid,wid,action,now]});
+   steps.push({sql:"INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,CASE WHEN EXISTS(SELECT 1 FROM mn_transactions WHERE id=? AND uid=? AND workspace_id=? AND kind='expense' AND amount=? AND note=? AND day=?) THEN ? ELSE NULL END,?)",args:[key,uid,wid,id,uid,wid,Number(old.amount),String(old.note),String(old.day),action,now]});
    for(const payment of plan.payments)steps.push(Debt.payment(uid,wid,payment,month));
    steps.push({sql:'DELETE FROM mn_transactions WHERE id=? AND uid=? AND workspace_id=?',args:[id,uid,wid]});
    result={remaining:plan.remaining,paid:quick.amount};
