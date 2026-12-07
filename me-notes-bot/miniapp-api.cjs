@@ -98,7 +98,7 @@ function makeFinanceApi({db,botToken,ensure}){
  }
  async function owned(uid,wid){
   const r=await db.execute({sql:'SELECT id,kind,name FROM mn_workspaces WHERE uid=? AND id=? AND NOT EXISTS (SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=mn_workspaces.id)',args:[uid,wid]});
-  if(!r.rows.length)throw forbidden('Bu hisob serverda mavjud emas yoki unga kirish huquqi yo‘q');
+  if(!r.rows.length)throw forbidden('Bu hisob serverda mavjud emas yoki unga kirish uchun ruxsat yo‘q');
   return r.rows[0];
  }
  // Allocation is account-scoped, never tied to the Telegram user's current workspace.
@@ -233,7 +233,7 @@ function makeFinanceApi({db,botToken,ensure}){
  async function execute(uid,body){
   const opId=body?.op_id,wid=body?.workspace_id,action=body?.action;
   if(!validId(opId)||typeof wid!=='string'||wid.length>128)throw Error('Amal ID yoki hisob noto‘g‘ri');
-  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment','strategy_save'].includes(action))throw Error('Amal turi noto‘g‘ri');
+  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment','debt_quick','debt_correct','debt_convert_expense','strategy_save'].includes(action))throw Error('Amal turi noto‘g‘ri');
   const previous=await db.execute({sql:'SELECT uid FROM mn_api_ops WHERE id=?',args:[opId]});
   if(previous.rows.length){
    if(previous.rows[0].uid!==uid)throw forbidden('Amal boshqa foydalanuvchiga tegishli');
@@ -253,15 +253,43 @@ function makeFinanceApi({db,botToken,ensure}){
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
    steps.push({sql:'INSERT INTO mn_strategy_plans(uid,workspace_id,month,settings) VALUES(?,?,?,?) ON CONFLICT(uid,workspace_id,month) DO UPDATE SET settings=excluded.settings',args:[uid,wid,month,JSON.stringify(settings)]});
    result={strategy:{...settings,month}};
-  }else if(action==='debt_create'||action==='debt_payment'){
+  }else if(action==='debt_convert_expense'){
+   const month=F.today().slice(0,7),id=body.transaction_id;
+   if(body.month!==month||body.confirm!==true||!validId(id))throw Error('Joriy oy qarz to‘lovini tasdiqlang');
+   await assertMonthWritable(uid,wid,month);
+   const q=await db.execute({sql:"SELECT id,amount,note,day FROM mn_transactions WHERE id=? AND uid=? AND workspace_id=? AND kind='expense' AND day>=? AND day<?",args:[id,uid,wid,month+'-01',nextMonth(month)+'-01']});
+   const old=q.rows[0];if(!old)throw Error('Chiqim topilmadi yoki avval o‘tkazilgan');
+   const quick=F.debtFromExpense(old.note,Number(old.amount));if(!quick)throw Error('Qarz qaytarish yozuvi aniqlanmadi');
+   const plan=F.debtPaymentPlan(await Debt.list(db,uid,wid,month),quick.name,quick.amount);
+   // A transaction-specific operation key prevents converting the same expense twice.
+   const key='debt_convert:'+createHash('sha256').update(id).digest('hex');
+   steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
+   steps.push({sql:"INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,CASE WHEN EXISTS(SELECT 1 FROM mn_transactions WHERE id=? AND uid=? AND workspace_id=? AND kind='expense' AND amount=? AND note=? AND day=?) THEN ? ELSE NULL END,?)",args:[key,uid,wid,id,uid,wid,Number(old.amount),String(old.note),String(old.day),action,now]});
+   for(const payment of plan.payments)steps.push(Debt.payment(uid,wid,payment,month));
+   steps.push({sql:'DELETE FROM mn_transactions WHERE id=? AND uid=? AND workspace_id=?',args:[id,uid,wid]});
+   result={remaining:plan.remaining,paid:quick.amount};
+  }else if(action==='debt_correct'){
+   const month=F.today().slice(0,7);
+   if(body.month!==month)throw Error('Qarz amali faqat joriy oyda tahrirlanadi');
+   await assertMonthWritable(uid,wid,month);
+   const correction=await Debt.correction(db,uid,wid,body,month);
+   steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]},correction);
+   result={corrected:true};
+  }else if(action==='debt_create'||action==='debt_payment'||action==='debt_quick'){
 
    const month=F.today().slice(0,7);if(body.month!==month)throw Error('Qarz amali faqat joriy oyda');
    await assertMonthWritable(uid,wid,month);
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
-   if(action==='debt_create'){
+   const quick=action==='debt_quick'?F.parseDebtQuick(body.text):null;
+   if(action==='debt_quick'&&(!quick||quick.invalid))throw Error('Misol: Akamdan 200 ming qarz oldim yoki Akamga 100 ming qarzni qaytardim');
+   if(action==='debt_create'||quick?.action==='debt_create'){
     const data=await ledger(uid,wid,month),p=data.plan;
     const available=p? (p.buckets||[]).filter(([id])=>!['ehson','kelajak','oyin','qarz'].includes(id)).reduce((s,[id])=>s+Number(p[id]||0),0):0;
-    const d=Debt.create(uid,wid,body,month,available);steps.push(d.statement);result={debt_id:d.id,months:d.months,capacity:d.capacity};
+    const d=Debt.create(uid,wid,quick||body,month,available);steps.push(d.statement);result={debt_id:d.id,months:d.months,capacity:d.capacity};
+   }else if(quick){
+    const plan=F.debtPaymentPlan(await Debt.list(db,uid,wid,month),quick.name,quick.amount);
+    for(const payment of plan.payments)steps.push(Debt.payment(uid,wid,payment,month));
+    result={remaining:plan.remaining,paid:quick.amount};
    }else steps.push(Debt.payment(uid,wid,body,month));
   }else if(action==='opening_confirm'){
    if(body.month!==F.today().slice(0,7))throw Error('Faqat joriy oy qoldig‘i tahrirlanadi');

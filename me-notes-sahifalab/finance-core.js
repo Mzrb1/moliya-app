@@ -231,6 +231,47 @@ function allocationBucket(w,t,rules){
  return rules.buckets.some(b=>b.id===legacy)?legacy:(rules.buckets.find(b=>b.id==='rozgor')||rules.buckets[0]).id;
 }
 // Debt schedules are fixed at confirmation; income changes only the funded amount.
+// Explicit debt sentences are routed outside ordinary income/expense parsing.
+function parseDebtQuick(raw){
+ const s=String(raw??'').trim().replace(/[‘’ʻʼ]/g,"'");
+ if(!/\bqarz(?:ni)?\s+(?:oldim|ollim|ol dim|qaytardim|to'ladim|toladim|yopdim|berdim)\b/i.test(s))return null;
+ if(/[\r\n]/.test(s))return {invalid:true};
+ const m=s.match(/^(.+?)\s+(\d[\d .,]*\s*(?:ming|mln|million|k)?)(?:\s*so'?m)?\s+qarz(?:ni)?\s+(oldim|ollim|ol dim|qaytardim|to'ladim|toladim|yopdim)\s*$/i);
+ if(!m)return {invalid:true};
+ const receive=/^(?:oldim|ollim|ol dim)$/i.test(m[3]);
+ const suffix=receive?/dan$/i:/(?:ga|ka|qa)$/i;
+ const name=m[1].trim().replace(suffix,'').trim();
+ const a=parseFast(m[2].trim()+' qarz');
+ if(!name||name.length>80||!/^[\p{L}][\p{L}\p{M} .'-]*$/u.test(name)||!a)return {invalid:true};
+ return {action:receive?'debt_create':'debt_payment',name,amount:a.amount};
+}
+// Recognize old ordinary expense notes without guessing who received the money.
+function debtFromExpense(note,amount){
+ if(!Number.isSafeInteger(amount)||amount<1)return null;
+ const s=String(note||'').trim().replace(/[‘’ʻʼ]/g,"'");
+ const m=s.match(/^(.+?)\s+qarz(?:ni)?\s+(qaytardim|to'ladim|toladim|yopdim)$/i);
+ if(!m)return null;
+ const parsed=parseDebtQuick(m[1]+' '+amount+' qarz '+m[2]);
+ return parsed&&!parsed.invalid&&parsed.action==='debt_payment'?parsed:null;
+}
+function debtNameMatches(name,stored){
+ const key=x=>String(x).trim().toLowerCase().replace(/[‘’ʻʼ]/g,"'").replace(/\s+/g,' ');
+ const a=key(name),b=key(stored);
+ return !!a&&(a===b||b===a+'dan'||b===a+'ga'||b===a+'ka'||b===a+'qa');
+}
+// Keep original loan IDs and repayment schedules; allocate oldest outstanding loans first.
+function debtPaymentPlan(rows,name,amount){
+ if(!Number.isSafeInteger(amount)||amount<1)throw Error('Qarz to‘lovi summasi noto‘g‘ri');
+ const matches=(rows||[]).filter(d=>d.debt_kind!=='bank'&&debtNameMatches(name,d.name))
+  .map(d=>({...d,remaining:Math.max(0,Number(d.principal)-Number(d.paid_before||0)-Number(d.paid_month||0))}))
+  .filter(d=>d.remaining>0).sort((a,b)=>String(a.start_month).localeCompare(String(b.start_month))||String(a.id).localeCompare(String(b.id)));
+ const total=matches.reduce((s,d)=>s+d.remaining,0);
+ if(!matches.length)throw Error('Faol qarz topilmadi: '+name+'. Byudjet → Qarzdorlik bo‘limini tekshiring.');
+ if(amount>total)throw Error('To‘lov qarz qoldig‘idan katta: '+money(total));
+ let left=amount;const payments=[];
+ for(const d of matches){if(!left)break;const value=Math.min(left,d.remaining);payments.push({debt_id:d.id,amount:value});left-=value;}
+ return {payments,remaining:total-amount};
+}
 function debtMonths(principal,available){
  if(!Number.isSafeInteger(principal)||principal<1)throw Error('Qarz summasi noto‘g‘ri');
  const capacity=Math.floor(Math.max(0,Number(available)||0)*0.25);
@@ -511,5 +552,5 @@ function validate(raw){
  return result;
 }
 function csv(w){const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[['Sana','Hisob','Turi','Kategoriya','Summa','Izoh'],...w.transactions.map(t=>[t.date,w.name,t.kind==='income'?'Daromad':'Xarajat',t.category,t.amount,t.note])].map(r=>r.map(quote).join(';')).join('\r\n');}
-return {debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
+return {parseDebtQuick,debtFromExpense,debtNameMatches,debtPaymentPlan,debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
 });

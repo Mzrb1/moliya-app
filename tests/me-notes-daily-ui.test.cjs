@@ -62,7 +62,8 @@ test('Record rendering reuses the ledger snapshot and does not compute for every
  const src=controller.slice(controller.indexOf('function displayRows('),controller.indexOf('function renderPlan('));
  const node=()=>({style:{},children:[],append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}});
  const dest=node(),rows=Array.from({length:150},(_,i)=>({id:'row'+i,kind:'expense',category:'Test',note:'Test',date:'2026-11-27',amount:1000}));
- const draw=vm.runInNewContext(src+'\n displayRows',{el:node,$:()=>dest,money:String,compute:()=>{throw Error('Unexpected per-row ledger calculation');}});
+ const F=require('../me-notes-sahifalab/finance-core.js');
+ const draw=vm.runInNewContext(src+'\n displayRows',{el:node,$:()=>dest,money:String,F,state:{month:F.today().slice(0,7),online:true},compute:()=>{throw Error('Unexpected per-row ledger calculation');}});
  draw('records',rows,150,false);
  assert.equal(dest.children.length,150);
  assert.equal(dest.children[0].children[1].children.length,3);
@@ -76,14 +77,14 @@ test('Hidden records list is rendered only when the records view is active',()=>
  const state={views:'home'},calls=[];
  const element={classList:{toggle(){}}};
  const data={items:[{id:'a'}],closedAt:null};
- const choose=vm.runInNewContext(src+'\n chooseView',{state,$:()=>element,document:{querySelectorAll:()=>[]},window:{scrollTo(){}},compute:()=>data,displayRows:(...args)=>calls.push(args)});
+ const choose=vm.runInNewContext(src+'\n chooseView',{state,$:()=>element,document:{querySelectorAll:()=>[]},window:{scrollTo(){}},compute:()=>data,refreshHealth:()=>{},refreshTrend:()=>{},appendDebtHistory:d=>assert.equal(d,data),displayRows:(...args)=>calls.push(args)});
  choose('home');
  assert.equal(calls.length,0);
  choose('records');
  assert.equal(calls.length,1);
  assert.equal(calls[0][0],'records');
  assert.equal(calls[0][1],data.items);
- assert.match(controller,/if\(state\.views==='records'\)displayRows\('records',data\.items,150,data\.closedAt\)/);
+ assert.match(controller,/if\(state\.views==='records'\)\{displayRows\('records',data\.items,150,data\.closedAt\);appendDebtHistory\(data\);\}/);
 });
 
 test('Balance chart includes positive closing balance and never fabricates negative or missing slices',()=>{
@@ -113,4 +114,4 @@ test('Balance chart includes positive closing balance and never fabricates negat
 
 test('Bottom navigation stays on one row with four original sections',()=>{const nav=finance.match(/<nav class="bottom"[^>]*>(.*?)<\/nav>/s)[1];assert.deepEqual([...nav.matchAll(/data-view="([^"]+)"/g)].map(x=>x[1]),['home','records','budget','report']);assert.equal((nav.match(/<button\b/g)||[]).length,4);assert.doesNotMatch(controller,/home-add/);assert.match(finance,/id="quick-form"/);});
 
-test('Compact home shortcuts and four budget sections preserve core actions',()=>{for(const id of ['budget-wallets','budget-debt','budget-future','budget-rules','allocation-controls','future-content','home-allocation','home-debt','home-coach','share-app'])assert.ok(finance.includes('id="'+id+'"'));const home=finance.slice(finance.indexOf('<section id="view-home">'),finance.indexOf('<section id="view-records"'));assert.doesNotMatch(home,/id="share-app"/);assert.doesNotMatch(controller,/homePlan\.append\(walletCard/);assert.match(controller,/future\.append\(goalPanel\)/);assert.match(controller,/future\.append\(inv\)/);});
+test('Compact home shortcuts and four budget sections preserve core actions',()=>{for(const id of ['budget-wallets','budget-debt','budget-future','budget-rules','allocation-controls','future-content','home-allocation','home-debt','home-coach','share-app'])assert.ok(finance.includes('id="'+id+'"'));const home=finance.slice(finance.indexOf('<section id="view-home">'),finance.indexOf('<section id="view-records"'));assert.doesNotMatch(home,/id="share-app"/);assert.doesNotMatch(controller,/homePlan\.append\(walletCard/);assert.match(controller,/futurePanels\.goals\.append\(goalPanel\)/);assert.match(controller,/futurePanels\.investments\.append\(inv\)/);});

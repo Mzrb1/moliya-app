@@ -691,7 +691,8 @@ async function handleMessage(update){
   await db.execute({sql:'INSERT INTO mn_budgets(workspace_id,month,category,limit_amount) VALUES(?,?,?,?) ON CONFLICT(workspace_id,month,category) DO UPDATE SET limit_amount=excluded.limit_amount',args:[w.id,thisMonth(),cat,parsed.amount]});
   await send(chat_id,'🎯 '+cat+' uchun limit: '+F.money(parsed.amount));return;
  }
- if(command==='/qarzlar'||command==='/qarz'||command==='/qarz_tolash'||/qarz\s+oldim/i.test(text)){
+ const quickDebt=F.parseDebtQuick(text);
+ if(command==='/qarzlar'||command==='/qarz'||command==='/qarz_tolash'||quickDebt){
   try{
    if(command==='/qarzlar'){
     const rows=await Debt.list(db,uid,w.id,thisMonth()),d=F.debtMonth(rows,thisMonth());
@@ -700,11 +701,11 @@ async function handleMessage(update){
    let body,action='debt_create';
    if(command==='/qarz_tolash'){const [,id,amount]=text.split(/\s+/);body={debt_id:id,amount:Number(amount)};action='debt_payment';}
    else if(command==='/qarz'){const [name,amount,months]=text.replace(/^\/qarz(?:@\w+)?\s*/i,'').split('|').map(x=>x.trim());body={name,amount:Number(amount),months:months?Number(months):null};}
-   else body=Debt.parse(text);
+   else {if(!quickDebt||quickDebt.invalid)throw Error('Misol: Akamdan 200 ming qarz oldim yoki Akamga 100 ming qarzni qaytardim');body={text};action='debt_quick';}
    if(!body||body.invalid){await send(chat_id,'Misol: Alidan 6 mln qarz oldim yoki /qarz Ali | 6000000 | 12');return;}
    const result=await financeApi.execute(uid,{...body,op_id:'debt:'+uid+':'+update.update_id,workspace_id:w.id,action,month:thisMonth()});
    if(result.already)return;
-   await send(chat_id,(action==='debt_create'?'✅ Qarz saqlandi · '+result.months+' oy':'✅ Qarz to‘lovi saqlandi')+'\nQarz amali pul qoldig‘ida hisoblandi. /qarzlar',{reply_markup:{inline_keyboard:[budgetButton()]}});
+   await send(chat_id,((action==='debt_create'||quickDebt?.action==='debt_create')?'✅ Qarz saqlandi · '+result.months+' oy':'✅ Qarz to‘lovi saqlandi'+(result.remaining==null?'':' · Qoldiq: '+F.money(result.remaining)))+'\nQarz amali pul qoldig‘ida hisoblandi. /qarzlar',{reply_markup:{inline_keyboard:[budgetButton()]}});
   }catch(e){await send(chat_id,'⚠️ '+String(e.message).slice(0,180));}return;
  }
  if(command.startsWith('/')){await send(chat_id,'Buyruq topilmadi. /yordam');return;}

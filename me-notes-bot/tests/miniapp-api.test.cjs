@@ -571,3 +571,66 @@ test('Debt cash, allocation, ownership and duplicate operation integration',asyn
  assert.equal(F.debtMonth(future.debts,next).due,800000);
  db.close();
 });
+
+
+test('Quick debt text and corrections share the guarded ledger',async()=>{
+ const {db,api}=await freshDb();
+ const F=require('../../me-notes-sahifalab/finance-core.js'),month=F.today().slice(0,7);
+ let i=0;const run=(action,extra={},uid='111',wid='personal-111')=>api.execute(uid,{op_id:'quick_debt_integration_'+(++i),workspace_id:wid,action,month,...extra});
+ const a=await run('debt_quick',{text:'Akamdan 200 ming qarz oldim'});
+ const b=await run('debt_quick',{text:'Akamdan 550 ming qarz oldim'});
+ const p=await run('debt_quick',{text:'Akamga 300 ming qarzni qaytardim'});
+ assert.equal(p.remaining,450000);
+ let ledger=await api.ledger('111','personal-111',month);
+ assert.equal(ledger.totals.income,0);assert.equal(ledger.totals.expense,0);
+ assert.equal(ledger.debt_cash.received,750000);assert.equal(ledger.debt_cash.paid,300000);
+ assert.equal(ledger.totals.closing_balance,450000);
+ await assert.rejects(()=>run('debt_quick',{text:'Akamga 500 ming qarzni qaytardim'}));
+ const paid=ledger.debts.find(d=>d.paid_month>0);
+ const payment=paid.payments[0];
+ await assert.rejects(()=>run('debt_correct',{target_type:'payment',target_id:payment.id,mode:'edit',amount:payment.amount+750000}));
+ await assert.rejects(()=>run('debt_correct',{target_type:'payment',target_id:payment.id,mode:'delete'},'222','personal-222'));
+ await assert.rejects(()=>run('debt_correct',{target_type:'loan',target_id:paid.id,mode:'delete'}));
+ await assert.rejects(()=>run('debt_correct',{target_type:'loan',target_id:paid.id,mode:'edit',name:'Akam',amount:1}));
+ await run('debt_correct',{target_type:'payment',target_id:payment.id,mode:'edit',amount:payment.amount-10000});
+ ledger=await api.ledger('111','personal-111',month);
+ assert.equal(ledger.debt_cash.paid,290000);
+ await run('debt_correct',{target_type:'payment',target_id:payment.id,mode:'delete'});
+ ledger=await api.ledger('111','personal-111',month);
+ assert.equal(ledger.debt_cash.paid,300000-payment.amount);
+ await run('debt_correct',{target_type:'loan',target_id:paid.id,mode:'edit',name:'Akam',amount:paid.principal+10000});
+ ledger=await api.ledger('111','personal-111',month);
+ assert.equal(ledger.debt_cash.received,760000);
+ await run('debt_correct',{target_type:'loan',target_id:paid.id,mode:'delete'});
+ ledger=await api.ledger('111','personal-111',month);
+ assert.equal(ledger.debts.length,1);
+ assert.equal(ledger.totals.closing_balance,ledger.debt_cash.received-ledger.debt_cash.paid);
+ await assert.rejects(()=>run('debt_correct',{target_type:'loan',target_id:b.debt_id,mode:'delete',month:'2025-01'}));
+ db.close();
+});
+test('Duplicate quick debt request never double counts',async()=>{
+ const {db,api}=await freshDb();
+ const F=require('../../me-notes-sahifalab/finance-core.js'),month=F.today().slice(0,7);
+ const op={op_id:'quick_debt_idempotent_1',workspace_id:'personal-111',action:'debt_quick',month,text:'Jamshiddan 500 ming qarz ollim'};
+ await api.execute('111',op);assert.equal((await api.execute('111',op)).already,true);
+ const ledger=await api.ledger('111','personal-111',month);assert.equal(ledger.debt_cash.received,500000);assert.equal(ledger.debts.length,1);
+ db.close();
+});
+
+test('Legacy repayment conversion changes debt outstanding, not cash twice',async()=>{
+ const {db,api}=await freshDb();
+ const F=require('../../me-notes-sahifalab/finance-core.js'),month=F.today().slice(0,7);
+ const base={workspace_id:'personal-111',month};
+ await api.execute('111',{...base,op_id:'legacy_debt_creation',action:'debt_quick',text:'Akamdan 750 ming qarz oldim'});
+ await api.execute('111',{...base,op_id:'legacy_expense_creation',action:'add',entry:{kind:'expense',amount:200000,date:F.today(),category:'Qarz va majburiyatlar',note:'akamga qarzni qaytardim'}});
+ let ledger=await api.ledger('111','personal-111',month);
+ const id=ledger.transactions[0].id;assert.equal(ledger.totals.closing_balance,550000);
+ const op={...base,op_id:'legacy_conversion_1',action:'debt_convert_expense',transaction_id:id,confirm:true};
+ await api.execute('111',op);
+ ledger=await api.ledger('111','personal-111',month);
+ assert.equal(ledger.totals.closing_balance,550000);assert.equal(ledger.totals.expense,0);
+ assert.equal(ledger.debt_cash.paid,200000);assert.equal(ledger.transactions.length,0);
+ assert.equal((await api.execute('111',op)).already,true);
+ await assert.rejects(()=>api.execute('111',{...op,op_id:'legacy_conversion_2'}));
+ db.close();
+});

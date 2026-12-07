@@ -29,10 +29,18 @@ async function init(db){
  for(const [key,definition] of [['debt_kind',"TEXT NOT NULL DEFAULT 'new'"],['monthly_due','INTEGER'],['due_day','INTEGER'],['term_months','INTEGER']]){
   if(!names.has(key))await db.execute('ALTER TABLE mn_debts ADD COLUMN '+key+' '+definition);
  }
+ // Correction safeguards also run inside the atomic write batch, including concurrent requests.
+ await db.batch([
+  "CREATE TRIGGER IF NOT EXISTS mn_debt_edit_guard BEFORE UPDATE OF principal ON mn_debts WHEN NEW.principal<COALESCE((SELECT SUM(p.amount) FROM mn_debt_payments p WHERE p.debt_id=OLD.id AND p.uid=OLD.uid AND p.workspace_id=OLD.workspace_id),0) BEGIN SELECT RAISE(ABORT,'Qarz summasi to‘langan puldan kichik bo‘lmasin'); END",
+  "CREATE TRIGGER IF NOT EXISTS mn_debt_delete_guard BEFORE DELETE ON mn_debts WHEN EXISTS(SELECT 1 FROM mn_debt_payments p WHERE p.debt_id=OLD.id AND p.uid=OLD.uid AND p.workspace_id=OLD.workspace_id) BEGIN SELECT RAISE(ABORT,'Avval qarz to‘lovlarini bekor qiling'); END",
+  "CREATE TRIGGER IF NOT EXISTS mn_debt_payment_edit_guard BEFORE UPDATE OF amount ON mn_debt_payments WHEN NOT EXISTS(SELECT 1 FROM mn_debts d WHERE d.id=OLD.debt_id AND d.uid=OLD.uid AND d.workspace_id=OLD.workspace_id AND d.principal>=NEW.amount+COALESCE((SELECT SUM(p.amount) FROM mn_debt_payments p WHERE p.debt_id=d.id AND p.uid=d.uid AND p.workspace_id=d.workspace_id AND p.id<>OLD.id),0)) BEGIN SELECT RAISE(ABORT,'To‘lov qarz qoldig‘idan katta'); END"
+ ],'write');
 }
 async function list(db,uid,wid,month){
  const r=await db.execute({sql:"SELECT d.*, COALESCE(SUM(CASE WHEN p.month<? THEN p.amount ELSE 0 END),0) AS paid_before,COALESCE(SUM(CASE WHEN p.month=? THEN p.amount ELSE 0 END),0) AS paid_month FROM mn_debts d LEFT JOIN mn_debt_payments p ON p.debt_id=d.id AND p.uid=d.uid AND p.workspace_id=d.workspace_id WHERE d.uid=? AND d.workspace_id=? AND d.start_month<=? GROUP BY d.id ORDER BY d.start_month,d.id",args:[month,month,uid,wid,month]});
- return r.rows.map(x=>({id:String(x.id),name:String(x.name),principal:Number(x.principal),months:Number(x.term_months||x.months),debt_kind:String(x.debt_kind||'new'),monthly_due:x.monthly_due==null?null:Number(x.monthly_due),due_day:x.due_day==null?null:Number(x.due_day),start_month:String(x.start_month),paid_before:Number(x.paid_before),paid_month:Number(x.paid_month)}));
+ const p=await db.execute({sql:'SELECT id,debt_id,amount FROM mn_debt_payments WHERE uid=? AND workspace_id=? AND month=? ORDER BY rowid',args:[uid,wid,month]});
+ const byDebt=new Map();for(const x of p.rows){const id=String(x.debt_id);if(!byDebt.has(id))byDebt.set(id,[]);byDebt.get(id).push({id:String(x.id),amount:Number(x.amount)});}
+ return r.rows.map(x=>({payments:byDebt.get(String(x.id))||[],id:String(x.id),name:String(x.name),principal:Number(x.principal),months:Number(x.term_months||x.months),debt_kind:String(x.debt_kind||'new'),monthly_due:x.monthly_due==null?null:Number(x.monthly_due),due_day:x.due_day==null?null:Number(x.due_day),start_month:String(x.start_month),paid_before:Number(x.paid_before),paid_month:Number(x.paid_month)}));
 }
 function create(uid,wid,body,month,available){
  const name=String(body.name||'').trim(),principal=Number(body.amount);
@@ -63,4 +71,29 @@ function parse(raw){
  if(!a)return {invalid:true};
  return {name:m[1].trim()||'Shaxsiy qarz',amount:a.amount};
 }
-module.exports={init,list,create,payment,parse};
+async function correction(db,uid,wid,body,month){
+ const id=String(body.target_id||''),type=body.target_type,mode=body.mode;
+ if(!/^[0-9a-f-]{36}$/i.test(id)||!['loan','payment'].includes(type)||!['edit','delete'].includes(mode))throw Error('Qarz amali noto‘g‘ri');
+ const table=type==='loan'?'mn_debts':'mn_debt_payments',date=type==='loan'?'start_month':'month';
+ const q=await db.execute({sql:'SELECT * FROM '+table+' WHERE id=? AND uid=? AND workspace_id=? AND '+date+'=?',args:[id,uid,wid,month]});
+ const old=q.rows[0];if(!old)throw Error('Qarz amali topilmadi yoki boshqa oyga tegishli');
+ if(type==='loan'&&old.debt_kind==='bank')throw Error('Bank kreditining jadvalini bu yerda o‘zgartirib bo‘lmaydi');
+ if(mode==='delete'){
+  if(type==='loan'){
+   const p=await db.execute({sql:'SELECT id FROM mn_debt_payments WHERE debt_id=? AND uid=? AND workspace_id=? LIMIT 1',args:[id,uid,wid]});
+   if(p.rows.length)throw Error('Avval qarz to‘lovlarini bekor qiling');
+  }
+  return {sql:'DELETE FROM '+table+' WHERE id=? AND uid=? AND workspace_id=? AND '+date+'=?',args:[id,uid,wid,month]};
+ }
+ const n=Number(body.amount);if(!Number.isSafeInteger(n)||n<1||n>1e12)throw Error('Summa noto‘g‘ri');
+ if(type==='loan'){
+  const name=String(body.name||'').trim();if(!name||name.length>80)throw Error('Qarz nomi noto‘g‘ri');
+  const p=await db.execute({sql:'SELECT COALESCE(SUM(amount),0) AS total FROM mn_debt_payments WHERE debt_id=? AND uid=? AND workspace_id=?',args:[id,uid,wid]});
+  if(n<Number(p.rows[0].total))throw Error('Qarz summasi to‘langan puldan kichik bo‘lmasin');
+  return {sql:'UPDATE mn_debts SET name=?,principal=? WHERE id=? AND uid=? AND workspace_id=? AND start_month=?',args:[name,n,id,uid,wid,month]};
+ }
+ const p=await db.execute({sql:'SELECT d.principal,COALESCE(SUM(p.amount),0) AS other FROM mn_debts d LEFT JOIN mn_debt_payments p ON p.debt_id=d.id AND p.uid=d.uid AND p.workspace_id=d.workspace_id AND p.id<>? WHERE d.id=? AND d.uid=? AND d.workspace_id=? GROUP BY d.id',args:[id,String(old.debt_id),uid,wid]});
+ if(!p.rows.length||n+Number(p.rows[0].other)>Number(p.rows[0].principal))throw Error('To‘lov qarz qoldig‘idan katta');
+ return {sql:'UPDATE mn_debt_payments SET amount=? WHERE id=? AND uid=? AND workspace_id=? AND month=?',args:[n,id,uid,wid,month]};
+}
+module.exports={init,list,create,payment,parse,correction};

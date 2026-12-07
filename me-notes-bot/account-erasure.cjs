@@ -35,7 +35,7 @@ async function erase(db,uid,body){
  const tables=await db.execute({sql:"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('mn_debts','mn_debt_payments','mn_notice_prefs','mn_notice_drafts','mn_notice_outbox','mn_workspace_allocation','mn_allocation_rules','mn_savings_confirmations','mn_savings_goals','mn_investments','mn_month_opening','mn_coach_ai_usage','mn_ai_consent','mn_ai_groq_consent','mn_ai_voice_usage','mn_ai_voice_requests','mn_pro_trial_codes','mn_pro_promos','mn_pro_promo_requests','mn_pro_checkout','mn_calendar_rules','mn_reminder_prefs','mn_reminder_sent','mn_purchase_wait','mn_strategy_plans')"});
  const available=new Set(tables.rows.map(x=>String(x.name)));
  for(const name of ['mn_calendar_rules','mn_reminder_prefs','mn_reminder_sent','mn_purchase_wait','mn_strategy_plans'])if(available.has(name))steps.unshift({sql:'DELETE FROM '+name+' WHERE uid=?',args:[uid]});
- for(const name of ['mn_debt_payments','mn_debts'])if(available.has(name))steps.unshift({sql:'DELETE FROM '+name+' WHERE uid=?',args:[uid]});
+ for(const name of ['mn_debts','mn_debt_payments'])if(available.has(name))steps.unshift({sql:'DELETE FROM '+name+' WHERE uid=?',args:[uid]});
  for(const name of ['mn_coach_ai_usage','mn_ai_consent','mn_ai_groq_consent','mn_ai_voice_usage','mn_ai_voice_requests','mn_pro_trial_codes','mn_pro_promos','mn_pro_promo_requests'])if(available.has(name))steps.unshift({sql:'DELETE FROM '+name+' WHERE uid=?',args:[uid]});
  // Discard abandoned checkout data, retain paid receipts for refunds/disputes.
  if(available.has('mn_pro_checkout'))steps.unshift({sql:'DELETE FROM mn_pro_checkout WHERE uid=? AND NOT EXISTS(SELECT 1 FROM mn_pro_star_payments p WHERE p.payload=mn_pro_checkout.payload)',args:[uid]});
