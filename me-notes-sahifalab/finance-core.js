@@ -245,6 +245,15 @@ function parseDebtQuick(raw){
  if(!name||name.length>80||!/^[\p{L}][\p{L}\p{M} .'-]*$/u.test(name)||!a)return {invalid:true};
  return {action:receive?'debt_create':'debt_payment',name,amount:a.amount};
 }
+// Recognize old ordinary expense notes without guessing who received the money.
+function debtFromExpense(note,amount){
+ if(!Number.isSafeInteger(amount)||amount<1)return null;
+ const s=String(note||'').trim().replace(/[‘’ʻʼ]/g,"'");
+ const m=s.match(/^(.+?)\s+qarz(?:ni)?\s+(qaytardim|to'ladim|toladim|yopdim)$/i);
+ if(!m)return null;
+ const parsed=parseDebtQuick(m[1]+' '+amount+' qarz '+m[2]);
+ return parsed&&!parsed.invalid&&parsed.action==='debt_payment'?parsed:null;
+}
 function debtNameMatches(name,stored){
  const key=x=>String(x).trim().toLowerCase().replace(/[‘’ʻʼ]/g,"'").replace(/\s+/g,' ');
  const a=key(name),b=key(stored);
@@ -543,5 +552,5 @@ function validate(raw){
  return result;
 }
 function csv(w){const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[['Sana','Hisob','Turi','Kategoriya','Summa','Izoh'],...w.transactions.map(t=>[t.date,w.name,t.kind==='income'?'Daromad':'Xarajat',t.category,t.amount,t.note])].map(r=>r.map(quote).join(';')).join('\r\n');}
-return {parseDebtQuick,debtNameMatches,debtPaymentPlan,debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
+return {parseDebtQuick,debtFromExpense,debtNameMatches,debtPaymentPlan,debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
 });
