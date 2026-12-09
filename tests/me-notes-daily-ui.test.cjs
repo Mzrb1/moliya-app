@@ -193,3 +193,23 @@ test('confirmed opening editor moves to collapsed balance details, unconfirmed r
  assert.match(controller,/if\(quickIsCurrent&&opening\?\.has_history&&opening\.confirmed===null&&Number\.isFinite\(snap\.opening_balance\)\)/);
  assert.match(finance,/id="balance-more"[^>]*aria-expanded="false"/);assert.match(finance,/id="balance-details"[^>]*hidden/);
 });
+
+test('Budget debt panel hides fully paid debts in collapsed history, preserves monthly figures',()=>{
+ const src=controller.slice(controller.indexOf('function renderDebtPanel('),controller.indexOf('function renderPlan('));
+ const vm=require('node:vm'), F=require('../me-notes-sahifalab/finance-core.js');
+ const node=(tag,cls='',text='')=>({tag,cls,text,children:[],dataset:{},open:false,append(...nodes){this.children.push(...nodes)}});
+ const draw=vm.runInNewContext(src+'\nrenderDebtPanel',{F,el:node,money:String,key:()=> 'w:2026-12',state:{month:'2026-12',online:false},line:(name,value,description)=>({...node('line','',name),value,description})});
+ const rows=[
+ {id:'a',name:'Active',principal:100,months:2,start_month:'2026-12',paid_before:0,paid_month:20},
+ {id:'b',name:'Paid now',principal:50,months:1,start_month:'2026-12',paid_before:0,paid_month:50},
+ {id:'c',name:'Paid earlier',principal:70,months:1,start_month:'2026-11',paid_before:70,paid_month:0}
+ ];
+ const panel=draw({debts:rows,w:{id:'w'},plan:{qarz:100}});
+ assert.equal(panel.children.filter(x=>x.tag==='line'&&x.text==='Active').length,1);
+ assert.equal(panel.children.filter(x=>x.tag==='line'&&x.text.startsWith('Paid')).length,0);
+ const history=panel.children.find(x=>x.tag==='details');
+ assert.equal(history.open,false);
+ assert.equal(history.children.filter(x=>x.tag==='line').length,2);
+ assert.equal(panel.children.find(x=>x.text==='Bu oy qolgan to‘lov').value,'30');
+ assert.equal(rows[1].paid_month,50);
+});
