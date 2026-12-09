@@ -2,6 +2,7 @@
 const {createHash,randomUUID}=require('node:crypto');
 const F=require('../me-notes-sahifalab/finance-core.js');
 const Debt=require('./debts.cjs');
+const BankImport=require('./bank-import.cjs');
 const {validateInitData}=require('./miniapp-auth.cjs');
 const {closedMonthPermitted,monthOfDay,monthRange}=require('./month-guard.cjs');
 const early=require('./early-access.cjs');
@@ -231,9 +232,11 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
     totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net+debt_cash.received-debt_cash.paid},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,strategy:await strategyPlan(uid,wid,month),allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
  }
  async function execute(uid,body){
-  const opId=body?.op_id,wid=body?.workspace_id,action=body?.action;
+  let opId=body?.op_id;const wid=body?.workspace_id,action=body?.action;
   if(!validId(opId)||typeof wid!=='string'||wid.length>128)throw Error('Amal ID yoki hisob noto‘g‘ri');
-  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment','debt_quick','debt_correct','debt_convert_expense','strategy_save'].includes(action))throw Error('Amal turi noto‘g‘ri');
+  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment','debt_quick','debt_import_bank','debt_correct','debt_convert_expense','strategy_save'].includes(action))throw Error('Amal turi noto‘g‘ri');
+  const bankBatch=action==='debt_import_bank'?BankImport.parseBankImport(body.text,F.today().slice(0,7)):null;
+  if(bankBatch)opId='bank-import:'+createHash('sha256').update(JSON.stringify([uid,wid,BankImport.canonicalBankImport(bankBatch)])).digest('hex');
   const previous=await db.execute({sql:'SELECT uid FROM mn_api_ops WHERE id=?',args:[opId]});
   if(previous.rows.length){
    if(previous.rows[0].uid!==uid)throw forbidden('Amal boshqa foydalanuvchiga tegishli');
@@ -275,6 +278,17 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
    const correction=await Debt.correction(db,uid,wid,body,month);
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]},correction);
    result={corrected:true};
+  }else if(action==='debt_import_bank'){
+   const {month,rows}=bankBatch;
+   await assertMonthWritable(uid,wid,month);
+   steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
+   for(const row of rows){
+    // The guard and all inserts are in the same write batch. A duplicate name in the same starting month aborts the entire import.
+    const rowKey='bank-row:'+createHash('sha256').update(JSON.stringify([uid,wid,month,row.name.toLowerCase()])).digest('hex');
+    steps.push({sql:"INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,CASE WHEN EXISTS(SELECT 1 FROM mn_debts WHERE uid=? AND workspace_id=? AND start_month=? AND lower(trim(name))=lower(?) AND debt_kind='bank') THEN NULL ELSE ? END,?)",args:[rowKey,uid,wid,uid,wid,month,row.name,action,now]});
+    steps.push(Debt.create(uid,wid,row,month,0,{allowUnknownBankDay:true}).statement);
+   }
+   result={count:rows.length,month,total:rows.reduce((sum,r)=>sum+r.amount,0),monthly:rows.reduce((sum,r)=>sum+r.monthly_due,0)};
   }else if(action==='debt_create'||action==='debt_payment'||action==='debt_quick'){
 
    const month=F.today().slice(0,7);if(body.month!==month)throw Error('Qarz amali faqat joriy oyda');
