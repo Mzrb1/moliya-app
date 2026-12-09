@@ -59,3 +59,23 @@ test('Planned expense sources aggregate by wallet, do not invent cash or erase g
  assert.equal(p.groups[0].required,150000);assert.equal(p.groups[0].shortfall,30000);assert.equal(p.unassigned,300000);
  assert.equal(wallets[0].remaining,10000);assert.equal(goals[0].saved,0);
 });
+
+test('Reserve earmarks never exceed available plan, extra expires and confirmed small reserve persists',()=>{
+ const w=[{id:'rozgor',label:'Uy',planned:1000,paid:100,expense:100}];
+ const s={budget80:true,month:'2026-12',essential:600,smallReserves:{rozgor:{monthly:200,saved:50}},extraReserve:{rozgor:500},extraMonth:'2026-12'};
+ let r=F.reserveEarmarks([],s,w,'2026-12')[0];assert.equal(r.small,200);assert.equal(r.extra,200);assert.equal(r.freePlan,0);
+ r=F.reserveEarmarks([],s,w,'2027-01')[0];assert.equal(r.extra,0);assert.equal(r.smallSaved,50);assert.equal(w[0].planned,1000);
+});
+test('Only completed cushion redirects existing reserve; lower confirmed balance restores cushion',()=>{
+ const month='2026-12',w={kind:'personal',categories:F.BASE.personal,budgets:{},transactions:[{kind:'income',amount:7000000,date:month+'-01',category:'Maosh',note:'oylik'}],debts:[]};
+ const strategy={month,budget80:true,mode:'fixed',essential:1000000,emergency:3000000,emergencyMonths:3,reserveDestination:'biznes'};
+ const p=F.salaryAllocation({...w,strategy},month);assert.equal(p.reservePlan.redirected,1400000);assert.equal(p.reservePlan.planned,0);assert.equal(p.buckets.reduce((n,[k])=>n+p[k],0),p.salary);
+ const q=F.salaryAllocation({...w,strategy:{...strategy,emergency:2999999}},month);assert.equal(q.reservePlan.redirected,0);assert.equal(q.reservePlan.planned,1400000);
+});
+test('Mentor checkpoints require actual activity and closed month for month end',()=>{
+ const transactions=[{kind:'income',amount:1000,date:'2026-12-01'},...Array.from({length:15},(_,i)=>({kind:'expense',amount:10,date:'2026-12-'+String(i+1).padStart(2,'0')}))];
+ const ledger={transactions,plan:{rozgor:100,walletUsage:{rozgor:{spent:150}}}};
+ assert.equal(F.mentorCheckpoint({...ledger,transactions:transactions.slice(0,3)},7),null);
+ assert.match(F.mentorCheckpoint(ledger,7),/7 kunlik/);assert.match(F.mentorCheckpoint(ledger,15),/15 kunlik/);
+ assert.equal(F.mentorCheckpoint(ledger,30),null);assert.match(F.mentorCheckpoint({...ledger,closed_at:'2027-01-01'},30),/Oy yakuni/);
+});

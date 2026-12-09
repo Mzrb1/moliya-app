@@ -1,8 +1,8 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
 const F=require('../me-notes-sahifalab/finance-core.js');
-const defaults={payments:false,savings:false,investment:false,debt:false,daily:false,weekly:false,monthly:false,time:'09:00',day:6,debtDay:10};
-const flags=['payments','savings','investment','debt','daily','weekly','monthly'];
+const defaults={payments:false,savings:false,investment:false,debt:false,daily:false,weekly:false,monthly:false,mentor:false,time:'09:00',day:6,debtDay:10};
+const flags=['payments','savings','investment','debt','daily','weekly','monthly','mentor'];
 function clean(raw){const p={...defaults};for(const k of flags)p[k]=raw?.[k]===true;for(const k of ['day','debtDay'])if(Number.isInteger(raw?.[k])&&raw[k]>=1&&raw[k]<=31)p[k]=raw[k];if(typeof raw?.time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(raw.time))p.time=raw.time;return p;}
 function readPrefs(s){try{return clean(JSON.parse(s));}catch{return clean(null);}}
 function clock(now=new Date()){const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));return {day:parts.year+'-'+parts.month+'-'+parts.day,time:parts.hour+':'+parts.minute};}
@@ -48,6 +48,7 @@ function start({db,financeApi,send,url}){
     if(p.daily&&l&&!l.transactions.some(t=>t.date===c.day))lines.push('Bugungi kirim va chiqimlaringizni yozib qo‘ying.');
     if(p.weekly&&weekday===1){const a=shift(c.day,-7),q=await db.execute({sql:"SELECT kind,SUM(amount) AS total FROM mn_transactions WHERE uid=? AND workspace_id=? AND day>=? AND day<? GROUP BY kind",args:[uid,wid,a,c.day]});const t=Object.fromEntries(q.rows.map(x=>[x.kind,Number(x.total)]));lines.push('O‘tgan 7 kun: kirim '+F.money(t.income||0)+', chiqim '+F.money(t.expense||0));}
     if(p.monthly&&d===1){const prev=shift(c.day,-1).slice(0,7),last=await financeApi.ledger(uid,wid,prev),cal=await financeApi.calendar(uid,wid,prev);lines.push('O‘tgan oy: kirim '+F.money(last.totals.income)+', chiqim '+F.money(last.totals.expense)+'. Kalendar bo‘yicha tasdiqlangan to‘lovlar '+cal.rules.filter(x=>x.paid).length+'/'+cal.rules.length+'. Me Mentor’da tahlilni ko‘ring.');}
+    if(p.mentor&&(d===7||d===15||d===1)){const month=d===1?shift(c.day,-1).slice(0,7):m,report=await financeApi.ledger(uid,wid,month),advice=F.mentorCheckpoint(report,d===1?30:d);if(advice)lines.push(advice);}
     if(lines.length)await sendOnce(uid,wid,'daily:'+c.day,'🔔 Me Notes\n\n'+lines.join('\n\n')+'\n\nTasdiqlash va tahrirlash — Mini App ichida.');
    }catch{console.error('Finance reminder check failed');}}
    const purchases=await db.execute({sql:"SELECT p.* FROM mn_purchase_wait p JOIN mn_workspaces w ON w.id=p.workspace_id AND w.uid=p.uid WHERE p.status='pending' AND p.due_ms<=? AND NOT EXISTS(SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=w.id) ORDER BY p.due_ms LIMIT 100",args:[now.getTime()]});

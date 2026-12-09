@@ -71,8 +71,13 @@ function validateStrategy(raw){
  }
  const goalSources=Object.create(null);
  if(raw.goalSources!==undefined){if(!raw.goalSources||typeof raw.goalSources!=='object'||Array.isArray(raw.goalSources)||Object.keys(raw.goalSources).length>20)throw Error('Maqsad hamyonlarini tekshiring');for(const [name,id] of Object.entries(raw.goalSources)){if(!name||name.length>60||typeof id!=='string'||!/^(ehson|kelajak|oyin|rozgor|biznes|custom_[a-z0-9]{1,24})$/.test(id))throw Error('Maqsad hamyoni noto‘g‘ri');goalSources[name]=id;}}
+ const allowed=id=>typeof id==='string'&&/^(ehson|kelajak|oyin|rozgor|biznes|custom_[a-z0-9]{1,24})$/.test(id);
+ const extraReserve=Object.create(null),smallReserves=Object.create(null);
+ for(const [key,out] of [['extraReserve',extraReserve],['smallReserves',smallReserves]]){if(raw[key]===undefined)continue;if(!raw[key]||typeof raw[key]!=='object'||Array.isArray(raw[key])||Object.keys(raw[key]).length>12)throw Error('Zaxira sozlamasi noto‘g‘ri');for(const [id,v] of Object.entries(raw[key])){if(!allowed(id))throw Error('Hamyon noto‘g‘ri');if(key==='extraReserve'){if(!num(v,1e12))throw Error('Qo‘shimcha reja summasi noto‘g‘ri');out[id]=v;}else{if(!v||!num(v.monthly,1e12)||!num(v.saved,1e12))throw Error('Kichik zaxira summasi noto‘g‘ri');out[id]={monthly:v.monthly,saved:v.saved};}}}
+ if(raw.extraMonth!==undefined&&!validMonth(raw.extraMonth))throw Error('Zaxira oyi noto‘g‘ri');
+ if(raw.reserveDestination!==undefined&&raw.reserveDestination!==''&&!allowed(raw.reserveDestination))throw Error('Yostiqcha yo‘nalishi noto‘g‘ri');
  if(raw.budget80===true&&essential<=0)throw Error('Bir oy yashash uchun kerakli pulni kiriting');
- return {mode,months,total,stable,emergency,essential,emergencyMonths,deadlines,...(raw.goalSources!==undefined?{goalSources}:{}),...(typeof raw.budget80==='boolean'?{budget80:raw.budget80}:{})};
+ return {mode,months,total,stable,emergency,essential,emergencyMonths,deadlines,...(raw.extraReserve!==undefined?{extraReserve,extraMonth:raw.extraMonth}:{}),...(raw.smallReserves!==undefined?{smallReserves}:{}),...(raw.reserveDestination!==undefined?{reserveDestination:raw.reserveDestination}:{}),...(raw.goalSources!==undefined?{goalSources}:{}),...(typeof raw.budget80==='boolean'?{budget80:raw.budget80}:{})};
 }
 function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STANDARD_NEW==='1'}){
  const sendCors={'access-control-allow-origin':ORIGIN,'vary':'Origin','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'Content-Type,X-Telegram-Init-Data','access-control-max-age':'600'};
@@ -255,7 +260,13 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
    const month=F.today().slice(0,7);
    if(body.month!==month)throw Error('Moliyaviy rejani joriy oyda saqlang');
    await assertMonthWritable(uid,wid,month);
-   const settings=validateStrategy(body.settings);
+   const prior=await strategyPlan(uid,wid,month);
+   const settings=validateStrategy({...prior,...body.settings});
+   if(settings.extraMonth&&settings.extraMonth>month)throw Error('Qo‘shimcha ajratma faqat joriy oy uchun');
+   const rules=(await allocationRules(uid,wid,month))||F.defaultAllocationRules();
+   const validWallet=id=>rules.buckets.some(b=>b.id===id);
+   if(settings.reserveDestination&&!validWallet(settings.reserveDestination))throw Error('Mavjud hamyonni tanlang');
+   if(settings.reserveDestination!==prior?.reserveDestination&&settings.reserveDestination&&(!settings.essential||settings.emergency<settings.essential*settings.emergencyMonths))throw Error('Avval yostiqcha maqsadini to‘ldiring');
    const goals=await Savings.goals(db,uid,wid);
    if([...Object.keys(settings.deadlines),...Object.keys(settings.goalSources||{})].some(name=>!goals.some(g=>String(g.name)===name)))throw Error('Maqsad ro‘yxatini yangilang');
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});

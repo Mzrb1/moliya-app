@@ -334,7 +334,7 @@ async function flush({refresh=true}={}){
 }
 
 
-const reminderFlags=['payments','savings','investment','debt','daily','weekly','monthly'];
+const reminderFlags=['payments','savings','investment','debt','daily','weekly','monthly','mentor'];
 let reminderBusy=false,reminderGen=0;
 async function loadReminders(){
  const w=current();if(!w||!state.online)return;const generation=++reminderGen;
@@ -532,6 +532,9 @@ function walletCard(data,b,compact=false){
  const box=el('details','line');box.append(el('summary','strong',b.label+' · '+money(b.remaining)+' qoldiq'));
  box.append(line('Oylik reja',money(b.planned)),line(b.savings?'Haqiqatan ajratildi':'To‘landi',money(b.paid)),line('Oylik qoldiq',money(b.remaining)));
  if(b.savings&&b.expense)box.append(line('Alohida xarajat yozuvlari',money(b.expense)));
+ const earmark=F.reserveEarmarks(data.savingsGoals,data.strategy,data.wallets,state.month).find(x=>x.id===b.id);
+ if(earmark){if(earmark.smallTarget||earmark.smallSaved)box.append(line('Kutilmagan xarajatlar · reja',money(earmark.small),'Haqiqiy zaxira: '+money(earmark.smallSaved)));if(earmark.extraTarget)box.append(line('Yostiqchaga qo‘shimcha reja',money(earmark.extra)));box.append(line('Band qilinmagan reja',money(earmark.freePlan)));if(earmark.small<earmark.smallTarget||earmark.extra<earmark.extraTarget)box.append(el('p','notice','Hamyon imkoniyatiga qarab ajratma kamaytirildi.'));}
+ if(!compact&&data.strategy?.budget80&&b.id!=='qarz'&&!data.closedAt&&state.month===F.today().slice(0,7)){const edit=el('details','line');edit.append(el('summary','tiny','Zaxira sozlamalari'));const field=(title,value)=>{const l=el('label','',title),i=el('input');i.type='number';i.min='0';i.step='1';i.value=String(value||0);l.append(i);edit.append(l);return i;};const small=field('Kutilmagan xarajatlar uchun oyiga',data.strategy.smallReserves?.[b.id]?.monthly),saved=field('Kichik zaxirada haqiqatan bor pul',data.strategy.smallReserves?.[b.id]?.saved),extra=field('Bu oy yostiqchaga qo‘shimcha reja',data.strategy.extraMonth===state.month?data.strategy.extraReserve?.[b.id]:0);const save=el('button','btn alt','Saqlash');save.type='button';save.onclick=async()=>{save.disabled=true;try{const values=[small,saved,extra].map(x=>Number(x.value));if([small,saved,extra].some(x=>x.value==='')||!values.every(x=>Number.isSafeInteger(x)&&x>=0))throw Error('Summalarni tekshiring');const s=data.strategy;await directAccountOp('strategy_save',data.w.id,{month:state.month,settings:{...s,smallReserves:{...s.smallReserves,[b.id]:{monthly:values[0],saved:values[1]}},extraMonth:state.month,extraReserve:{...(s.extraMonth===state.month?s.extraReserve:{}),[b.id]:values[2]}}});alertMessage('Zaxira rejasi saqlandi.',true);}catch(e){alertMessage(e.message);save.disabled=false;}};edit.append(el('p','tiny','Reja bankdagi pul emas. Haqiqatan yig‘ilgan mablag‘ni alohida tasdiqlang.'),save);box.append(edit);}
  const bar=el('div','bar'),fill=el('div','bar-fill'+(b.remaining<0?' over':''));fill.style.width=(b.planned>0?Math.max(0,Math.min(100,b.paid/b.planned*100)):0)+'%';bar.append(fill);box.append(bar);
  box.append(line('Oldingi oylar jami',money(prior)),line(b.savings?'Jami tasdiqlangan jamg‘arma':'Jami sarflangan',money(prior+b.paid)));
  if(!compact){
@@ -647,7 +650,7 @@ function renderPlan(data){
   return;
  }
  container.append(el('div','value',money(p.salary)));
- if(p.reservePlan){const r=p.reservePlan;container.append(line('Moliyaviy yostiqcha · bu oy reja',money(r.planned),'Taqsimlanadigan pul: '+money(p.budgetSalary)),line('Haqiqatan yig‘ilgan zaxira',money(r.confirmed),'Maqsad: '+money(r.goal)));if(r.needsReview)container.append(el('p','notice','20% reja imkoniyatingizga moslashtirildi. Hamyonlarni tekshiring.'));if(r.essentialGap)container.append(el('p','notice','Ro‘zg‘orga '+money(r.essentialGap)+' yetishmaydi. Hamyon foizlarini o‘zingiz moslang.'));if(r.incomeGap)container.append(el('p','notice','Zaruriy xarajat va qarzlarga '+money(r.incomeGap)+' yetishmaydi.'));if(r.goal>0&&r.confirmed>=r.goal)container.append(el('p','notice','🎉 Yostiqcha maqsadingizga yetdingiz! Keyingi ajratmalar yo‘nalishini qayta ko‘rib chiqing.'));}
+ if(p.reservePlan){const r=p.reservePlan;container.append(line('Moliyaviy yostiqcha · bu oy reja',money(r.planned),'Taqsimlanadigan pul: '+money(p.budgetSalary)),line('Haqiqatan yig‘ilgan zaxira',money(r.confirmed),'Maqsad: '+money(r.goal)));if(r.needsReview)container.append(el('p','notice','20% reja imkoniyatingizga moslashtirildi. Hamyonlarni tekshiring.'));if(r.essentialGap)container.append(el('p','notice','Ro‘zg‘orga '+money(r.essentialGap)+' yetishmaydi. Hamyon foizlarini o‘zingiz moslang.'));if(r.incomeGap)container.append(el('p','notice','Zaruriy xarajat va qarzlarga '+money(r.incomeGap)+' yetishmaydi.'));if(r.redirected)container.append(line('Yangi yo‘nalish · '+r.destinationLabel,money(r.redirected)));if(r.goal>0&&r.confirmed>=r.goal)container.append(el('p','notice','🎉 Yostiqcha maqsadingizga yetdingiz! Keyingi ajratmalar yo‘nalishini moliyaviy rejada tanlang.'));}
  for(const b of data.wallets)container.append(walletCard(data,b));
  if(maybeSalary.length){const fix=el('button','btn alt',editableSalary?'⚠️ Avans/maoshni kirimga to‘g‘rilash':'⚠️ Avans yoki maosh yozuvini tekshirish');fix.type='button';fix.onclick=()=>{if(!editableSalary){chooseView('records');return;}if(!confirm('«'+editableSalary.note+'» '+money(editableSalary.amount)+' yozuvini daromadga o‘zgartirasizmi? Yangi yozuv qo‘shilmaydi.'))return;try{enqueue({action:'edit',transaction_id:editableSalary.id,entry:{kind:'income',category:data.prefs.categories.income.includes('Maosh')?'Maosh':'Asosiy ish',amount:editableSalary.amount,note:editableSalary.note,date:editableSalary.date}});alertMessage('Kirim to‘g‘rilandi. Taqsimot yangilandi.',true);}catch(e){alertMessage(e.message);}};container.append(fix);}
  if(p.hardShortfall>0)container.append(el('div','notice','⚠️ Qat’iy limitlar uchun '+money(p.hardShortfall)+' yetishmaydi. Qat’iy limitlar avtomatik kamaytirilmaydi.'));
@@ -689,7 +692,7 @@ function futureNavigation(host){
 }
 function renderStrategyPreview(data){
  const saved=data.strategy||{},month=state.month;
- const panel=el('details','line');panel.open=true;panel.append(el('summary','strong','🌱 Moliyaviy poydevor'));
+ const panel=el('details','line');panel.open=true;panel.append(el('summary','strong','🌱 Moliyaviy rejam'));
  const result=el('div'),edit=el('details');edit.append(el('summary','strong','Sozlash / tahrirlash'));
  const input=(type,value,placeholder)=>{const x=el('input');x.type=type;x.value=value??'';x.placeholder=placeholder||'';x.setAttribute('aria-label',placeholder||'Qiymat');return x;};
  const select=(options,value)=>{const x=el('select');for(const [v,l] of options){const o=el('option','',l);o.value=v;x.append(o);}x.value=value;return x;};
@@ -722,6 +725,8 @@ function renderStrategyPreview(data){
  const essential=input('number',saved.essential??0,'Bir oy yashash uchun kerakli pul');essential.min='0';essential.step='1';
  const emergency=input('number',saved.emergency??0,'Zaxirada hozir qancha pul bor?');emergency.min='0';emergency.step='1';
  const emergencyMonths=select([['3','3 oy'],['6','6 oy']],String(saved.emergencyMonths||6));
+ const destination=select([['','Yostiqchani davom ettirish'],...data.wallets.filter(b=>b.id!=='qarz').map(b=>[b.id,b.label])],saved.reserveDestination||'');
+ const destinationRow=label('Yostiqcha to‘lgach ajratma qayerga borsin?',destination);
  const goalInputs=[];
  const goalBox=el('details');goalBox.append(el('summary','strong','Maqsadli jamg‘arma muddatlari'));
  for(const g of data.savingsGoals){
@@ -731,9 +736,10 @@ function renderStrategyPreview(data){
  }
  if(!goalInputs.length)goalBox.append(el('p','tiny','Quyidagi Moliyaviy maqsadlar bo‘limidan maqsad qo‘shing.'));
  function settings(){
-  return {budget80:budget80.value==='on',mode:mode.value,months:Number(months.value),total:Number(total.value),stable:Number(stable.value),emergency:Number(emergency.value),essential:Number(essential.value),emergencyMonths:Number(emergencyMonths.value),goalSources:saved.goalSources||{},deadlines:Object.fromEntries(goalInputs.filter(x=>x.end.value).map(x=>[x.g.name,x.end.value]))};
+  return {reserveDestination:destination.value,budget80:budget80.value==='on',mode:mode.value,months:Number(months.value),total:Number(total.value),stable:Number(stable.value),emergency:Number(emergency.value),essential:Number(essential.value),emergencyMonths:Number(emergencyMonths.value),goalSources:saved.goalSources||{},deadlines:Object.fromEntries(goalInputs.filter(x=>x.end.value).map(x=>[x.g.name,x.end.value]))};
  }
  function refresh(){
+  destinationRow.hidden=!(Number(essential.value)>0&&Number(emergency.value)>=Number(essential.value)*Number(emergencyMonths.value));
   annualBox.hidden=mode.value!=='variable';stable.parentElement&&(stable.parentElement.hidden=mode.value!=='variable');
   result.replaceChildren();
   try{
@@ -780,7 +786,7 @@ function renderStrategyPreview(data){
  }
  const saveBtn=el('button','btn alt','✓ Rejani saqlash');saveBtn.type='button';saveBtn.disabled=month!==currentMonth||!!data.closedAt;
  saveBtn.onclick=async()=>{saveBtn.disabled=true;try{const v=settings();if(v.mode==='variable'&&(!total.value||!v.total))throw Error('Sof daromadni kiriting');if(v.budget80&&!v.essential)throw Error('Bir oy yashash uchun kerakli pulni kiriting');if(v.budget80!==!!saved.budget80&&!confirm('Yangi taqsimot joriy oy va keyingi oylar rejasiga qo‘llanadi. Eski yozuvlar o‘zgarmaydi. Tasdiqlaysizmi?')){saveBtn.disabled=false;return;}await directAccountOp('strategy_save',data.w.id,{month,settings:v});alertMessage('Moliyaviy reja saqlandi.',true);}catch(e){alertMessage(e.message);saveBtn.disabled=false;}};
- edit.append(label('Daromadingizni qanday olasiz?',mode),label('Pulni qanday taqsimlaymiz?',budget80),annualBox,label('Barqaror oylik uchun zaxira',stable),label('Bir oy yashash uchun kerakli pul',essential),label('Necha oylik zaxira yig‘amiz?',emergencyMonths),label('Zaxirada hozir qancha pul bor?',emergency),goalBox,saveBtn);
+ edit.append(label('Daromadingizni qanday olasiz?',mode),label('Pulni qanday taqsimlaymiz?',budget80),annualBox,label('Barqaror oylik uchun zaxira',stable),label('Bir oy yashash uchun kerakli pul',essential),label('Necha oylik zaxira yig‘amiz?',emergencyMonths),label('Zaxirada hozir qancha pul bor?',emergency),destinationRow,goalBox,saveBtn);
  for(const x of [months,total,stable,essential,emergency,emergencyMonths]){x.oninput=refresh;x.onchange=refresh;}
  mode.onchange=refresh;
  mode.oninput=mode.onchange;
