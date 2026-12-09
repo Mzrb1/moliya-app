@@ -23,7 +23,7 @@ details.card>summary{cursor:pointer;font-weight:750;list-style:revert}.check-inl
 .account-tools{border-top:1px solid var(--stroke);margin-top:10px;padding-top:7px}
 .account-tools>summary{font-size:12px;color:#44617e;cursor:pointer;font-weight:700;list-style:none}
 .account-tools>summary::after{content:" ▾"}.account-tools[open]>summary::after{content:" ▴"}
-.balance-card{padding:14px 15px}.balance-card .metrics{gap:8px;margin-top:10px}.balance-card .metric{padding:9px 10px}.balance-card .metric .number{font-size:16px}
+.balance-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.balance-heading #balance-more{flex:none;min-width:44px;min-height:44px;border:0;border-radius:10px;background:transparent;color:inherit;font-size:26px;line-height:1;cursor:pointer}.balance-heading #balance-more:focus-visible{outline:2px solid currentColor}.balance-details[hidden]{display:none!important}.balance-details{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.25)}.balance-source-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:5px 0}.balance-source-row strong{white-space:nowrap;font-size:13px}.balance-source-row .balance-positive{color:#d5ffe6}.balance-source-row .balance-negative{color:#ffe0da}.balance-source-row .balance-borrowed{color:#ffe0a6}.balance-opening-editor{margin-top:12px}.balance-opening-editor input{color:var(--text);background:var(--card,#fff);width:100%;margin:6px 0}.balance-opening-editor .btn{width:100%}.balance-card{padding:14px 15px}.balance-card .metrics{gap:8px;margin-top:10px}.balance-card .metric{padding:9px 10px}.balance-card .metric .number{font-size:16px}
 .entry-card{padding:14px 15px}.entry-card h2{margin-bottom:9px}
 .entry-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 11px}
 .entry-mode{min-height:43px;border:1px solid #dce5f2;border-radius:11px;background:#f3f6fb;color:#426079;font-weight:800}
@@ -182,8 +182,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <section class="card account-card"><div class="field-grid"><div><label for="workspace">Hisob</label><select id="workspace"></select></div><div><label for="month">Oy</label><input id="month" type="month"/></div></div></section>
 <section id="view-home">
 <div class="card balance-card">
- <span class="tiny">Hisobiy balans · Bu bankdagi haqiqiy qoldiq emas</span><div class="value" id="net">—</div>
+ <div class="balance-heading"><span class="tiny">Hisobiy qoldiq · Bu bankdagi haqiqiy qoldiq emas</span><button type="button" id="balance-more" aria-label="Qoldiq tafsilotlari" aria-controls="balance-details" aria-expanded="false">⋯</button></div><div class="value" id="net">—</div>
  <div class="metrics"><div class="metric"><span class="tiny">Kirim</span><span class="number green" id="income">—</span></div><div class="metric"><span class="tiny">Chiqim</span><span class="number red" id="expense">—</span></div></div>
+ <div id="balance-details" class="balance-details" hidden></div>
 </div>
 <div class="card entry-card">
  <p id="first-entry-hint" class="entry-help hidden">👋 Ishni boshlash uchun <strong>+4 mln oylik</strong> deb yozib saqlang. Keyin 25 ming taksi yozib ko‘ring.</p>
@@ -336,7 +337,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js?v=20261209-free-planning"></script><script src="finance-health.js?v=20261206-modules89"></script><script src="finance-unified.js?v=20261209-free-planning"></script><script>
+<script src="finance-core.js?v=20261209-balance-details"></script><script src="finance-health.js?v=20261206-modules89"></script><script src="finance-unified.js?v=20261209-balance-details"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');
