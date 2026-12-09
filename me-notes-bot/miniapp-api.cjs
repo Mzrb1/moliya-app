@@ -69,8 +69,10 @@ function validateStrategy(raw){
   if(!name||name.length>60||!validMonth(end))throw Error('Maqsad muddati noto‘g‘ri');
   deadlines[name]=end;
  }
+ const goalSources=Object.create(null);
+ if(raw.goalSources!==undefined){if(!raw.goalSources||typeof raw.goalSources!=='object'||Array.isArray(raw.goalSources)||Object.keys(raw.goalSources).length>20)throw Error('Maqsad hamyonlarini tekshiring');for(const [name,id] of Object.entries(raw.goalSources)){if(!name||name.length>60||typeof id!=='string'||!/^(ehson|kelajak|oyin|rozgor|biznes|custom_[a-z0-9]{1,24})$/.test(id))throw Error('Maqsad hamyoni noto‘g‘ri');goalSources[name]=id;}}
  if(raw.budget80===true&&essential<=0)throw Error('Bir oy yashash uchun kerakli pulni kiriting');
- return {mode,months,total,stable,emergency,essential,emergencyMonths,deadlines,...(typeof raw.budget80==='boolean'?{budget80:raw.budget80}:{})};
+ return {mode,months,total,stable,emergency,essential,emergencyMonths,deadlines,...(raw.goalSources!==undefined?{goalSources}:{}),...(typeof raw.budget80==='boolean'?{budget80:raw.budget80}:{})};
 }
 function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STANDARD_NEW==='1'}){
  const sendCors={'access-control-allow-origin':ORIGIN,'vary':'Origin','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'Content-Type,X-Telegram-Init-Data','access-control-max-age':'600'};
@@ -255,7 +257,7 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
    await assertMonthWritable(uid,wid,month);
    const settings=validateStrategy(body.settings);
    const goals=await Savings.goals(db,uid,wid);
-   if(Object.keys(settings.deadlines).some(name=>!goals.some(g=>String(g.name)===name)))throw Error('Maqsad ro‘yxatini yangilang');
+   if([...Object.keys(settings.deadlines),...Object.keys(settings.goalSources||{})].some(name=>!goals.some(g=>String(g.name)===name)))throw Error('Maqsad ro‘yxatini yangilang');
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
    steps.push({sql:'INSERT INTO mn_strategy_plans(uid,workspace_id,month,settings) VALUES(?,?,?,?) ON CONFLICT(uid,workspace_id,month) DO UPDATE SET settings=excluded.settings',args:[uid,wid,month,JSON.stringify(settings)]});
    result={strategy:{...settings,month}};
@@ -374,15 +376,17 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
     const list=await Savings.goals(db,uid,wid);
     if(list.length>=20&&!list.some(x=>x.name===g.name))throw Error('20 ta maqsad chegarasi');
     steps.push({sql:'INSERT INTO mn_savings_goals(uid,workspace_id,name,target,saved,update_id) SELECT ?,?,?,?,?,0 WHERE EXISTS(SELECT 1 FROM mn_savings_goals WHERE uid=? AND workspace_id=? AND name=?) OR (SELECT COUNT(*) FROM mn_savings_goals WHERE uid=? AND workspace_id=?)<20 ON CONFLICT(uid,workspace_id,name) DO UPDATE SET target=excluded.target,saved=excluded.saved',args:[uid,wid,g.name,g.target,g.saved,uid,wid,g.name,uid,wid]});
-    if(Object.hasOwn(body.goal,'deadline')){
+    if(Object.hasOwn(body.goal,'deadline')||Object.hasOwn(body.goal,'source')){
      const month=F.today().slice(0,7),deadline=body.goal.deadline;
      await assertMonthWritable(uid,wid,month);
-     if(deadline!==''&&!validMonth(deadline))throw Error('Maqsad muddati noto‘g‘ri');
+     if(deadline!==undefined&&deadline!==''&&!validMonth(deadline))throw Error('Maqsad muddati noto‘g‘ri');
      const prior=await strategyPlan(uid,wid,month);
      const settings=prior||{mode:'fixed',months:12,total:0,stable:0,emergency:0,essential:0,emergencyMonths:6,deadlines:{}};
      const deadlines=Object.assign(Object.create(null),settings.deadlines);
-     if(deadline)deadlines[g.name]=deadline;else delete deadlines[g.name];
-     const validated=validateStrategy({...settings,deadlines});
+     if(deadline!==undefined){if(deadline)deadlines[g.name]=deadline;else delete deadlines[g.name];}
+     const goalSources=Object.assign(Object.create(null),settings.goalSources||{});
+     if(Object.hasOwn(body.goal,'source')){const source=body.goal.source,rules=await allocationRules(uid,wid,month);if(source!==''&&!(rules||F.defaultAllocationRules()).buckets.some(b=>b.id===source))throw Error('Maqsad hamyonini tanlang');if(source)goalSources[g.name]=source;else delete goalSources[g.name];}
+     const validated=validateStrategy({...settings,deadlines,goalSources});
      steps.push({sql:'INSERT INTO mn_strategy_plans(uid,workspace_id,month,settings) VALUES(?,?,?,?) ON CONFLICT(uid,workspace_id,month) DO UPDATE SET settings=excluded.settings',args:[uid,wid,month,JSON.stringify(validated)]});
     }
    }
