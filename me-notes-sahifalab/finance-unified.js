@@ -1475,7 +1475,7 @@ function debtQuickIntent(raw){
  // A standalone debt keyword opens the helper while the sentence is still being typed.
  // Interest and commission are ordinary expenses, not principal repayments.
  const note=F.normalizeKeyword(raw);
- if(/\bqarz(?:ni|im|imni|ini|ga|dan|lar|lari)?\b/.test(note)&&!(/\b(?:foiz|ustama|komissiya)\b/.test(note)))return {invalid:true};
+ if(/\bqarz(?:ni|im|imni|ini|ga|dan|lar|lari)?\b/.test(note)&&!(/\b(?:foiz(?:i|ini|iga|idan|lar|lari|larini)?|ustama(?:si|sini|siga|sidan|lar|lari)?|komissiya(?:si|sini|siga|sidan|lar|lari)?)\b/.test(note)))return {invalid:true};
  return null;
 }
 function showPreview(){

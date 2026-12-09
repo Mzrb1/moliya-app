@@ -157,7 +157,8 @@ test('quick debt helper opens for complete and partial debt input, closes on cle
  check('Akamdan 200 ming qarz oldim',true);assert.match(nodes['quick-debt-message'].textContent,/Akam/);
  check('Akamga 100 ming qaytardim',true);assert.match(nodes['quick-debt-message'].textContent,/Qarz qaytarish/);
  check('',false);check('25 ming taksi',false);assert.match(nodes['quick-preview'].textContent,/Transport/);
- check('qarz foizi 100 ming',false);
+ for(const note of ['qarz foiz 100 ming','qarz foizi 100 ming','qarz foizini 100 ming','qarz ustamasi 100 ming','qarz komissiyasi 100 ming'])check(note,false);
+ check('Akamga 100 ming qarzni qaytardim',true);check('',false);
  assert.match(controller,/function renderDebtPanel\(data,isOpen=false\)/);
  assert.match(controller,/panel\.dataset\.debtPanelKey=key\(\);panel\.open=isOpen/);
  assert.match(controller,/enqueue\(\{action:'debt_quick',month:state\.month,text:raw\}\);\s*\$\('quick-text'\)\.value='';showPreview\(\)/);
