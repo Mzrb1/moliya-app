@@ -176,6 +176,7 @@ async function walletText(uid,w,month){
   msg+='\n\n'+b.label+'\nReja: '+F.money(b.planned)+' · '+(b.savings?'Ajratildi: ':'To‘landi: ')+F.money(b.paid)+'\nQoldiq: '+F.money(b.remaining)+'\nOldingi oylar: '+F.money(prior)+'\nJami '+(b.savings?'tasdiqlangan: ':'sarflangan: ')+F.money(prior+b.paid);
   if(b.savings&&b.expense)msg+='\nAlohida xarajat yozuvlari: '+F.money(b.expense);
  }
+ if(month===thisMonth()){const goals=F.goalWalletPlan(ledger.savings_goals,ledger.strategy,current,month);if(goals.groups.length){msg+='\n\n📅 Rejali xarajatlar (oyiga)';for(const g of goals.groups)msg+='\n'+g.label+': '+F.money(g.required)+(g.shortfall?' · yetishmaydi '+F.money(g.shortfall):'');}if(goals.unassigned)msg+='\nHamyon tanlanmagan: '+F.money(goals.unassigned);}
  return msg+'\n\nJami — tarixiy summa, bank balansi emas. Jamg‘arma: /jamgarma 300000 (shu oyning jami).';
 }
 async function savingsReminder(uid,w,plan){
