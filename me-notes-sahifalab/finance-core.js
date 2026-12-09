@@ -163,6 +163,90 @@ function parseList(raw,workspaceKind){
  return {items,errors};
 }
 
+
+/* Standard 1.0: read-only classification of existing ledger entries.
+ * It never changes amounts, wallet routing, opening balances or savings. */
+const STANDARD=Object.freeze({
+ income:[
+ ['salary','Asosiy ish',['Maosh'],['oylik','avans','maosh','premiya','bonus','ish haqi']],
+ ['side','Qo‘shimcha ish',["Qo'shimcha ish",'Xizmat daromadi'],['kunlik ish','frilans','freelance','buyurtma','xizmat','usta haqi']],
+ ['business','Tadbirkorlik',['Savdo tushumi'],['biznes foydasi','savdo foydasi','savdo tushumi']],
+ ['passive','Passiv daromad',[],['ijara daromadi','dividend','omonat foizi','passiv daromad']],
+ ['social','Ijtimoiy to‘lovlar',[],['pensiya','nafaqa','stipendiya']],
+ ['gift','Beg‘araz tushum',["Sovg'a"],['sovg‘a','hadya','moddiy yordam']],
+ ['other','Boshqa daromad',[],[]]
+ ],
+ expense:[
+ ['food','Oziq-ovqat',['Oziq-ovqat','Bozor'],['non','un','yog‘','guruch','tuxum','go‘sht','sut','meva','sabzavot','shakar','shirinlik','kompot','konserva','makaron','qatiq','choy','kofe']],
+ ['home','Uy-joy va kommunal',['Kommunal','Ijara'],['uy ijarasi','kommunal','elektr','svet','gaz','suv','isitish','chiqindi','uy ta’miri','ko‘mir','o‘tin']],
+ ['household','Uy-ro‘zg‘or buyumlari',["Uy-ro'zg'or"],['kir kukuni','kir yuvish','idish','mebel','muzlatkich','sovutkich','changyutgich','konditsioner','kir mashina','tozalash vositasi']],
+ ['clothing','Kiyim-kechak',['Kiyim'],['maktab formasi','kiyim','poyabzal','tufli','kurtka','etik','shim','paypoq','ko‘ylak','krossovka']],
+ ['health','Salomatlik',["Sog'liq"],['dori','dorixona','shifokor','stomatolog','tahlil','davolanish','emlash']],
+ ['transport','Transport',['Transport'],['taksi','benzin','yoqilg‘i','avtobus','yo‘lkira','shina','avtoservis','moy almashtirish']],
+ ['tech','Aloqa va texnologiya',[],['internet','telefon tarifi','mobil aloqa','wifi','telefon','smartfon','kompyuter','noutbuk','planshet','sim karta']],
+ ['education','Ta’lim va rivojlanish',["Ta'lim"],['maktab sumkasi','daftar','kitob','bog‘cha','maktab','kontrakt','kurs','repetitor','o‘quv qurollari']],
+ ['care','Shaxsiy parvarish',[],['sartarosh','shampun','atir','kosmetika','taglik','pampers','tish pastasi','dezodorant','gigiyena']],
+ ['leisure','Dam olish va ko‘ngilochar',['Dam olish'],['kafe','restoran','kino','sayohat','gashtak','o‘yinchoq','o‘yin','piknik','choyxona']],
+ ['occasion','Sovg‘a va marosimlar',["Sovg'a","Tug'ilgan kun"],['tug‘ilgan kun','sovg‘a','hadya','to‘y','marosim','bayram sovg‘asi']],
+ ['charity','Ehson va yordam',['Ehson'],['ehson','sadaqa','zakot','xayriya']],
+ ['financial','Moliyaviy va rasmiy xarajatlar',['Qarz va majburiyatlar'],['bank komissiyasi','kredit foizi','sug‘urta','soliq','jarima','hujjat']],
+ ['other','Boshqa xarajatlar',[],[]]
+ ]
+});
+function standardMatch(kind,note){
+ const matches=[];
+ for(const [id,label,legacy,words] of STANDARD[kind]||[]){
+  for(const word of words)if(keywordMatches(note,word))matches.push({id,label,legacy,score:normalizeKeyword(word).split(' ').length});
+ }
+ if(!matches.length)return null;
+ // Explicit gift/charity intent wins over the item purchased; specific phrases win over single words.
+ const priority={charity:4,occasion:3,clothing:2,education:1};
+ matches.sort((a,b)=>(Number(['charity','occasion'].includes(b.id))-Number(['charity','occasion'].includes(a.id)))||b.score-a.score||(priority[b.id]||0)-(priority[a.id]||0));
+ const best=matches[0],second=matches.find(m=>m.id!==best.id);
+ if(second&&best.score===second.score&&!['charity','occasion'].includes(best.id)&&!(priority[best.id]>priority[second.id]))return null;
+ return best;
+}
+function standardCategory(kind,category,note,workspaceKind='personal'){
+ const rows=STANDARD[kind];if(!rows)throw Error('Operatsiya turi noto‘g‘ri');
+ if(workspaceKind==='business')return {id:'business:'+String(category),label:String(category),uncertain:false};
+ const named=rows.find(r=>normalizeKeyword(r[1])===normalizeKeyword(category)||r[2].some(x=>normalizeKeyword(x)===normalizeKeyword(category)));
+ // Historical ambiguous categories may be refined for reporting only; explicit user category is respected.
+ const ambiguous=kind==='expense'?["Bolalar","Shaxsiy xarid","Kommunal","Oziq-ovqat","Bozor","Uy-ro'zg'or","Boshqa"]:["Boshqa","Oilaviy kirim"];
+ const isBroad=ambiguous.some(x=>normalizeKeyword(x)===normalizeKeyword(category));
+ if(named&&!isBroad)return {id:named[0],label:named[1],uncertain:false};
+ const match=isBroad?standardMatch(kind,note):null;
+ if(match)return {id:match.id,label:match.label,uncertain:false};
+ if(named)return {id:named[0],label:named[1],uncertain:isBroad};
+ return {id:'other',label:rows.at(-1)[1],uncertain:true};
+}
+function standardReport(items,workspaceKind){
+ const result={income:[],expense:[],uncertain:0,excluded:0};
+ const maps={income:new Map(),expense:new Map()};
+ for(const t of items||[]){
+  if(!maps[t.kind]||!Number.isSafeInteger(t.amount)||t.amount<=0)continue;
+  // Investments and explicit debt principal are not consumption; historical mixed debt rows need review.
+  if(t.kind==='expense'&&["Investitsiya","Biznes xarajati"].includes(t.category)&&workspaceKind!=='business'){
+   const id='separate:'+t.category;const old=maps.expense.get(id)||{id,label:t.category+' (alohida)',amount:0};old.amount+=t.amount;maps.expense.set(id,old);continue;
+  }
+  const s=standardCategory(t.kind,t.category,t.note,workspaceKind),old=maps[t.kind].get(s.id)||{id:s.id,label:s.label,amount:0};
+  old.amount+=t.amount;maps[t.kind].set(s.id,old);if(s.uncertain)result.uncertain++;
+ }
+ for(const k of ['income','expense'])result[k]=[...maps[k].values()].sort((a,b)=>b.amount-a.amount);
+ return result;
+}
+function protectionCalc(type,v){
+ if(!Array.isArray(v)||!v.every(n=>Number.isFinite(n)&&n>=0))return null;
+ const [a,b,c,d,e]=v;let value;
+ if(type==='installment'&&v.length===5&&a>0&&Number.isInteger(c)&&c>0){const total=b*c+d+e;value={total,extra:total-a,percent:(total-a)/a*100};}
+ if(type==='cpw'&&v.length===4&&d>0&&Number.isInteger(d)&&c<=a+b)value={perUse:(a+b-c)/d};
+ if(type==='unit'&&v.length===2&&b>0)value={perUnit:a/b};
+ if(type==='goal'&&v.length===3&&Number.isInteger(c)&&c>0)value={monthly:Math.ceil(Math.max(0,a-b)/c)};
+ if(type==='reserve'&&v.length===3&&b>0&&c>0)value={months:a/b,target:b*c,missing:Math.max(0,b*c-a)};
+ if(type==='audit'&&v.length===2&&b>0)value={percent:a/b*100,annualScenario:a*12};
+ if(type==='cash3'&&v.length===2&&a>0)value={target:a*3,missing:Math.max(0,a*3-b),passes:b>=a*3};
+ return value&&Object.values(value).every(x=>typeof x==='boolean'||Number.isFinite(x))?value:null;
+}
+
 function categoryFor(w,kind,note){
  if(!['income','expense'].includes(kind))throw Error('Operatsiya turi noto‘g‘ri');
  const value=normalizeKeyword(note);
@@ -177,6 +261,12 @@ function categoryFor(w,kind,note){
    const category=rule.categories.find(cat=>w.categories[kind].includes(cat));
    if(category)return category;
   }
+ }
+ const standard=standardMatch(kind,note);
+ if(standard){
+  const legacyFallback={care:'Shaxsiy xarid',tech:'Kommunal',financial:'Qarz va majburiyatlar',social:'Oilaviy kirim'};
+  const candidate=[...standard.legacy,legacyFallback[standard.id]].find(cat=>w.categories[kind].includes(cat));
+  if(candidate)return candidate;
  }
  return w.categories[kind].includes('Boshqa')?'Boshqa':w.categories[kind].at(-1);
 }
@@ -578,5 +668,5 @@ function validate(raw){
  return result;
 }
 function csv(w){const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[['Sana','Hisob','Turi','Kategoriya','Summa','Izoh'],...w.transactions.map(t=>[t.date,w.name,t.kind==='income'?'Daromad':'Xarajat',t.category,t.amount,t.note])].map(r=>r.map(quote).join(';')).join('\r\n');}
-return {parseDebtQuick,debtFromExpense,debtNameMatches,debtPaymentPlan,debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
+return {STANDARD,standardCategory,standardReport,protectionCalc,parseDebtQuick,debtFromExpense,debtNameMatches,debtPaymentPlan,debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
 });

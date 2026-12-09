@@ -1109,6 +1109,41 @@ async function loadBalanceTrend(){const host=$('qa-balance-chart'),btn=$('qa-bal
 }
 function bindTrend(){const select=$('qa-trend-period'),btn=$('qa-balance-run');if(!select||!btn)return;select.onchange=()=>refreshTrend(true);btn.onclick=loadBalanceTrend;$('qa-trend-refresh').onclick=async()=>{try{await fetchMonthHistory();refreshTrend(true);}catch(e){alertMessage('Grafik yangilanmadi: '+e.message);}};}
 
+
+function renderStandardProtection(host,data){
+ const panel=el('details','report-more');panel.append(el('summary','strong','Moliyaviy himoya · Standard 1.0'));
+ const report=F.standardReport(data.items,data.w.kind);
+ panel.append(el('p','tiny','Yagona tasnif — faqat hisobot. Asl kategoriya, hamyon, qoldiq va jamg‘arma o‘zgarmaydi.'));
+ for(const k of ['income','expense']){
+  const group=el('details','report-more');group.append(el('summary','',k==='income'?'Standart kirim':'Standart chiqim'));
+  for(const row of report[k])group.append(compactReportRow(row.label,money(row.amount)));
+  if(!report[k].length)group.append(el('p','tiny','Yozuv yo‘q.'));
+  panel.append(group);
+ }
+ if(report.uncertain)panel.append(el('p','tiny',report.uncertain+' ta keng yoki noaniq kategoriya. Asl yozuvni tekshiring.'));
+ const defs=[
+ ['installment','Muddatli to‘lov',['Naqd narx','Oylik to‘lov','Oylar','Boshlang‘ich to‘lov (yo‘q bo‘lsa 0)','Qo‘shimcha komissiya (yo‘q bo‘lsa 0)'],[['total','Jami to‘lov'],['extra','Narx farqi'],['percent','Jami ustama %']]],
+ ['cpw','Bir foydalanish qiymati (CPW)',['Xarid narxi','Parvarish xarajati','Qoldiq sotuv qiymati','Foydalanish soni'],[['perUse','Bir foydalanish']]],
+ ['unit','Qadoq narxini solishtirish',['Narx','Miqdor (ikkala qadoq uchun bir xil kg yoki litr)'],[['perUnit','Birlik narxi']]],
+ ['goal','Rejali xarajat fondi',['Maqsad narxi','Yig‘ilgan pul','Qolgan oylar'],[['monthly','Oyiga yig‘ish']]],
+ ['reserve','IQ qalqoni',['Mavjud likvid zaxira','Zarur oylik xarajat','Maqsad (oy)'],[['months','Zaxira yetadigan oy'],['target','Maqsad'],['missing','Yetishmaydi']]],
+ ['audit','Ortiqcha to‘lov auditi',['Tasdiqlangan ortiqcha to‘lovlar','Shu davr haqiqiy daromadi'],[['percent','Daromadga nisbatan %'],['annualScenario','12 oy takrorlansa (ssenariy)']]],
+ ['cash3','3× xarid qoidasi',['Xarid narxi','Erkin zaxira'],[['target','Shartli zaxira maqsadi'],['missing','Yetishmaydi']]]
+ ];
+ for(const [id,title,labels,outputs] of defs){
+  const detail=el('details','report-more');detail.append(el('summary','',title));
+  const inputs=labels.map(label=>{const wrap=el('label','tiny',label),input=el('input');input.type='number';input.min='0';input.step='any';input.setAttribute('aria-label',label);wrap.append(input);detail.append(wrap);return input;});
+  const result=el('div','line');result.textContent='Qiymatlarni kiriting.';
+  function refresh(){result.replaceChildren();if(inputs.some(i=>i.value.trim()==='')){result.textContent='Barcha qiymatlarni kiriting; noma’lum qiymat 0 emas.';return;}
+   const out=F.protectionCalc(id,inputs.map(i=>Number(i.value)));if(!out){result.textContent='Qiymatlarni tekshiring.';return;}
+   for(const [key,label] of outputs)result.append(compactReportRow(label,['percent','months'].includes(key)?out[key].toFixed(2):money(out[key])));
+  }
+  inputs.forEach(i=>i.oninput=refresh);detail.append(result);panel.append(detail);
+ }
+ panel.append(el('p','tiny','72 soat qoidasi: shoshilinch bo‘lmagan xaridni 3 kun o‘ylab ko‘ring. Kalkulyator natijalari reja, real pul o‘tkazmasi emas. Auditga faqat tasdiqlangan ustama va jarimalarni kiriting.'));
+ host.append(panel);
+}
+
 function renderReport(data){
  refreshTrend();
  const coachHost=$('coach-result'),coachKey=key();if(coachHost&&coachHost.dataset.coachKey!==coachKey){coachRequest++;coachHost.dataset.coachKey=coachKey;coachHost.replaceChildren();if($('coach-panel')?.open)openCoach();}
@@ -1137,6 +1172,7 @@ function renderReport(data){
   for(const [category,value] of entries)more.append(compactReportRow(category,money(value)+' · '+(value/data.summary.expense*100).toFixed(1)+'%'));
   host.append(more);
  }
+ if(cached())renderStandardProtection(host,data);
  initMonthCompare();
  $('report-sync').textContent=state.queue.length?
   state.queue.length+' ta operatsiya hali telefon navbatida. Sinxronlangandan keyin chat hisobotiga ham tushadi.':

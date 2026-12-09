@@ -49,6 +49,8 @@ jobs:
         run: node --test me-notes-bot/tests/lifecycle.test.cjs
       - name: Private admin security, user names, lifetime grants and erasure tests
         run: node --test me-notes-bot/tests/admin-access.test.cjs
+      - name: Standard 1.0 and financial protection regression
+        run: node --test tests/me-notes-standard.test.cjs me-notes-bot/month-rollover.test.cjs me-notes-bot/allocation-regression.test.cjs me-notes-bot/savings-tracker.test.cjs
       - name: Existing finance and Telegram list regression
         run: node --test tests/finance-core.test.cjs tests/me-notes-list.test.cjs
       - name: Sahifalab diary separation regression
