@@ -671,3 +671,25 @@ test('goal deadline and savings are atomically retained across months, purchase 
  const p=(await R.read(db,'111',w)).purchases;assert.equal(p.length,2);assert.ok(Math.abs(p.find(x=>x.name==='Telefon').due_ms-start-72*3600000)<10000);assert.ok(Math.abs(p.find(x=>x.name==='Old client').due_ms-start-24*3600000)<10000);await assert.rejects(()=>R.write(db,'111',w,{action:'purchase',name:'Invalid',amount:100000,hours:10}));
  }finally{db.close();}
 });
+
+test('Bulk bank import is atomic, future-dated, cash-neutral, owned and replay-safe',async()=>{
+ const {db,api}=await freshDb();
+ try{
+  const current=require('../../me-notes-sahifalab/finance-core.js').today().slice(0,7);
+  const [y,m]=current.split('-').map(Number),next=(m===12?y+1:y)+'-'+String(m===12?1:m+1).padStart(2,'0');
+  const wid='personal-111',op={op_id:'bank_import_test_001',workspace_id:wid,action:'debt_import_bank'};
+  const header='/kreditlar '+next+' TASDIQ\n';
+  const body={...op,text:header+'Bank A | 120000 | 40000 | 3\nBank B | 50000 | 25000 | 2 | 15'};
+  await assert.rejects(()=>api.execute('222',body));
+  await assert.rejects(()=>api.execute('111',{...body,text:body.text+'\nInvalid | 1 | 0 | 2'}));
+  assert.equal((await db.execute('SELECT COUNT(*) AS n FROM mn_debts')).rows[0].n,0);
+  assert.deepEqual(await api.execute('111',body),{count:2,month:next,total:170000,monthly:65000});
+  assert.equal((await api.execute('111',{...op,op_id:'bank_import_test_002',text:header+'Bank B|50000|25000|2|15\nbank a|120000|40000|3'})).already,true);
+  await assert.rejects(()=>api.execute('111',{...op,text:header+'Bank C | 40000 | 20000 | 2\nBank A | 180000 | 60000 | 3'}));
+  assert.equal((await db.execute('SELECT COUNT(*) AS n FROM mn_debts')).rows[0].n,2);
+  const before=await api.ledger('111',wid,current),after=await api.ledger('111',wid,next);
+  assert.equal(before.debts.length,0);assert.equal(after.debts.length,2);
+  assert.equal(after.debt_cash.received,0);assert.equal(after.totals.income,0);assert.equal(after.totals.closing_balance,0);
+  assert.equal(after.debts.reduce((s,d)=>s+d.monthly_due,0),65000);
+ }finally{db.close();}
+});
