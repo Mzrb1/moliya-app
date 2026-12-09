@@ -223,12 +223,13 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
   const prefs=await preferences(w);
   const [allocation_enabled,allocation_rules,savings_confirmed,goalRows,investmentRows]=await Promise.all([allocationEnabled(uid,w),allocationRules(uid,wid,month),Savings.read(db,uid,wid,month),Savings.goals(db,uid,wid),Savings.investments(db,uid,wid)]);
   const debts=await Debt.list(db,uid,wid,month);
+  const upcoming_debts=month===F.today().slice(0,7)?await Debt.upcoming(db,uid,wid,month):[];
   const shadow={kind:w.kind,allocation_enabled,allocation_rules,categories:prefs.categories,keywords:prefs.keywords,budgets:{[month]:budgets},transactions,debts};
   const summary=F.summary(shadow,month),debt_cash=F.debtCash(debts,month);
   const closedAt=await closed(uid,wid,month);
   const plan=F.salaryAllocation(shadow,month);
   const wallet_history=await walletHistory(uid,wid,month);
-  return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,debts,debt_cash,more:false,opening_confirmation:{has_history:!!Number(prior.rows[0].has_history),confirmed:prior.rows[0].confirmed===null?null:Number(prior.rows[0].confirmed)},
+  return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,debts,upcoming_debts,debt_cash,more:false,opening_confirmation:{has_history:!!Number(prior.rows[0].has_history),confirmed:prior.rows[0].confirmed===null?null:Number(prior.rows[0].confirmed)},
     totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net+debt_cash.received-debt_cash.paid},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,strategy:await strategyPlan(uid,wid,month),allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
  }
  async function execute(uid,body){

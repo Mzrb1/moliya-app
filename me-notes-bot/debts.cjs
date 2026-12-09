@@ -42,6 +42,10 @@ async function list(db,uid,wid,month){
  const byDebt=new Map();for(const x of p.rows){const id=String(x.debt_id);if(!byDebt.has(id))byDebt.set(id,[]);byDebt.get(id).push({id:String(x.id),amount:Number(x.amount)});}
  return r.rows.map(x=>({payments:byDebt.get(String(x.id))||[],id:String(x.id),name:String(x.name),principal:Number(x.principal),months:Number(x.term_months||x.months),debt_kind:String(x.debt_kind||'new'),monthly_due:x.monthly_due==null?null:Number(x.monthly_due),due_day:x.due_day==null?null:Number(x.due_day),start_month:String(x.start_month),paid_before:Number(x.paid_before),paid_month:Number(x.paid_month)}));
 }
+async function upcoming(db,uid,wid,month){
+ const q=await db.execute({sql:"SELECT id,name,principal,monthly_due,months,term_months,start_month,due_day FROM mn_debts WHERE uid=? AND workspace_id=? AND debt_kind='bank' AND start_month>? ORDER BY start_month,id",args:[uid,wid,month]});
+ return q.rows.map(x=>({id:String(x.id),name:String(x.name),principal:Number(x.principal),monthly_due:Number(x.monthly_due),months:Number(x.term_months||x.months),start_month:String(x.start_month),due_day:x.due_day==null?null:Number(x.due_day),debt_kind:'bank'}));
+}
 function create(uid,wid,body,month,available,{allowUnknownBankDay=false}={}){
  const name=String(body.name||'').trim(),principal=Number(body.amount);
  if(!name||name.length>80||!Number.isSafeInteger(principal)||principal<1||principal>1e12)throw Error('Qarz nomi yoki summasi noto‘g‘ri');
@@ -96,4 +100,4 @@ async function correction(db,uid,wid,body,month){
  if(!p.rows.length||n+Number(p.rows[0].other)>Number(p.rows[0].principal))throw Error('To‘lov qarz qoldig‘idan katta');
  return {sql:'UPDATE mn_debt_payments SET amount=? WHERE id=? AND uid=? AND workspace_id=? AND month=?',args:[n,id,uid,wid,month]};
 }
-module.exports={init,list,create,payment,parse,correction};
+module.exports={init,list,upcoming,create,payment,parse,correction};

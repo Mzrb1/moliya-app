@@ -24,3 +24,12 @@ test('bank entries do not add cash; future start and due schedule',()=>{
  assert.equal(F.debtMonth(rows,'2027-01').due,65000);
  assert.equal(F.debtMonth(rows.map((r,i)=>({...r,paid_before:i?50000:80000})),'2027-03').due,40000);
 });
+
+test('Simple bank text, explicit remainder and headerless safety',()=>{
+ const b=F.bankImportDraft('Kreditlar keyingi oy\nBank A: 250 000 x 6\nBank B | 130000 | 70000 | 2','2026-12');
+ assert.equal(b.month,'2027-01');assert.equal(b.total,1630000);assert.equal(b.monthly,320000);
+ assert.equal(parseBankImport(b.text,'2026-12').rows.length,2);
+ assert.throws(()=>F.bankImportDraft('Bank A | 120000 | 40000 | 3','2026-12'));
+ assert.throws(()=>F.bankImportDraft('Kreditlar keyingi oy\nBank A: 0 x 4','2026-12'));
+ assert.equal(F.bankImportDraft('25000 taksi','2026-12'),null);
+});

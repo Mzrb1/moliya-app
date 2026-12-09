@@ -431,12 +431,14 @@ async function handleMessage(update){
  if(m.voice){await send(chat_id,'Ovozli yozuv hozircha mavjud emas. Har qatorda bittadan matn yozing, masalan: 25 ming taksi.');return;}
  if(typeof m.text!=='string')return;
  const text=m.text.trim(),command=text.split(/\s+/)[0].replace(/@[\w]+$/,'').toLowerCase();
- if(command==='/kreditlar'){
+ if(/^\/?kreditlar?\b/i.test(text)||text.split(/\r?\n/).some(l=>(l.match(/\|/g)||[]).length>=2)&&!command.startsWith('/')){
   if(!w)return;
   try{
-   const r=await financeApi.execute(uid,{action:'debt_import_bank',workspace_id:w.id,op_id:'bank-msg:'+uid+':'+update.update_id,text});
+   const draft=F.bankImportDraft(text,thisMonth());
+   if(!draft?.confirmed){await send(chat_id,'Kreditlarni saqlash uchun birinchi qatorga TASDIQ qo‘shing. Masalan: Kreditlar keyingi oy TASDIQ\nBank A: 250000 x 6\nJami qoldiq oylik × oy hisoblanadi; farq bo‘lsa nom | qoldiq | oylik | oy shaklini ishlating.');return;}
+   const r=await financeApi.execute(uid,{action:'debt_import_bank',workspace_id:w.id,op_id:'bank-msg:'+uid+':'+update.update_id,text:draft.text});
    if(r.already){await send(chat_id,'Bu kreditlar ro‘yxati avval saqlangan. Takroran yozilmadi.');return;}
-   await send(chat_id,'✅ '+r.count+' ta bank krediti saqlandi.\nHisob: '+w.name+'\nBoshlanish: '+r.month+'\nJami qoldiq: '+F.money(r.total)+'\nBirinchi oy to‘lovi: '+F.money(r.monthly)+'\nPul qoldig‘i va daromad o‘zgarmadi. Kreditlar boshlanish oyida ko‘rinadi. To‘lov kuni yozilmagan bo‘lsa, eslatma umumiy sozlamaga bog‘liq.');
+   await send(chat_id,'✅ '+r.count+' ta bank krediti saqlandi.\nHisob: '+w.name+'\nBoshlanish: '+r.month+'\nJami qoldiq: '+F.money(r.total)+'\nBirinchi oy to‘lovi: '+F.money(r.monthly)+'\nPul qoldig‘i va daromad o‘zgarmadi. Kreditlar Qarzdorlik bo‘limida darhol ko‘rinadi. To‘lov kuni yozilmagan bo‘lsa, eslatma umumiy sozlamaga bog‘liq.');
   }catch(e){await send(chat_id,'⚠️ Kreditlar saqlanmadi. '+(/UNIQUE|NOT NULL|constraint/i.test(String(e.message))?'Takroriy kredit nomi yoki yozuv. Ro‘yxatni tekshiring.':String(e.message).slice(0,220)));}
   return;
  }
@@ -708,8 +710,8 @@ async function handleMessage(update){
  if(command==='/qarzlar'||command==='/qarz'||command==='/qarz_tolash'||quickDebt){
   try{
    if(command==='/qarzlar'){
-    const rows=await Debt.list(db,uid,w.id,thisMonth()),d=F.debtMonth(rows,thisMonth());
-    await send(chat_id,('💳 Qarzdorlik — '+w.name+'\n'+(d.active.length?d.active.map(x=>x.name+' · '+F.money(x.remaining)+' qoldi · reja '+F.money(x.due)+' · to‘landi '+F.money(x.paid)+'\nID: '+x.id).join('\n\n'):'Faol qarz yo‘q.')+'\n\n/qarz Ali | 6000000 | 12\n/qarz_tolash ID 500000\nQarz kirimi daromad emas; asosiy qarz to‘lovi oddiy xarajat emas.').slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;
+    const rows=await Debt.list(db,uid,w.id,thisMonth()),d=F.debtMonth(rows,thisMonth()),future=await Debt.upcoming(db,uid,w.id,thisMonth());
+    await send(chat_id,('💳 Qarzdorlik — '+w.name+'\n'+(d.active.length?d.active.map(x=>x.name+' · '+F.money(x.remaining)+' qoldi · reja '+F.money(x.due)+' · to‘landi '+F.money(x.paid)+'\nID: '+x.id).join('\n\n'):'Faol qarz yo‘q.')+(future.length?'\n\nKelgusi kreditlar:\n'+future.map(x=>x.name+' · '+F.money(x.principal)+' · '+x.start_month+' dan '+F.money(x.monthly_due)+'/oy').join('\n'):'')+'\n\n/qarz Ali | 6000000 | 12\n/qarz_tolash ID 500000\nQarz kirimi daromad emas; asosiy qarz to‘lovi oddiy xarajat emas.').slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;
    }
    let body,action='debt_create';
    if(command==='/qarz_tolash'){const [,id,amount]=text.split(/\s+/);body={debt_id:id,amount:Number(amount)};action='debt_payment';}
