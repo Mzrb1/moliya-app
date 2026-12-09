@@ -146,7 +146,7 @@ async function monthlySalaryPlan(uid,w,range=thisMonth()){
 function salaryText(plan){
  if(!plan)return '';
  const f=F.money,lines=['🎯 Oylik taqsimot · '+plan.month,'Jami kirim: '+f(plan.salary)];
- if(plan.reservePlan){const r=plan.reservePlan;lines.push('🛡 Yostiqcha rejasi: '+f(r.planned),'Taqsimlanadigan pul: '+f(plan.budgetSalary));if(r.needsReview)lines.push('⚠️ Zaxira rejasi moslashtirildi.');if(r.essentialGap)lines.push('⚠️ Ro‘zg‘orga yetishmaydi: '+f(r.essentialGap));if(r.incomeGap)lines.push('⚠️ Majburiy xarajatlarga yetishmaydi: '+f(r.incomeGap));}
+ if(plan.reservePlan){const r=plan.reservePlan;lines.push('🛡 Yostiqcha rejasi: '+f(r.planned),'Taqsimlanadigan pul: '+f(plan.budgetSalary));if(r.redirected)lines.push('Yangi yo‘nalish: '+r.destinationLabel+' '+f(r.redirected));if(r.goal>0&&r.confirmed>=r.goal&&!r.destination)lines.push('🎉 Yostiqcha to‘ldi! Moliyaviy rejada yangi yo‘nalishni tanlang.');if(r.needsReview)lines.push('⚠️ Zaxira rejasi moslashtirildi.');if(r.essentialGap)lines.push('⚠️ Ro‘zg‘orga yetishmaydi: '+f(r.essentialGap));if(r.incomeGap)lines.push('⚠️ Majburiy xarajatlarga yetishmaydi: '+f(r.incomeGap));}
  for(const [key,label] of plan.buckets||F.SALARY_BUCKETS)lines.push(label+': '+f(plan[key]));
  if(plan.debt?.shortfall>0)lines.push('⚠️ Qarz uchun yetishmaydi: '+f(plan.debt.shortfall));
  if(plan.hardShortfall>0)lines.push('⚠️ Qat’iy limitga yetishmaydi: '+f(plan.hardShortfall));
