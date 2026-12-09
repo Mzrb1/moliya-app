@@ -16,7 +16,7 @@ function makeSigned(uid=12345,authDate=Math.floor(Date.now()/1000),withSignature
  fields.set('hash',createHmac('sha256',secret).update(payload).digest('hex'));
  return fields.toString();
 }
-async function freshDb(){
+async function freshDb(options={}){
  const db=createClient({url:':memory:'});
  await db.batch([
   'CREATE TABLE mn_users(uid TEXT PRIMARY KEY, active TEXT)',
@@ -28,7 +28,7 @@ async function freshDb(){
   {sql:'INSERT INTO mn_users(uid,active) VALUES(?,?)',args:['222','personal-222']},
   {sql:'INSERT INTO mn_workspaces(id,uid,kind,name,created) VALUES(?,?,?,?,?)',args:['personal-222','222','personal','Begona','2026-11-13']}
  ],'write');
- const api=makeFinanceApi({db,botToken:TOKEN,ensure:async()=>{}});
+ const api=makeFinanceApi({db,botToken:TOKEN,ensure:async()=>{},...options});
  await api.init();
  return {db,api};
 }
@@ -633,4 +633,28 @@ test('Legacy repayment conversion changes debt outstanding, not cash twice',asyn
  assert.equal((await api.execute('111',op)).already,true);
  await assert.rejects(()=>api.execute('111',{...op,op_id:'legacy_conversion_2'}));
  db.close();
+});
+
+test('Standard opt-in workspace and 12-month real ledger preserve old records and opening balances',async()=>{
+ const {db,api}=await freshDb({standardNew:true});
+ try{
+ const old='personal-111';const created=await api.execute('111',{op_id:'standard_create_0001',workspace_id:old,action:'new_workspace',new_kind:'personal',name:'Standard test'});
+ const wid=created.workspace_id;assert.ok(wid.startsWith('s1-'));
+ const initial=await api.ledger('111',wid,'2025-01');assert.equal(initial.category_options.income.length,7);
+ assert.equal(initial.category_options.expense.length,16);
+ const oldLedger=await api.ledger('111',old,'2025-01');assert.ok(oldLedger.category_options.income.includes('Maosh'));assert.ok(!oldLedger.category_options.income.includes('Asosiy ish'));
+ for(let i=1;i<=12;i++){
+  const month='2025-'+String(i).padStart(2,'0'),date=month+'-01';
+  const op={op_id:'standard_income_'+month,workspace_id:wid,action:'add_many',entries:[{kind:'income',amount:5000000,date,note:'avans'},{kind:'expense',amount:1200000,date,note:'bolaga tufli'}]};
+  await api.execute('111',op);await api.execute('111',op);
+  const report=await api.ledger('111',wid,month);
+  assert.equal(report.transactions.length,2);assert.equal(report.totals.income,5000000);assert.equal(report.totals.expense,1200000);
+  assert.equal(report.totals.opening_balance,(i-1)*3800000);assert.equal(report.totals.closing_balance,i*3800000);
+  assert.ok(report.transactions.some(x=>x.category==='Asosiy ish'));assert.ok(report.transactions.some(x=>x.category==='Kiyim-kechak'));
+  assert.equal(report.plan.salary,5000000);
+ }
+ const last=await api.ledger('111',wid,'2025-12');assert.equal(last.totals.closing_balance,45600000);
+ const previous=await api.ledger('111',old,'2025-12');assert.equal(previous.totals.income,0);
+ await assert.rejects(()=>api.ledger('222',wid,'2025-12'));
+ }finally{db.close();}
 });

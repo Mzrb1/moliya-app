@@ -89,7 +89,7 @@ function compute(){
  const items=(snapshot.transactions||[]).map(t=>({...t}));
  const budgets={...(snapshot.budgets||{})};
  let allocationEnabled=typeof snapshot.allocation_enabled==='boolean'?snapshot.allocation_enabled:w.kind==='personal';
- const prefs={categories:structuredClone(snapshot.category_options||F.BASE[w.kind]),
+ const prefs={categories:structuredClone(snapshot.category_options||F.baseCategories(w)),
   keywords:structuredClone(snapshot.keywords||{income:{},expense:{}})};
  for(const op of state.queue){
   if(op.workspace_id!==w.id)continue;
@@ -240,7 +240,7 @@ async function fetchLedger(){
  // account/month currently selected when it eventually arrives.
  if(data.workspace?.id!==wid||data.month!==month)throw Error('Serverdan boshqa oy yoki hisob kelgan');
  state.base[wid+'|'+month]={transactions:data.transactions,debts:data.debts||[],budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,wallet_history:data.wallet_history||[],strategy:data.strategy||null,savings_goals:data.savings_goals||[],investments:data.investments||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,opening_confirmation:data.opening_confirmation||null,
-  category_options:data.category_options||F.BASE[workspace.kind],
+  category_options:data.category_options||F.baseCategories(workspace),
   keywords:data.keywords||{income:{},expense:{}}};
  save();
 }
@@ -539,9 +539,13 @@ function walletCard(data,b,compact=false){
  }
  return box;
 }
-function renderDebtPanel(data){
+function closeDebtPanel(wid){
+ if(state.active!==wid)return;
+ const panel=$('debt-panel').querySelector('details');if(panel)panel.open=false;
+}
+function renderDebtPanel(data,isOpen=false){
  const d=F.debtMonth(data.debts,state.month),panel=el('details','card');
- panel.open=d.active.length>0;
+ panel.dataset.debtPanelKey=key();panel.open=isOpen;
  panel.append(el('summary','strong',d.active.length?'💳 Qarzdorlik · '+money(d.active.reduce((s,x)=>s+x.remaining,0))+' qoldi':'＋ Qarz oldim'));
  panel.append(el('p','tiny','Qarz daromad emas. Mavjud qarz balansga qo‘shilmaydi. Bank krediti uchun qolgan jami to‘lovni bank jadvalidan kiriting.'));
  const writable=state.online&&!data.closedAt&&state.month===F.today().slice(0,7);
@@ -560,20 +564,21 @@ function renderDebtPanel(data){
   const v=prompt('Har oy to‘lov kuni (1–31; ixtiyoriy qarzlarda bo‘sh qoldirish mumkin)',kind==='bank'?'10':'');if(v===null)return;
   const day=v.trim()===''?null:Number(v);if((kind==='bank'&&day===null)||(day!==null&&(!Number.isInteger(day)||day<1||day>31))){alertMessage('To‘lov kuni noto‘g‘ri');return;}
   if(!confirm(kind==='new'?'Yangi qarz: balansga '+money(n)+' qo‘shiladi. Saqlaysizmi?':'Mavjud majburiyat: balansga pul qo‘shilmaydi. Joriy oydan reja boshlanadi. Saqlaysizmi?'))return;
-  add.disabled=true;try{await directAccountOp('debt_create',data.w.id,{month:state.month,name,amount:n,months:term,debt_kind:kind,monthly_due:monthly,due_day:day});alertMessage('Qarz rejasi saqlandi.',true);}catch(e){alertMessage(e.message);}finally{add.disabled=!writable;}
+  add.disabled=true;try{await directAccountOp('debt_create',data.w.id,{month:state.month,name,amount:n,months:term,debt_kind:kind,monthly_due:monthly,due_day:day});closeDebtPanel(data.w.id);alertMessage('Qarz rejasi saqlandi.',true);}catch(e){alertMessage(e.message);}finally{add.disabled=!writable;}
  };panel.append(add);
  };
  for(const kind of ['new','existing','bank'])addDebt(kind);
  for(const x of d.active){
   panel.append(line(x.name,money(x.remaining),(x.remaining===0?'✓ Yopilgan · ':'')+'Reja: '+money(x.due)+' · to‘landi: '+money(x.paid)+' · qolgan oylik: '+money(x.outstanding)+(x.due_day?' · '+x.due_day+'-kun':'')+' · '+x.months+' oy'));
-  if(x.remaining>0){const pay=el('button','btn alt','To‘lovni qayd etish');pay.type='button';pay.disabled=!writable;pay.onclick=async()=>{const raw=prompt('Haqiqiy to‘lov (so‘m)');if(raw===null)return;const n=Number(raw);if(!Number.isSafeInteger(n)||n<1||n>x.remaining){alertMessage('To‘lov summasi noto‘g‘ri');return;}if(!confirm('To‘lovni qayd etasizmi?'))return;pay.disabled=true;try{await directAccountOp('debt_payment',data.w.id,{month:state.month,debt_id:x.id,amount:n});alertMessage('Qarz to‘lovi qayd etildi.',true);}catch(e){alertMessage(e.message);pay.disabled=false;}};panel.append(pay);}
+  if(x.remaining>0){const pay=el('button','btn alt','To‘lovni qayd etish');pay.type='button';pay.disabled=!writable;pay.onclick=async()=>{const raw=prompt('Haqiqiy to‘lov (so‘m)');if(raw===null)return;const n=Number(raw);if(!Number.isSafeInteger(n)||n<1||n>x.remaining){alertMessage('To‘lov summasi noto‘g‘ri');return;}if(!confirm('To‘lovni qayd etasizmi?'))return;pay.disabled=true;try{await directAccountOp('debt_payment',data.w.id,{month:state.month,debt_id:x.id,amount:n});closeDebtPanel(data.w.id);alertMessage('Qarz to‘lovi qayd etildi.',true);}catch(e){alertMessage(e.message);pay.disabled=false;}};panel.append(pay);}
  }
  panel.append(line('Bu oy qolgan to‘lov',money(d.outstanding)));const gap=Math.max(0,d.outstanding-Math.max(0,(data.plan?.qarz||0)-d.paid));if(gap)panel.append(el('p','notice','⚠️ Oylik rejasidan qoplanmagan: '+money(gap)));
  return panel;
 }
 function renderPlan(data){
  const container=$('allocation');container.replaceChildren();
- $('debt-panel').replaceChildren(renderDebtPanel(data));
+ const debtHost=$('debt-panel'),previousDebt=debtHost.querySelector('details[data-debt-panel-key]');
+ debtHost.replaceChildren(renderDebtPanel(data,Boolean(previousDebt?.dataset.debtPanelKey===key()&&previousDebt.open)));
  $('allocation-controls').replaceChildren();$('future-content').replaceChildren();
  renderAllocationControls($('allocation-controls'),data,$('future-content'));
  const enabled=data.allocationEnabled,btn=$('allocation-toggle');
@@ -608,7 +613,7 @@ function renderPlan(data){
     if(!confirm('«'+editableSalary.note+'» '+money(editableSalary.amount)+' yozuvini «Maosh» kirimiga o‘zgartirasizmi? Eski yozuv tahrirlanadi, yangi pul qo‘shilmaydi.'))return;
     try{
      enqueue({action:'edit',transaction_id:editableSalary.id,
-      entry:{kind:'income',category:'Maosh',amount:editableSalary.amount,note:editableSalary.note,date:editableSalary.date}});
+      entry:{kind:'income',category:data.prefs.categories.income.includes('Maosh')?'Maosh':'Asosiy ish',amount:editableSalary.amount,note:editableSalary.note,date:editableSalary.date}});
      alertMessage('Yozuv «Maosh» kirimiga tahrirlandi. Byudjet taqsimoti yangilanadi.',true);
     }catch(e){alertMessage(e.message);}
    };
@@ -623,7 +628,7 @@ function renderPlan(data){
  }
  container.append(el('div','value',money(p.salary)));
  for(const b of data.wallets)container.append(walletCard(data,b));
- if(maybeSalary.length){const fix=el('button','btn alt',editableSalary?'⚠️ Avans/maoshni kirimga to‘g‘rilash':'⚠️ Avans yoki maosh yozuvini tekshirish');fix.type='button';fix.onclick=()=>{if(!editableSalary){chooseView('records');return;}if(!confirm('«'+editableSalary.note+'» '+money(editableSalary.amount)+' yozuvini daromadga o‘zgartirasizmi? Yangi yozuv qo‘shilmaydi.'))return;try{enqueue({action:'edit',transaction_id:editableSalary.id,entry:{kind:'income',category:'Maosh',amount:editableSalary.amount,note:editableSalary.note,date:editableSalary.date}});alertMessage('Kirim to‘g‘rilandi. Taqsimot yangilandi.',true);}catch(e){alertMessage(e.message);}};container.append(fix);}
+ if(maybeSalary.length){const fix=el('button','btn alt',editableSalary?'⚠️ Avans/maoshni kirimga to‘g‘rilash':'⚠️ Avans yoki maosh yozuvini tekshirish');fix.type='button';fix.onclick=()=>{if(!editableSalary){chooseView('records');return;}if(!confirm('«'+editableSalary.note+'» '+money(editableSalary.amount)+' yozuvini daromadga o‘zgartirasizmi? Yangi yozuv qo‘shilmaydi.'))return;try{enqueue({action:'edit',transaction_id:editableSalary.id,entry:{kind:'income',category:data.prefs.categories.income.includes('Maosh')?'Maosh':'Asosiy ish',amount:editableSalary.amount,note:editableSalary.note,date:editableSalary.date}});alertMessage('Kirim to‘g‘rilandi. Taqsimot yangilandi.',true);}catch(e){alertMessage(e.message);}};container.append(fix);}
  if(p.hardShortfall>0)container.append(el('div','notice','⚠️ Qat’iy limitlar uchun '+money(p.hardShortfall)+' yetishmaydi. Qat’iy limitlar avtomatik kamaytirilmaydi.'));
  if(p.leisureShortfall>0)container.append(el('div','notice','⚠️ Dam olish limitiga '+money(p.leisureShortfall)+' yetishmaydi.'));
 }
@@ -898,7 +903,7 @@ function renderBudgets(data){
  }
 }
 function fillCategory(id,kind,selected,d=compute()){ 
- const list=d?.prefs?.categories?.[kind]||F.BASE[current()?.kind||'personal'][kind]||[];
+ const list=d?.prefs?.categories?.[kind]||F.baseCategories(current()||{kind:'personal'})[kind]||[];
  const select=$(id),value=selected??select.value;
  select.replaceChildren(...list.map(cat=>{const opt=el('option');opt.value=cat;opt.textContent=cat;return opt;}));
  select.value=list.includes(value)?value:(list.includes('Boshqa')?'Boshqa':list[0]||'');
@@ -1109,6 +1114,41 @@ async function loadBalanceTrend(){const host=$('qa-balance-chart'),btn=$('qa-bal
 }
 function bindTrend(){const select=$('qa-trend-period'),btn=$('qa-balance-run');if(!select||!btn)return;select.onchange=()=>refreshTrend(true);btn.onclick=loadBalanceTrend;$('qa-trend-refresh').onclick=async()=>{try{await fetchMonthHistory();refreshTrend(true);}catch(e){alertMessage('Grafik yangilanmadi: '+e.message);}};}
 
+
+function renderStandardProtection(host,data){
+ const panel=el('details','report-more');panel.append(el('summary','strong','Moliyaviy himoya · Standard 1.0'));
+ const report=F.standardReport(data.items,data.w.kind,F.isStandardWorkspace(data.w));
+ panel.append(el('p','tiny','Yagona tasnif — faqat hisobot. Asl kategoriya, hamyon, qoldiq va jamg‘arma o‘zgarmaydi.'));
+ for(const k of ['income','expense']){
+  const group=el('details','report-more');group.append(el('summary','',k==='income'?'Standart kirim':'Standart chiqim'));
+  for(const row of report[k])group.append(compactReportRow(row.label,money(row.amount)));
+  if(!report[k].length)group.append(el('p','tiny','Yozuv yo‘q.'));
+  panel.append(group);
+ }
+ if(report.uncertain)panel.append(el('p','tiny',report.uncertain+' ta keng yoki noaniq kategoriya. Asl yozuvni tekshiring.'));
+ const defs=[
+ ['installment','Muddatli to‘lov',['Naqd narx','Oylik to‘lov','Oylar','Boshlang‘ich to‘lov (yo‘q bo‘lsa 0)','Qo‘shimcha komissiya (yo‘q bo‘lsa 0)'],[['total','Jami to‘lov'],['extra','Narx farqi'],['percent','Jami ustama %']]],
+ ['cpw','Bir foydalanish qiymati (CPW)',['Xarid narxi','Parvarish xarajati','Qoldiq sotuv qiymati','Foydalanish soni'],[['perUse','Bir foydalanish']]],
+ ['unit','Qadoq narxini solishtirish',['Narx','Miqdor (ikkala qadoq uchun bir xil kg yoki litr)'],[['perUnit','Birlik narxi']]],
+ ['goal','Rejali xarajat fondi',['Maqsad narxi','Yig‘ilgan pul','Qolgan oylar'],[['monthly','Oyiga yig‘ish']]],
+ ['reserve','IQ qalqoni',['Mavjud likvid zaxira','Zarur oylik xarajat','Maqsad (oy)'],[['months','Zaxira yetadigan oy'],['target','Maqsad'],['missing','Yetishmaydi']]],
+ ['audit','Ortiqcha to‘lov auditi',['Tasdiqlangan ortiqcha to‘lovlar','Shu davr haqiqiy daromadi'],[['percent','Daromadga nisbatan %'],['annualScenario','12 oy takrorlansa (ssenariy)']]],
+ ['cash3','3× xarid qoidasi',['Xarid narxi','Erkin zaxira'],[['target','Shartli zaxira maqsadi'],['missing','Yetishmaydi']]]
+ ];
+ for(const [id,title,labels,outputs] of defs){
+  const detail=el('details','report-more');detail.append(el('summary','',title));
+  const inputs=labels.map(label=>{const wrap=el('label','tiny',label),input=el('input');input.type='number';input.min='0';input.step='any';input.setAttribute('aria-label',label);wrap.append(input);detail.append(wrap);return input;});
+  const result=el('div','line');result.textContent='Qiymatlarni kiriting.';
+  function refresh(){result.replaceChildren();if(inputs.some(i=>i.value.trim()==='')){result.textContent='Barcha qiymatlarni kiriting; noma’lum qiymat 0 emas.';return;}
+   const out=F.protectionCalc(id,inputs.map(i=>Number(i.value)));if(!out){result.textContent='Qiymatlarni tekshiring.';return;}
+   for(const [key,label] of outputs)result.append(compactReportRow(label,['percent','months'].includes(key)?out[key].toFixed(2):money(out[key])));
+  }
+  inputs.forEach(i=>i.oninput=refresh);detail.append(result);panel.append(detail);
+ }
+ panel.append(el('p','tiny','72 soat qoidasi: shoshilinch bo‘lmagan xaridni 3 kun o‘ylab ko‘ring. Kalkulyator natijalari reja, real pul o‘tkazmasi emas. Auditga faqat tasdiqlangan ustama va jarimalarni kiriting.'));
+ host.append(panel);
+}
+
 function renderReport(data){
  refreshTrend();
  const coachHost=$('coach-result'),coachKey=key();if(coachHost&&coachHost.dataset.coachKey!==coachKey){coachRequest++;coachHost.dataset.coachKey=coachKey;coachHost.replaceChildren();if($('coach-panel')?.open)openCoach();}
@@ -1137,6 +1177,7 @@ function renderReport(data){
   for(const [category,value] of entries)more.append(compactReportRow(category,money(value)+' · '+(value/data.summary.expense*100).toFixed(1)+'%'));
   host.append(more);
  }
+ if(cached())renderStandardProtection(host,data);
  initMonthCompare();
  $('report-sync').textContent=state.queue.length?
   state.queue.length+' ta operatsiya hali telefon navbatida. Sinxronlangandan keyin chat hisobotiga ham tushadi.':
@@ -1148,7 +1189,7 @@ function renderSettings(data){
  if(opts[kind].includes(wanted))sel.value=wanted;
  const selected=sel.value,aliases=data.prefs.keywords[kind]?.[selected]||[];
  const list=$('category-list');list.replaceChildren();
- const customs=opts[kind].filter(x=>!F.BASE[data.w.kind][kind].includes(x));
+ const customs=opts[kind].filter(x=>!F.baseCategories(data.w)[kind].includes(x));
  if(!customs.length)list.append(el('p','tiny','Qo‘shimcha kategoriya hali yaratilmagan.'));
  for(const c of customs){
   const container=line(c,'','Qo‘shimcha kategoriya');
@@ -1418,7 +1459,7 @@ function parseInput(raw){
   if(!one)throw Error('Misol: 25 ming taksi yoki Tushlik 35000');
   items=[one];
  }
- const prefs=compute()?.prefs||{categories:F.BASE[w.kind],keywords:{income:{},expense:{}}};
+ const prefs=compute()?.prefs||{categories:F.baseCategories(w),keywords:{income:{},expense:{}}};
  const lines=String(raw).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(lines.length>1&&/^(?:bugungi\s+)?(?:xarajat(?:lar(?:im)?)?|kirim(?:lar)?|ro['‘ʻ]yxat|royxat)(?:\s+(?:ro['‘ʻ]yxati|royxati))?\s*:?$/i.test(lines[0]))lines.shift();
  return items.map((x,i)=>{
@@ -1428,13 +1469,27 @@ function parseInput(raw){
   return {kind:row.kind,amount:row.amount,date:F.today(),note:row.note,category};
  });
 }
+function debtQuickIntent(raw){
+ const parsed=F.parseDebtQuick(raw);
+ if(parsed)return parsed;
+ // A standalone debt keyword opens the helper while the sentence is still being typed.
+ // Interest and commission are ordinary expenses, not principal repayments.
+ const note=F.normalizeKeyword(raw);
+ if(/\bqarz(?:ni|im|imni|ini|ga|dan|lar|lari)?\b/.test(note)&&!(/\b(?:foiz(?:i|ini|iga|idan|lar|lari|larini)?|ustama(?:si|sini|siga|sidan|lar|lari)?|komissiya(?:si|sini|siga|sidan|lar|lari)?)\b/.test(note)))return {invalid:true};
+ return null;
+}
 function showPreview(){
  const raw=$('quick-text').value;
- const target=$('quick-preview');
+ const target=$('quick-preview'),panel=$('quick-debt-panel'),message=$('quick-debt-message');
+ const debt=debtQuickIntent(raw);
+ panel.hidden=!debt;panel.open=!!debt;message.textContent='';
  if(!raw.trim()){target.textContent='';return;}
  try{
-  const debt=F.parseDebtQuick(raw);
-  if(debt){if(debt.invalid)throw Error('Misol: Akamdan 200 ming qarz oldim yoki Akamga 100 ming qarzni qaytardim');target.textContent='Qarzlar → '+debt.name+' · '+(debt.action==='debt_create'?'+':'−')+money(debt.amount)+' · '+(debt.action==='debt_create'?'Qarz olish':'Qarz qaytarish');return;}
+  if(debt){
+   target.textContent='';
+   message.textContent=debt.invalid?'Misol: Akamdan 200 ming qarz oldim yoki Akamga 100 ming qarzni qaytardim.': 'Qarzlar → '+debt.name+' · '+(debt.action==='debt_create'?'+':'−')+money(debt.amount)+' · '+(debt.action==='debt_create'?'Qarz olish':'Qarz qaytarish');
+   return;
+  }
   const parts=parseInput(raw);
   target.textContent=parts.map(x=>x.category+' '+money(x.amount)).join(' · ');
  }catch(e){target.textContent='Tekshiring: '+e.message;}
@@ -1456,7 +1511,7 @@ function previewSimple(){
  const target=$('simple-preview');
  if(!w||!note||!Number.isSafeInteger(value)||value<1||value>1000000000000){target.textContent='';return;}
  try{
-  const prefs=compute()?.prefs||{categories:F.BASE[w.kind],keywords:{income:{},expense:{}}};
+  const prefs=compute()?.prefs||{categories:F.baseCategories(w),keywords:{income:{},expense:{}}};
   const category=simpleKind==='income'&&w.kind==='personal'&&isSalaryNote(note)&&prefs.categories.income.includes('Maosh')
    ?'Maosh':F.categoryFor({kind:w.kind,categories:prefs.categories,keywords:prefs.keywords},simpleKind,note);
   target.textContent='Kategoriya: '+category+' · '+money(value);
@@ -1528,7 +1583,7 @@ function importLegacy(){
    pieces.push(newOp({action:'import',source_workspace:original.id,source_kind:original.kind,entries:chunk}));
   }
   const oldBudgets=Object.entries(original.budgets||{}).flatMap(([month,items])=>Object.entries(items||{})
-   .filter(([cat,limit])=>F.BASE[dest.kind].expense.includes(cat)&&Number.isSafeInteger(limit)&&limit>0)
+   .filter(([cat,limit])=>F.baseCategories(dest).expense.includes(cat)&&Number.isSafeInteger(limit)&&limit>0)
    .map(([cat,limit])=>({action:'budget',month,category:cat,limit})));
   if(oldBudgets.length&&confirm('Eski hisobdagi '+oldBudgets.length+' ta QAT’IY limit ham ko‘chirilsinmi? Bu yangi hisobdagi shu oy/kategoriya limitini almashtirishi mumkin.')){
    for(const budget of oldBudgets)pieces.push(newOp(budget));
@@ -1638,7 +1693,7 @@ function setup(){
   e.preventDefault();
   try{
    if(state.month!==F.today().slice(0,7))throw Error('Hozir boshqa oy ko‘rinmoqda. Yozuv kiritish uchun joriy oyni tanlang.');
-   const raw=$('quick-text').value, debt=F.parseDebtQuick(raw);
+   const raw=$('quick-text').value, debt=debtQuickIntent(raw);
    if(debt){
     if(debt.invalid)throw Error('Qarz amalini alohida yozing. Misol: Akamga 100 ming qarzni qaytardim');
     if(debt.action==='debt_payment'&&state.online&&!state.queue.length&&cached())F.debtPaymentPlan(cached().debts||[],debt.name,debt.amount);

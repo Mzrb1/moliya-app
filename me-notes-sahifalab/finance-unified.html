@@ -190,7 +190,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <div class="entry-quick"><h2>⚡ Tezkor yozuv</h2><button type="button" id="mn-home-shortcut" class="btn alt hidden">📲 Telefon ekraniga qo‘shish</button><p id="mn-shortcut-status" class="tiny" role="status"></p><p class="tiny quick-helper">Har qatorga bittadan yozing. Summa va kategoriya avtomatik aniqlanadi.</p>
 <form id="quick-form"><textarea id="quick-text" maxlength="3000" placeholder="+4 mln oylik&#10;25 ming taksi&#10;Tushlik 35000" required></textarea>
 <p id="quick-month-hint" class="tiny gap-top hidden"></p>
-<div id="quick-preview" class="tiny gap-top"></div><button id="quick-save" class="btn gap-top" type="submit">Saqlash</button></form>
+<div id="quick-preview" class="tiny gap-top"></div><details id="quick-debt-panel" class="line" hidden><summary class="strong">💳 Qarzdorlik</summary><p id="quick-debt-message" class="tiny" role="status"></p></details><button id="quick-save" class="btn gap-top" type="submit">Saqlash</button></form>
 </div>
 <details id="simple-panel" class="simple-panel"><summary>＋ Alohida summa va izoh bilan kiritish</summary>
  <form id="simple-form">
@@ -336,7 +336,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js?v=20261207-debtverbs"></script><script src="finance-health.js?v=20261206-modules89"></script><script src="finance-unified.js?v=20261207-debtcollapsed"></script><script>
+<script src="finance-core.js?v=20261209-debt-fees"></script><script src="finance-health.js?v=20261206-modules89"></script><script src="finance-unified.js?v=20261209-debt-fees"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');

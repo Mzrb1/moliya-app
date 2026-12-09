@@ -84,7 +84,8 @@ test('Hidden records list is rendered only when the records view is active',()=>
  assert.equal(calls.length,1);
  assert.equal(calls[0][0],'records');
  assert.equal(calls[0][1],data.items);
- assert.match(controller,/if\(state\.views==='records'\)\{displayRows\('records',data\.items,150,data\.closedAt\);appendDebtHistory\(data\);\}/);
+ const render=controller.slice(controller.indexOf('function render(){'),controller.indexOf('function render(){')+25000);
+ assert.match(render,/if\(state\.views==='records'\)\{\s*const previous=\$\('records'\)\.querySelector\('details\[data-records-debt-key\]'\);\s*const isOpen=Boolean\(previous\?\.dataset\.recordsDebtKey===key\(\)&&previous\.open\);\s*displayRows\('records',data\.items,150,data\.closedAt\);appendDebtHistory\(data,isOpen\);\s*\}/);
 });
 
 test('Balance chart includes positive closing balance and never fabricates negative or missing slices',()=>{
@@ -119,17 +120,17 @@ test('Compact home shortcuts and four budget sections preserve core actions',()=
 test('Debt records show only one balance per creditor, with separate history and edit panels',()=>{
  const vm=require('node:vm');
  const src=controller.slice(controller.indexOf('function appendDebtHistory('),controller.indexOf('function walletCard('));
- const node=(tag,cls,text)=>({tag,cls,text,style:{},attrs:{},children:[],setAttribute(k,v){this.attrs[k]=v;},append(...items){this.children.push(...items);},prepend(...items){this.children.unshift(...items);}});
+ const node=(tag,cls,text)=>({tag,cls,text,style:{},attrs:{},dataset:{},children:[],setAttribute(k,v){this.attrs[k]=v;},append(...items){this.children.push(...items);},prepend(...items){this.children.unshift(...items);}});
  const dest=node('records'),transaction=node('transaction');dest.append(transaction);
  const F=require('../me-notes-sahifalab/finance-core.js');
- const draw=vm.runInNewContext(src+'\n appendDebtHistory',{el:node,$:()=>dest,money:String,F,state:{month:'2026-12'},line:(name,value)=>node('line',name,value),debtCorrectionRow:()=>node('correction')});
+ const draw=vm.runInNewContext(src+'\n appendDebtHistory',{el:node,$:()=>dest,money:String,F,key:()=> 'workspace:2026-12',state:{month:'2026-12'},line:(name,value)=>node('line',name,value),debtCorrectionRow:()=>node('correction')});
  draw({debts:[
   {id:'1',name:'Akam',start_month:'2026-12',principal:750000,paid_month:200000,payments:[{id:'p',amount:200000}]},
   {id:'2',name:'Akamdan',start_month:'2026-12',principal:100000},
   {id:'3',name:'Nodir',start_month:'2026-11',principal:50000},
   {id:'4',name:'Jamshid',start_month:'2026-12',principal:30000,paid_month:30000}
  ]});
- const box=dest.children[0];assert.equal(dest.children[1],transaction);assert.equal(box.open,true);
+ const box=dest.children[0];assert.equal(dest.children[1],transaction);assert.equal(box.open,false);assert.equal(box.dataset.recordsDebtKey,'workspace:2026-12');
  assert.equal(box.children[0].text,'Qarzlar');
  const akam=box.children[1],nodir=box.children[2],total=box.children[3],paid=box.children[4];
  const [header,menu,history,editor]=akam.children;
@@ -143,4 +144,22 @@ test('Debt records show only one balance per creditor, with separate history and
  more.onclick();assert.ok(menu.hidden&&history.hidden&&editor.hidden);
  assert.equal(nodir.children[0].children[0].text,'Nodir');assert.equal(nodir.children[0].children[1].text,'50000');
  assert.equal(total.text,'700000');assert.ok(!paid.open);assert.equal(paid.children[1].children[0].children[0].text,'Jamshid');
+ draw({debts:[{id:'1',name:'Akam',start_month:'2026-12',principal:750000}]},true);assert.equal(dest.children[0].open,true);
+});
+
+test('quick debt helper opens for complete and partial debt input, closes on clear and ordinary expense',()=>{
+ const vm=require('node:vm'),F=require('../me-notes-sahifalab/finance-core.js');
+ const source=controller.slice(controller.indexOf('function debtQuickIntent('),controller.indexOf('// Soddalashtirilgan forma'));
+ const nodes={'quick-text':{value:''},'quick-preview':{},'quick-debt-panel':{},'quick-debt-message':{}};
+ const show=vm.runInNewContext(source+'\nshowPreview',{F,$:id=>nodes[id],money:String,parseInput:()=>[{category:'Transport',amount:25000}]});
+ const check=(value,open)=>{nodes['quick-text'].value=value;show();assert.equal(nodes['quick-debt-panel'].open,open);assert.equal(nodes['quick-debt-panel'].hidden,!open);};
+ check('',false);check('qarz',true);assert.match(nodes['quick-debt-message'].textContent,/Misol/);
+ check('Akamdan 200 ming qarz oldim',true);assert.match(nodes['quick-debt-message'].textContent,/Akam/);
+ check('Akamga 100 ming qaytardim',true);assert.match(nodes['quick-debt-message'].textContent,/Qarz qaytarish/);
+ check('',false);check('25 ming taksi',false);assert.match(nodes['quick-preview'].textContent,/Transport/);
+ for(const note of ['qarz foiz 100 ming','qarz foizi 100 ming','qarz foizini 100 ming','qarz ustamasi 100 ming','qarz komissiyasi 100 ming'])check(note,false);
+ check('Akamga 100 ming qarzni qaytardim',true);check('',false);
+ assert.match(controller,/function renderDebtPanel\(data,isOpen=false\)/);
+ assert.match(controller,/panel\.dataset\.debtPanelKey=key\(\);panel\.open=isOpen/);
+ assert.match(controller,/enqueue\(\{action:'debt_quick',month:state\.month,text:raw\}\);\s*\$\('quick-text'\)\.value='';showPreview\(\)/);
 });
