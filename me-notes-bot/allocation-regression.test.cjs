@@ -49,3 +49,13 @@ test('Adaptive 80/20 protects the existing wallet plan, never changes actual cas
  assert.equal(debt.reservePlan.planned,0);assert.ok(debt.reservePlan.needsReview);
  assert.equal(w.transactions.length,1);
 });
+
+test('Planned expense sources aggregate by wallet, do not invent cash or erase goals',()=>{
+ const F=require('../me-notes-sahifalab/finance-core.js');
+ const goals=[{name:'School',target:1200000,saved:0},{name:'Winter',target:600000,saved:0},{name:'Phone',target:300000,saved:0}];
+ const strategy={deadlines:{School:'2027-11',Winter:'2027-11',Phone:'2026-12'},goalSources:{School:'rozgor',Winter:'rozgor',Phone:'missing'}};
+ const wallets=[{id:'rozgor',label:'Ro‘zg‘or',planned:120000,remaining:10000}];
+ const p=F.goalWalletPlan(goals,strategy,wallets,'2026-12');
+ assert.equal(p.groups[0].required,150000);assert.equal(p.groups[0].shortfall,30000);assert.equal(p.unassigned,300000);
+ assert.equal(wallets[0].remaining,10000);assert.equal(goals[0].saved,0);
+});
