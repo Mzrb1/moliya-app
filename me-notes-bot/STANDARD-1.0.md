@@ -8,3 +8,6 @@
 
 ## Bosqich 2
 Yangi shaxsiy/oilaviy hisoblar uchun ME_NOTES_STANDARD_NEW=1 opt-in rejimi. Yaratilishda s1- ID prefiksi saqlanadi (o‘tgan hisoblar o‘zgarmaydi, yangi jadval yo‘q). Flagni o‘chirish faqat kelgusida ochiladigan hisoblarga ta’sir qiladi. 14 iste'mol + 2 alohida hisob-kitob kategoriyasi. 12 oylik haqiqiy in-memory libSQL integratsiya testi. Production flag yoqilmagan.
+
+## Qarzdorlik oynasi
+Tezkor yozuvda qarz kalit so‘zi yoki mavjud qarz parseri tanigan jumla ichki yordamchini ochadi. Yozuv tozalanganda yoki navbatga xavfsiz saqlanganda yopiladi; server tasdiqlashi alohida ko‘rsatiladi. Qo‘lda qarz oynasi odatda yopiq, joriy hisob/oyda qo‘lda ochilgan holat saqlanadi, muvaffaqiyatli qo‘lda amal tugagach yopiladi. Pul hisoblash qoidalari o‘zgarmagan.

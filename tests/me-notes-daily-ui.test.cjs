@@ -146,3 +146,19 @@ test('Debt records show only one balance per creditor, with separate history and
  assert.equal(total.text,'700000');assert.ok(!paid.open);assert.equal(paid.children[1].children[0].children[0].text,'Jamshid');
  draw({debts:[{id:'1',name:'Akam',start_month:'2026-12',principal:750000}]},true);assert.equal(dest.children[0].open,true);
 });
+
+test('quick debt helper opens for complete and partial debt input, closes on clear and ordinary expense',()=>{
+ const vm=require('node:vm'),F=require('../me-notes-sahifalab/finance-core.js');
+ const source=controller.slice(controller.indexOf('function debtQuickIntent('),controller.indexOf('// Soddalashtirilgan forma'));
+ const nodes={'quick-text':{value:''},'quick-preview':{},'quick-debt-panel':{},'quick-debt-message':{}};
+ const show=vm.runInNewContext(source+'\nshowPreview',{F,$:id=>nodes[id],money:String,parseInput:()=>[{category:'Transport',amount:25000}]});
+ const check=(value,open)=>{nodes['quick-text'].value=value;show();assert.equal(nodes['quick-debt-panel'].open,open);assert.equal(nodes['quick-debt-panel'].hidden,!open);};
+ check('',false);check('qarz',true);assert.match(nodes['quick-debt-message'].textContent,/Misol/);
+ check('Akamdan 200 ming qarz oldim',true);assert.match(nodes['quick-debt-message'].textContent,/Akam/);
+ check('Akamga 100 ming qaytardim',true);assert.match(nodes['quick-debt-message'].textContent,/Qarz qaytarish/);
+ check('',false);check('25 ming taksi',false);assert.match(nodes['quick-preview'].textContent,/Transport/);
+ check('qarz foizi 100 ming',false);
+ assert.match(controller,/function renderDebtPanel\(data,isOpen=false\)/);
+ assert.match(controller,/panel\.dataset\.debtPanelKey=key\(\);panel\.open=isOpen/);
+ assert.match(controller,/enqueue\(\{action:'debt_quick',month:state\.month,text:raw\}\);\s*\$\('quick-text'\)\.value='';showPreview\(\)/);
+});
