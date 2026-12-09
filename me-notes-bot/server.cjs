@@ -140,12 +140,13 @@ async function monthlySalaryPlan(uid,w,range=thisMonth()){
  const hard=Object.fromEntries(b.rows.map(row=>[row.category,Number(row.limit_amount)]));
  const prefs=await financeApi.preferences(w);
  const settings=await db.execute({sql:'SELECT enabled FROM mn_workspace_allocation WHERE workspace_id=? AND uid=?',args:[w.id,uid]});
- const temp={debts:await Debt.list(db,uid,w.id,range),kind:w.kind,allocation_rules:await financeApi.allocationRules(uid,w.id,range),allocation_enabled:settings.rows.length?Number(settings.rows[0].enabled)===1:w.kind==='personal',categories:prefs.categories,keywords:prefs.keywords,transactions:q.rows.map(row=>({kind:String(row.kind),category:String(row.category),note:String(row.note||''),amount:Number(row.amount),date:String(row.day)})),budgets:{[range]:hard}};
+ const temp={strategy:await financeApi.strategyPlan(uid,w.id,range),debts:await Debt.list(db,uid,w.id,range),kind:w.kind,allocation_rules:await financeApi.allocationRules(uid,w.id,range),allocation_enabled:settings.rows.length?Number(settings.rows[0].enabled)===1:w.kind==='personal',categories:prefs.categories,keywords:prefs.keywords,transactions:q.rows.map(row=>({kind:String(row.kind),category:String(row.category),note:String(row.note||''),amount:Number(row.amount),date:String(row.day)})),budgets:{[range]:hard}};
  return F.salaryAllocation(temp,range);
 }
 function salaryText(plan){
  if(!plan)return '';
  const f=F.money,lines=['🎯 Oylik taqsimot · '+plan.month,'Jami kirim: '+f(plan.salary)];
+ if(plan.reservePlan){const r=plan.reservePlan;lines.push('🛡 Yostiqcha rejasi: '+f(r.planned),'Taqsimlanadigan pul: '+f(plan.budgetSalary));if(r.needsReview)lines.push('⚠️ Zaxira rejasi moslashtirildi.');if(r.essentialGap)lines.push('⚠️ Ro‘zg‘orga yetishmaydi: '+f(r.essentialGap));if(r.incomeGap)lines.push('⚠️ Majburiy xarajatlarga yetishmaydi: '+f(r.incomeGap));}
  for(const [key,label] of plan.buckets||F.SALARY_BUCKETS)lines.push(label+': '+f(plan[key]));
  if(plan.debt?.shortfall>0)lines.push('⚠️ Qarz uchun yetishmaydi: '+f(plan.debt.shortfall));
  if(plan.hardShortfall>0)lines.push('⚠️ Qat’iy limitga yetishmaydi: '+f(plan.hardShortfall));
@@ -166,7 +167,7 @@ async function futureView(chat,uid,w){
 async function walletText(uid,w,month){
  const ledger=await financeApi.ledger(uid,w.id,month);
  if(!ledger.allocation_enabled)return 'Bu hisobda avtomatik taqsimot o‘chiq. Mini App → Byudjet.';
- const shadow={debts:ledger.debts,kind:w.kind,allocation_rules:ledger.allocation_rules,allocation_enabled:true,categories:ledger.category_options,transactions:ledger.transactions,budgets:{[month]:ledger.budgets}};
+ const shadow={strategy:ledger.strategy,debts:ledger.debts,kind:w.kind,allocation_rules:ledger.allocation_rules,allocation_enabled:true,categories:ledger.category_options,transactions:ledger.transactions,budgets:{[month]:ledger.budgets}};
  const current=F.walletMonth(shadow,month,ledger.savings_confirmed);
  const past=new Map(ledger.wallet_history.map(b=>[b.id,b]));
  let msg='👛 Hamyonlar — '+w.name+' · '+month;

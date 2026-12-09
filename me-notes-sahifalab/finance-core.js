@@ -565,7 +565,26 @@ function walletHistory(w,selected,transactions,ruleRows,confirmationRows){
  }
  return Object.values(out);
 }
+// Only an explicitly enabled, effective-month plan changes allocation.
 function salaryAllocation(w,month){
+ const strategy=w.strategy,raw=salaryAllocationBase(w,month);
+ if(!raw||strategy?.budget80!==true||!validMonth(strategy.month)||strategy.month>month)return raw;
+ const income=raw.salary,essential=Number(strategy.essential)||0;
+ const desired=strategy.mode==='variable'?Math.max(0,income-Math.floor(strategy.total*4/(strategy.months*5))):Math.floor(income/5);
+ const debts=debtMonth(w.debts,month),mandatory=Math.max(debts.due,debts.paid);
+ const limit=Math.min(desired,Math.max(0,income-essential-mandatory));
+ const original=w.transactions.filter(t=>!(salaryIncome(t)&&t.date.slice(0,7)===month));
+ const draft=amount=>amount===income?raw:salaryAllocationBase({...w,transactions:[...original,{kind:'income',amount,date:month+'-01',category:'',note:'Reja'}]},month);
+ const check=p=>Math.max(0,essential-(Number(p.rozgor)||0))===0&&!(p.debt?.shortfall>0)&&!(p.hardShortfall>0);
+ let reserve=0,plan=raw;
+ if(essential>0&&check(raw)){
+  let lo=0,hi=limit;
+  while(lo<hi){const mid=lo+Math.ceil((hi-lo)/2);if(check(draft(income-mid)))lo=mid;else hi=mid-1;}
+  reserve=lo;plan=draft(income-reserve);
+ }
+ return {...plan,salary:income,budgetSalary:income-reserve,reservePlan:{target:desired,planned:reserve,rate:income?reserve/income:0,essential,mandatory,essentialGap:Math.max(0,essential-(Number(plan.rozgor)||0)),incomeGap:Math.max(0,essential+mandatory-income),confirmed:Number(strategy.emergency)||0,goal:essential*(Number(strategy.emergencyMonths)||3),needsReview:essential<=0||reserve<desired||!check(plan),mode:strategy.mode}};
+}
+function salaryAllocationBase(w,month){
  if(!validMonth(month))throw Error('Oy noto‘g‘ri');
  if(!allocationEnabled(w))return null;
  // All actual income in the selected workspace/month; opening balance is not income.
