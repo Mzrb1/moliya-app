@@ -42,7 +42,7 @@ async function list(db,uid,wid,month){
  const byDebt=new Map();for(const x of p.rows){const id=String(x.debt_id);if(!byDebt.has(id))byDebt.set(id,[]);byDebt.get(id).push({id:String(x.id),amount:Number(x.amount)});}
  return r.rows.map(x=>({payments:byDebt.get(String(x.id))||[],id:String(x.id),name:String(x.name),principal:Number(x.principal),months:Number(x.term_months||x.months),debt_kind:String(x.debt_kind||'new'),monthly_due:x.monthly_due==null?null:Number(x.monthly_due),due_day:x.due_day==null?null:Number(x.due_day),start_month:String(x.start_month),paid_before:Number(x.paid_before),paid_month:Number(x.paid_month)}));
 }
-function create(uid,wid,body,month,available){
+function create(uid,wid,body,month,available,{allowUnknownBankDay=false}={}){
  const name=String(body.name||'').trim(),principal=Number(body.amount);
  if(!name||name.length>80||!Number.isSafeInteger(principal)||principal<1||principal>1e12)throw Error('Qarz nomi yoki summasi noto‘g‘ri');
  const kind=body.debt_kind||'new';
@@ -53,7 +53,7 @@ function create(uid,wid,body,month,available){
  const day=body.due_day==null?null:Number(body.due_day);
  if(kind==='bank'&&(!Number.isSafeInteger(monthly)||monthly<1||monthly>principal||monthly*months<principal))throw Error('Bank jadvalidagi oylik to‘lov va qolgan muddatni tekshiring');
  if(day!==null&&(!Number.isInteger(day)||day<1||day>31))throw Error('To‘lov kuni 1–31 bo‘lishi kerak');
- if(kind==='bank'&&day===null)throw Error('Bank to‘lov kunini kiriting');
+ if(kind==='bank'&&day===null&&!allowUnknownBankDay)throw Error('Bank to‘lov kunini kiriting');
  const id=randomUUID();
  return {id,months,capacity:rec.capacity,statement:{sql:'INSERT INTO mn_debts(id,uid,workspace_id,name,principal,months,start_month,debt_kind,monthly_due,due_day,term_months) VALUES(?,?,?,?,?,?,?,?,?,?,?)',args:[id,uid,wid,name,principal,Math.min(24,months),month,kind,monthly,day,months]}};
 }
