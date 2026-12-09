@@ -352,9 +352,12 @@ async function loadReminders(){
 }
 function bindReminders(){
  const form=$('mn-reminder-form'),purchase=$('mn-purchase-form');
+ const hours=el('select');hours.name='hours';hours.setAttribute('aria-label','Xaridni o‘ylash muddati');
+ for(const n of [72,24]){const o=el('option','',n+' soat');o.value=String(n);hours.append(o);}
+ const label=el('label','tiny','Kutish muddati');label.append(hours);purchase.insertBefore(label,purchase.querySelector('button[type=submit]')||null);
  for(const id of ['mn-reminder-panel','mn-purchase-panel'])$(id).addEventListener('toggle',()=>{if($(id).open)loadReminders();});
  form.onsubmit=async e=>{e.preventDefault();const w=current();if(!w||reminderBusy)return;const f=new FormData(form),prefs={};for(const k of reminderFlags)prefs[k]=f.has(k);for(const k of ['day','debtDay'])prefs[k]=Number(f.get(k));prefs.time=String(f.get('time'));reminderBusy=true;try{await request('/reminders',{method:'POST',body:{workspace:w.id,action:'prefs',prefs}});await loadReminders();alertMessage('Eslatmalar saqlandi.',true);}catch(e){alertMessage(e.message);}finally{reminderBusy=false;}};
- purchase.onsubmit=async e=>{e.preventDefault();const w=current();if(!w||reminderBusy)return;const f=new FormData(purchase);reminderBusy=true;try{await request('/reminders',{method:'POST',body:{workspace:w.id,action:'purchase',name:f.get('name'),amount:Number(f.get('amount'))}});purchase.reset();await loadReminders();alertMessage('24 soatlik eslatma saqlandi.',true);}catch(e){alertMessage(e.message);}finally{reminderBusy=false;}};
+ purchase.onsubmit=async e=>{e.preventDefault();const w=current();if(!w||reminderBusy)return;const f=new FormData(purchase);reminderBusy=true;try{await request('/reminders',{method:'POST',body:{workspace:w.id,action:'purchase',name:f.get('name'),amount:Number(f.get('amount')),hours:Number(f.get('hours'))}});purchase.reset();await loadReminders();alertMessage('Xarid eslatmasi saqlandi.',true);}catch(e){alertMessage(e.message);}finally{reminderBusy=false;}};
 }
 
 let calendarGeneration=0,calendarBusy=false;
@@ -844,21 +847,28 @@ function renderAllocationControls(container,data,future){
 
  const goalPanel=el('div','line');goalPanel.append(el('h3','','🎯 Moliyaviy maqsadlar'));
  const form=el('details');form.append(el('summary','strong','+ Yangi maqsad / tahrirlash'));
- const name=input('text','','Maqsad nomi'),target=input('number','','Maqsad summasi'),saved=input('number','0','Yig‘ilgan jami');
+ const name=input('text','','Maqsad nomi'),target=input('number','','Maqsad summasi'),saved=input('number','0','Yig‘ilgan jami'),deadline=input('month','','Xarid muddati');
+ deadline.setAttribute('aria-label','Xarid muddati');
  name.maxLength=60;target.min='1';saved.min='0';
  for(const g of data.savingsGoals){
   const pct=Math.min(100,Math.floor(g.saved/g.target*100));
   goalPanel.append(line(g.name,money(g.saved)+' / '+money(g.target),pct+'% · Qoldi '+money(Math.max(0,g.target-g.saved))));
   const bar=el('div','bar'),fill=el('div','bar-fill');fill.style.width=pct+'%';bar.append(fill);goalPanel.append(bar);
+  const end=data.strategy?.deadlines?.[g.name],schedule=F.goalSchedule(g.target,g.saved,end,state.month);
+  if(schedule)goalPanel.append(line('Muddat: '+end,money(schedule.monthly)+' / oy',schedule.overdue?'Muddati o‘tgan':schedule.months+' oy qoldi'));
   const annual=el('details');annual.append(el('summary','tiny','Oylik jamg‘arma hisoblagichi'));const months=input('number','12','Qolgan oylar');months.min='1';months.max='120';months.step='1';const need=el('div','strong');const refresh=()=>{const n=Number(months.value);need.textContent=Number.isInteger(n)&&n>=1&&n<=120?'Oyiga '+money(Math.ceil(Math.max(0,g.target-g.saved)/n)):'1–120 oy kiriting';};months.oninput=refresh;refresh();annual.append(el('p','tiny','Maqsadga yetish uchun qolgan oylar'),months,need);goalPanel.append(annual);
-  goalPanel.append(button('Tahrirlash',()=>{name.value=g.name;target.value=g.target;saved.value=g.saved;form.open=true;name.focus();}));
+  goalPanel.append(button('Tahrirlash',()=>{name.value=g.name;target.value=g.target;saved.value=g.saved;deadline.value=data.strategy?.deadlines?.[g.name]||'';form.open=true;name.focus();}));
  }
  const saveGoal=button('✓ Maqsadni saqlash',()=>{
-  const g={name:name.value.trim(),target:Number(target.value),saved:Number(saved.value)};
-  if(!g.name||g.name.includes('|')||!Number.isSafeInteger(g.target)||g.target<=0||!Number.isSafeInteger(g.saved)||g.saved<0||g.target>99999999999999||g.saved>99999999999999){alertMessage('Maqsad nomi va summalarni tekshiring');return;}
+  const g={name:name.value.trim(),target:Number(target.value),saved:Number(saved.value),deadline:deadline.value};
+  if(saved.value===''||!g.name||g.name.includes('|')||!Number.isSafeInteger(g.target)||g.target<=0||!Number.isSafeInteger(g.saved)||g.saved<0||g.target>99999999999999||g.saved>99999999999999){alertMessage('Maqsad nomi va summalarni tekshiring');return;}
   doSave(saveGoal,'savings_goal',{goal:g});
  });
- form.append(name,target,saved,saveGoal);goalPanel.append(form,el('p','tiny','Bir xil nom mavjud maqsadni yangilaydi. Maqsadlar balansga qo‘shilmaydi.'));
+ const preset=el('select');preset.setAttribute('aria-label','Rejali xarajat namunasi');
+ for(const title of ['Maqsadni o‘zingiz kiriting','Maktabga tayyorgarlik','Qishki tayyorgarlik','Tug‘ilgan kun','Yillik sug‘urta','Salomatlik','Telefon almashtirish','Uy texnikasi','Uy ta’miri']){const o=el('option','',title);o.value=title==='Maqsadni o‘zingiz kiriting'?'':title;preset.append(o);}
+ preset.onchange=()=>{if(!preset.value)return;const g=data.savingsGoals.find(x=>x.name===preset.value);name.value=preset.value;target.value=g?.target??'';saved.value=g?.saved??'0';deadline.value=data.strategy?.deadlines?.[preset.value]||'';};
+ form.append(el('p','tiny','Mavsumiy, yillik yoki bir necha yillik xarid uchun nom, haqiqiy yig‘im va aniq muddatni kiriting.'),preset,name,target,saved,el('div','tiny','Xarid oyi (ixtiyoriy)'),deadline,saveGoal);
+ goalPanel.append(form,el('p','tiny','Bir xil nom mavjud maqsadni yangilaydi. Yig‘ilgan jami oy almashganda saqlanadi. Maqsadlar balansga qo‘shilmaydi. Yangi davr uchun muddat va haqiqiy yig‘imni o‘zingiz tasdiqlang.'));
  futurePanels.goals.append(goalPanel);
  const inv=el('div','line');inv.append(el('h3','','📈 Investitsiyalar'));
  const sums=data.investments.reduce((a,r)=>({principal:a.principal+r.principal,value:a.value+r.value}),{principal:0,value:0});
@@ -1125,6 +1135,20 @@ function renderStandardProtection(host,data){
   if(!report[k].length)group.append(el('p','tiny','Yozuv yo‘q.'));
   panel.append(group);
  }
+ if(trendOwner===data.w.id){
+  const periods=F.periodTotals(state.months,state.month.slice(0,4))||[];
+  const periodPanel=el('details','report-more');periodPanel.append(el('summary','','Mavsumiy va yillik hisobot'));
+  periodPanel.append(el('p','tiny','Tanlangan kalendar yilidagi yozilgan summalar. Qish: yanvar, fevral, dekabr. Yetishmagan oylar nol emas.'));
+  for(const r of periods){periodPanel.append(el('div','strong',r.label+' · '+r.known+'/'+r.total+' oy ma’lum · '+r.closed+' yopilgan'));if(r.known)periodPanel.append(compactReportRow('Kirim',money(r.income)),compactReportRow('Chiqim',money(r.expense)));}
+  panel.append(periodPanel);
+ }
+ const audit=el('details','report-more');audit.append(el('summary','','Ortiqcha to‘lovlarni tekshirish'));
+ const candidates=F.auditCandidates(data.items);
+ audit.append(el('p','tiny','Kalit so‘zlardan aniqlangan tekshirishga nomzodlar. Jarima yoki komissiyaning hammasi ortiqcha deb hisoblanmaydi. Tasdiqlangan summani quyidagi audit kalkulyatoriga kiriting.'));
+ for(const r of candidates.slice(0,30))audit.append(compactReportRow(r.note,money(r.amount)));
+ if(!candidates.length)audit.append(el('p','tiny','Aniq kalit so‘zli yozuv topilmadi. Bu ortiqcha to‘lov yo‘q degani emas.'));
+ if(candidates.length>30)audit.append(el('p','tiny','Birinchi 30 nomzod ko‘rsatilgan; qolganlarini yozuvlardan tekshiring.'));
+ panel.append(audit);
  if(report.uncertain)panel.append(el('p','tiny',report.uncertain+' ta keng yoki noaniq kategoriya. Asl yozuvni tekshiring.'));
  const defs=[
  ['installment','Muddatli to‘lov',['Naqd narx','Oylik to‘lov','Oylar','Boshlang‘ich to‘lov (yo‘q bo‘lsa 0)','Qo‘shimcha komissiya (yo‘q bo‘lsa 0)'],[['total','Jami to‘lov'],['extra','Narx farqi'],['percent','Jami ustama %']]],
@@ -1145,7 +1169,7 @@ function renderStandardProtection(host,data){
   }
   inputs.forEach(i=>i.oninput=refresh);detail.append(result);panel.append(detail);
  }
- panel.append(el('p','tiny','72 soat qoidasi: shoshilinch bo‘lmagan xaridni 3 kun o‘ylab ko‘ring. Kalkulyator natijalari reja, real pul o‘tkazmasi emas. Auditga faqat tasdiqlangan ustama va jarimalarni kiriting.'));
+ panel.append(el('p','tiny','72 soat qoidasi: shoshilinch bo‘lmagan xaridni 3 kun o‘ylab ko‘ring. Xarid eslatmasida 72 soatni tanlash mumkin. Kalkulyator natijalari reja, real pul o‘tkazmasi emas. Auditga faqat tasdiqlangan ustama va jarimalarni kiriting.'));
  host.append(panel);
 }
 

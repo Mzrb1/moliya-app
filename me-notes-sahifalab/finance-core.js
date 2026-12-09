@@ -244,6 +244,28 @@ function standardReport(items,workspaceKind,canonical=false){
  for(const k of ['income','expense'])result[k]=[...maps[k].values()].sort((a,b)=>b.amount-a.amount);
  return result;
 }
+// Planning never changes the ledger, and missing months are never assumed to be zero.
+function goalSchedule(target,saved,deadline,month){
+ if(!Number.isSafeInteger(target)||target<=0||!Number.isSafeInteger(saved)||saved<0||!validMonth(deadline)||!validMonth(month))return null;
+ const serial=m=>Number(m.slice(0,4))*12+Number(m.slice(5));
+ const remaining=Math.max(0,target-saved),months=Math.max(1,serial(deadline)-serial(month)+1);
+ return {remaining,months,monthly:Math.ceil(remaining/months),overdue:deadline<month};
+}
+function periodTotals(rows,year){
+ if(!/^\d{4}$/.test(String(year)))return null;
+ const map=new Map((rows||[]).filter(r=>validMonth(r.month)&&r.month.slice(0,4)===String(year)&&(r.closed_at||Number(r.count)>0)&&Number.isSafeInteger(r.income)&&r.income>=0&&Number.isSafeInteger(r.expense)&&r.expense>=0).map(r=>[Number(r.month.slice(5)),r]));
+ const groups=[['Qish',[1,2,12]],['Bahor',[3,4,5]],['Yoz',[6,7,8]],['Kuz',[9,10,11]],['Yil',[1,2,3,4,5,6,7,8,9,10,11,12]]];
+ return groups.map(([label,months])=>{const known=months.map(m=>map.get(m)).filter(Boolean);return {label,known:known.length,closed:known.filter(r=>r.closed_at).length,total:months.length,income:known.reduce((s,r)=>s+r.income,0),expense:known.reduce((s,r)=>s+r.expense,0)};});
+}
+function auditCandidates(items){
+ const found=[];
+ for(const x of items||[]){
+  if(x.kind!=='expense'||!Number.isSafeInteger(x.amount)||x.amount<=0)continue;
+  const note=normalizeKeyword(x.note);
+  if(/\b(?:ortiqcha to'lov|jarima|penya|bank komissiyasi|kredit foizi|qarz foizi|rassrochka ustamasi|nasiya ustamasi)\b/.test(note))found.push({id:x.id,note:x.note,amount:x.amount});
+ }
+ return found;
+}
 function protectionCalc(type,v){
  if(!Array.isArray(v)||!v.every(n=>Number.isFinite(n)&&n>=0))return null;
  const [a,b,c,d,e]=v;let value;
@@ -690,5 +712,5 @@ function validate(raw){
  return result;
 }
 function csv(w){const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[['Sana','Hisob','Turi','Kategoriya','Summa','Izoh'],...w.transactions.map(t=>[t.date,w.name,t.kind==='income'?'Daromad':'Xarajat',t.category,t.amount,t.note])].map(r=>r.map(quote).join(';')).join('\r\n');}
-return {isStandardWorkspace,newWorkspaceId,baseCategories,fallbackCategory,STANDARD,standardCategory,standardReport,protectionCalc,parseDebtQuick,debtFromExpense,debtNameMatches,debtPaymentPlan,debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
+return {goalSchedule,periodTotals,auditCandidates,isStandardWorkspace,newWorkspaceId,baseCategories,fallbackCategory,STANDARD,standardCategory,standardReport,protectionCalc,parseDebtQuick,debtFromExpense,debtNameMatches,debtPaymentPlan,debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
 });

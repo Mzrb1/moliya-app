@@ -136,7 +136,7 @@ async function aiAdvice(db,uid,report,{fetcher=fetch}={}){
 // category name, note or user-specific signal is included in the outbound request.
 const FREE_TOPICS=['deficit','record','saving','share','add','unused','trend','limit'];
 const FREE_PROMPT='Write one short general Uzbek (Latin script) budgeting tip for EACH of these fixed topics: deficit, record, saving, share, add, unused, trend, limit. Return one JSON object whose keys are exactly those topic names and whose values are single sentences under 140 characters. No figures, personal references, specific people, account data, investment advice or automatic changes. Protect necessary expenses. These are generic educational templates, not a personal financial analysis.';
-function freeAvailable(){return Pro.provider()==='gemini'&&!!process.env.GEMINI_API_KEY&&!Pro.publicEnabled();}
+function freeAvailable(){return process.env.ME_NOTES_AI_PAUSED!=='1'&&Pro.provider()==='gemini'&&!!process.env.GEMINI_API_KEY&&!Pro.publicEnabled();}
 async function freeAdvice(db,uid,report,{fetcher=fetch}={}){
  if(!freeAvailable())throw Error('Gemini Free sinovi mavjud emas.');
  const model=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite';

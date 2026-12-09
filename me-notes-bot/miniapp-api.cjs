@@ -357,6 +357,17 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
     const list=await Savings.goals(db,uid,wid);
     if(list.length>=20&&!list.some(x=>x.name===g.name))throw Error('20 ta maqsad chegarasi');
     steps.push({sql:'INSERT INTO mn_savings_goals(uid,workspace_id,name,target,saved,update_id) SELECT ?,?,?,?,?,0 WHERE EXISTS(SELECT 1 FROM mn_savings_goals WHERE uid=? AND workspace_id=? AND name=?) OR (SELECT COUNT(*) FROM mn_savings_goals WHERE uid=? AND workspace_id=?)<20 ON CONFLICT(uid,workspace_id,name) DO UPDATE SET target=excluded.target,saved=excluded.saved',args:[uid,wid,g.name,g.target,g.saved,uid,wid,g.name,uid,wid]});
+    if(Object.hasOwn(body.goal,'deadline')){
+     const month=F.today().slice(0,7),deadline=body.goal.deadline;
+     await assertMonthWritable(uid,wid,month);
+     if(deadline!==''&&!validMonth(deadline))throw Error('Maqsad muddati noto‘g‘ri');
+     const prior=await strategyPlan(uid,wid,month);
+     const settings=prior||{mode:'fixed',months:12,total:0,stable:0,emergency:0,essential:0,emergencyMonths:6,deadlines:{}};
+     const deadlines=Object.assign(Object.create(null),settings.deadlines);
+     if(deadline)deadlines[g.name]=deadline;else delete deadlines[g.name];
+     const validated=validateStrategy({...settings,deadlines});
+     steps.push({sql:'INSERT INTO mn_strategy_plans(uid,workspace_id,month,settings) VALUES(?,?,?,?) ON CONFLICT(uid,workspace_id,month) DO UPDATE SET settings=excluded.settings',args:[uid,wid,month,JSON.stringify(validated)]});
+    }
    }
   }else if(action==='allocation_toggle'){
    if(typeof body.enabled!=='boolean')throw Error('Taqsimot holati noto‘g‘ri');
