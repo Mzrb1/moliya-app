@@ -1400,6 +1400,54 @@ function renderAccounts(){
  }
 }
 
+function balanceSources(snapshot,data){
+ if(!snapshot||!Number.isSafeInteger(snapshot.opening_balance))return null;
+ const opening=snapshot.opening_balance,income=data.summary.income,expense=data.summary.expense,received=data.debtCash.received,paid=data.debtCash.paid;
+ if(![income,expense,received,paid].every(v=>Number.isSafeInteger(v)&&v>=0))return null;
+ const available=opening+income+received,closing=available-expense-paid;
+ if(!Number.isSafeInteger(available)||!Number.isSafeInteger(closing))return null;
+ return {opening,income,expense,received,paid,available,closing,share:opening>=0&&available>0?received/available*100:null};
+}
+function openingBalanceEditor(data,snap,expanded=false){
+ const details=el('details','balance-opening-editor');
+ details.append(el('summary','strong',expanded?'Qoldiqni tasdiqlash yoki o‘zgartirish':'Qoldiqni tahrirlash'));
+ details.open=expanded;
+ const inp=el('input');inp.type='number';inp.step='1';inp.value=String(snap.opening_balance);inp.setAttribute('aria-label','Oy boshidagi haqiqiy qoldiq');
+ const btn=el('button','btn alt','✓ Qoldiqni tasdiqlash');btn.type='button';btn.disabled=!!data.closedAt||!state.online;
+ const wid=data.w.id,month=state.month;
+ btn.onclick=async()=>{
+  if(state.active!==wid||state.month!==month||month!==F.today().slice(0,7)){alertMessage('Avval joriy hisob va oyni oching');return;}
+  const n=Number(inp.value);if(!/^-?\d{1,14}$/.test(inp.value)||!Number.isSafeInteger(n)){alertMessage('Qoldiqni butun so‘mda kiriting');return;}
+  btn.disabled=true;
+  try{await directAccountOp('opening_confirm',wid,{month,amount:n});alertMessage('Qoldiq tasdiqlandi. Daromadga qo‘shilmadi.',true);}
+  catch(e){alertMessage(e.message);btn.disabled=false;}
+ };
+ details.append(el('p','tiny','Oy boshidagi haqiqiy qoldiqni kiriting, bugungi qoldiqni emas. Yangi daromad sifatida taqsimlanmaydi.'),inp,btn);
+ return details;
+}
+function renderBalanceDetails(data,snap){
+ const host=$('balance-details'),toggle=$('balance-more'),scope=key();
+ if(host.dataset.balanceKey!==scope){host.dataset.balanceKey=scope;host.hidden=true;}
+ const setOpen=open=>{host.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};
+ setOpen(!host.hidden);toggle.onclick=()=>setOpen(host.hidden);
+ host.replaceChildren();
+ const b=balanceSources(snap,data);
+ if(!b){host.append(el('p','tiny','Qoldiq tafsilotlari yuklanmagan.'));return;}
+ const row=(label,value,cls='')=>{const r=el('div','balance-source-row');r.append(el('span','tiny',label),el('strong',cls,value));return r;};
+ const sign=(n,minus=false)=>n?(minus?'−':n>0?'+':'')+money(minus?Math.abs(n):n):money(0);
+ const status=snap.opening_confirmation?.confirmed;
+ host.append(el('h3','','Qoldiq qanday shakllandi?'),
+ row('Oy boshidagi qoldiq',sign(b.opening)),
+ el('p','tiny',typeof status==='number'?'Boshlang‘ich qoldiq tasdiqlangan.':snap.opening_confirmation?.has_history?'Boshlang‘ich qoldiq hali tasdiqlanmagan.':'Hisobiy boshlang‘ich qoldiq.'),
+ row('Bu oy haqiqiy kirim',sign(b.income),'balance-positive'),row('Olingan qarz',sign(b.received),'balance-borrowed'),
+ row('Jami hisobiy mablag‘',money(b.available)),row('Bu oy chiqim',sign(b.expense,true),'balance-negative'),
+ row('Qaytarilgan qarz',sign(b.paid,true),'balance-negative'),row('Hisobiy qoldiq',money(b.closing)));
+ if(b.share!==null)host.append(el('p','tiny','Yangi qarzning jami hisobiy pul manbalaridagi ulushi: '+b.share.toFixed(1)+'%. Bu jami qarzdorlik ulushi emas.'));
+ if(!state.online||state.queue.some(op=>op.workspace_id===data.w.id))host.append(el('p','tiny','Sinxronlash tugagach hisob aniqlashtiriladi.'));
+ host.append(el('p','tiny','Qarz va o‘tgan oy qoldig‘i kirimga yoki daromad taqsimotiga qo‘shilmaydi.'));
+ if(state.month===F.today().slice(0,7)&&!data.closedAt&&typeof status==='number')host.append(openingBalanceEditor(data,snap));
+}
+
 function render(){
  const w=current(),data=compute();
  $('app').classList.toggle('hidden',!w);
@@ -1418,6 +1466,7 @@ function render(){
  $('net').textContent=knownLedger&&typeof openingCash==='number'?money(openingCash+data.summary.net+data.debtCash.received-data.debtCash.paid):'—';
  $('income').textContent=knownLedger?money(data.summary.income):'—';
  $('expense').textContent=knownLedger?money(data.summary.expense):'—';
+ renderBalanceDetails(data,cached());
  const thisMonth=F.today().slice(0,7);
  const quickIsCurrent=state.month===thisMonth;
  $('quick-save').disabled=!quickIsCurrent||!!data.closedAt;
@@ -1445,16 +1494,10 @@ function render(){
 
 
  const snap=cached(),opening=snap?.opening_confirmation;
- if(quickIsCurrent&&opening&&(opening.has_history||opening.confirmed!==null)){
+ if(quickIsCurrent&&opening?.has_history&&opening.confirmed===null&&Number.isFinite(snap.opening_balance)){
   const panel=el('div','line');
-  panel.append(el('h3','','📅 Oy boshidagi qoldiq'),line(opening.confirmed===null?'O‘tgan oydan hisobiy qoldiq':'Tasdiqlangan boshlang‘ich qoldiq',money(snap.opening_balance)));
-  const details=el('details');details.append(el('summary','strong',opening.confirmed===null?'Qoldiqni tasdiqlash yoki o‘zgartirish':'Qoldiqni tahrirlash'));
-  if(opening.confirmed===null)details.open=true;
-  const inp=el('input');inp.type='number';inp.step='1';inp.value=String(snap.opening_balance);inp.setAttribute('aria-label','Oy boshidagi haqiqiy qoldiq');
-  const btn=el('button','btn alt','✓ Qoldiqni tasdiqlash');btn.type='button';btn.disabled=!!data.closedAt;
-  btn.onclick=async()=>{const n=Number(inp.value);if(!/^-?\d{1,14}$/.test(inp.value)||!Number.isSafeInteger(n)){alertMessage('Qoldiqni butun so‘mda kiriting');return;}btn.disabled=true;try{await directAccountOp('opening_confirm',data.w.id,{month:state.month,amount:n});alertMessage('Qoldiq tasdiqlandi. Daromadga qo‘shilmadi.',true);}catch(e){alertMessage(e.message);btn.disabled=false;}};
-  details.append(el('p','tiny','Oy boshidagi haqiqiy qoldiqni kiriting, bugungi qoldiqni emas. Yangi daromad sifatida taqsimlanmaydi.'),inp,btn);
-  panel.append(details);homePlan.prepend(panel);
+  panel.append(el('h3','','📅 Oy boshidagi qoldiq'),line('O‘tgan oydan hisobiy qoldiq',money(snap.opening_balance)),openingBalanceEditor(data,snap,true));
+  homePlan.prepend(panel);
  }
  renderReport(data);renderSettings(data);renderMonthHistory(data);renderMonthReset(data);refreshHealth();
  fillCategory('qa-calendar-category','expense',undefined,data);fillCategory('manual-category',$('manual-kind').value,undefined,data);

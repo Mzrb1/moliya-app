@@ -163,3 +163,33 @@ test('quick debt helper opens for complete and partial debt input, closes on cle
  assert.match(controller,/panel\.dataset\.debtPanelKey=key\(\);panel\.open=isOpen/);
  assert.match(controller,/enqueue\(\{action:'debt_quick',month:state\.month,text:raw\}\);\s*\$\('quick-text'\)\.value='';showPreview\(\)/);
 });
+
+test('balance source breakdown reconciles carry, income and debts without changing ledger',()=>{
+ const vm=require('node:vm');
+ const source=controller.slice(controller.indexOf('function balanceSources('),controller.indexOf('function openingBalanceEditor('));
+ const calc=vm.runInNewContext(source+'\n balanceSources',{});
+ const data={summary:{income:1000000,expense:2349000},debtCash:{received:600000,paid:0}};
+ const original=JSON.stringify(data);
+ const b=calc({opening_balance:750000},data);
+ assert.equal(b.closing,1000);assert.equal(b.available,2350000);assert.equal(b.share.toFixed(1),'25.5');assert.equal(JSON.stringify(data),original);
+ assert.equal(calc(null,data),null);assert.equal(calc({opening_balance:null},data),null);
+ assert.equal(calc({opening_balance:0},{summary:{income:0,expense:0},debtCash:{received:0,paid:0}}).share,null);
+ assert.equal(calc({opening_balance:-200},{summary:{income:1000,expense:100},debtCash:{received:200,paid:50}}).share,null);
+ assert.equal(calc({opening_balance:750000},{...data,debtCash:{received:600000,paid:250000}}).closing,-249000);
+});
+test('confirmed opening editor moves to collapsed balance details, unconfirmed remains on home',()=>{
+ const vm=require('node:vm');
+ const source=controller.slice(controller.indexOf('function balanceSources('),controller.indexOf('function render(){'));
+ const node=(tag,cls,text)=>({tag,cls,text,hidden:false,dataset:{},children:[],setAttribute(k,v){this[k]=v;},append(...x){this.children.push(...x);},replaceChildren(){this.children=[];}});
+ const host=node('host'),toggle=node('button');host.hidden=true;
+ const F=require('../me-notes-sahifalab/finance-core.js'),state={month:F.today().slice(0,7),online:true,queue:[],active:'w'};
+ const draw=vm.runInNewContext(source+'\n renderBalanceDetails',{F,state,key:()=>state.active+'|'+state.month,$:id=>id==='balance-details'?host:toggle,el:node,money:String});
+ const d={w:{id:'w'},summary:{income:1000000,expense:2349000},debtCash:{received:600000,paid:0}};
+ draw(d,{opening_balance:750000,opening_confirmation:{confirmed:750000,has_history:true}});
+ assert.equal(host.hidden,true);assert.equal(toggle['aria-expanded'],'false');toggle.onclick();assert.equal(host.hidden,false);
+ assert.ok(host.children.some(x=>x.cls==='balance-opening-editor'));draw(d,{opening_balance:750000,opening_confirmation:{confirmed:750000,has_history:true}});assert.equal(host.hidden,false);
+ state.active='another';draw(d,{opening_balance:0,opening_confirmation:{confirmed:0,has_history:true}});assert.equal(host.hidden,true);assert.ok(host.children.some(x=>x.cls==='balance-opening-editor'));
+ draw(d,{opening_balance:750000,opening_confirmation:{confirmed:null,has_history:true}});assert.ok(!host.children.some(x=>x.cls==='balance-opening-editor'));
+ assert.match(controller,/if\(quickIsCurrent&&opening\?\.has_history&&opening\.confirmed===null&&Number\.isFinite\(snap\.opening_balance\)\)/);
+ assert.match(finance,/id="balance-more"[^>]*aria-expanded="false"/);assert.match(finance,/id="balance-details"[^>]*hidden/);
+});
