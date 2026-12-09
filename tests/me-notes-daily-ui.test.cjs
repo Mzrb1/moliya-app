@@ -213,3 +213,15 @@ test('Budget debt panel hides fully paid debts in collapsed history, preserves m
  assert.equal(panel.children.find(x=>x.text==='Bu oy qolgan to‘lov').value,'30');
  assert.equal(rows[1].paid_month,50);
 });
+
+test('Future bank debt appears immediately without increasing current monthly payment',()=>{
+ const src=controller.slice(controller.indexOf('function renderDebtPanel('),controller.indexOf('function renderPlan('));
+ const vm=require('node:vm'),F=require('../me-notes-sahifalab/finance-core.js');
+ const node=(tag,cls='',text='')=>({tag,cls,text,children:[],dataset:{},open:false,append(...nodes){this.children.push(...nodes)}});
+ const draw=vm.runInNewContext(src+'\nrenderDebtPanel',{F,el:node,money:String,key:()=> 'w:2026-12',state:{month:'2026-12',online:false},line:(name,value,description)=>({...node('line','',name),value,description})});
+ const panel=draw({debts:[{name:'This month',principal:100,months:1,start_month:'2026-12',paid_before:0,paid_month:0}],upcomingDebts:[{name:'Next month',principal:300,monthly_due:100,months:3,start_month:'2027-01'}],w:{id:'w'},plan:{qarz:100}});
+ assert.match(panel.children[0].text,/400/);
+ assert.equal(panel.children.find(x=>x.text==='Bu oy qolgan to‘lov').value,'100');
+ assert.equal(panel.children.find(x=>x.text==='2027-01 dan boshlanadigan to‘lov').value,'100');
+ assert.match(panel.children.find(x=>x.text==='Next month').description,/To‘lov hali boshlanmagan/);
+});
