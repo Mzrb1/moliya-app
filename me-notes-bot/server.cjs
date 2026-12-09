@@ -144,18 +144,18 @@ async function monthlySalaryPlan(uid,w,range=thisMonth()){
  return F.salaryAllocation(temp,range);
 }
 function salaryText(plan){
- if(!plan)return 'Bu oyda kirim yo‘q yoki avtomatik taqsimot o‘chiq. Misol: +5 mln oylik';
- const f=F.money;
- let text='🧮 Oylik taqsimot ('+plan.month+')\n💰 Jami kirim: '+f(plan.salary)+'\n';
- for(const [key,label] of plan.buckets||F.SALARY_BUCKETS){
-  text+='\n'+label+': '+f(plan[key]);
-  const usage=plan.walletUsage?.[key];if(usage)text+=' · sarflandi: '+f(usage.spent)+' · qoldiq: '+f(usage.remaining);
- }
- if(plan.debt?.shortfall>0)text+='\n⚠️ Qarz uchun '+f(plan.debt.shortfall)+' yetishmaydi.';
- if(plan.hardShortfall>0)text+='\n⚠️ Qat’iy limitlarga '+f(plan.hardShortfall)+' YETMAYDI. Qat’iy limitlar o‘zgarmadi.\n';
- if(plan.leisureShortfall>0)text+='\n⚠️ Dam olish qat’iy limitiga '+f(plan.leisureShortfall)+' YETMAYDI.\n';
- return text+'\nBu haqiqiy pul o‘tkazmasi yoki qo‘shimcha xarajat emas. Yangi Yagona moliya Mini App ushbu Turso hisobi bilan birga ishlaydi.';
+ if(!plan)return '';
+ const f=F.money,lines=['🎯 Oylik taqsimot · '+plan.month,'Jami kirim: '+f(plan.salary)];
+ for(const [key,label] of plan.buckets||F.SALARY_BUCKETS)lines.push(label+': '+f(plan[key]));
+ if(plan.debt?.shortfall>0)lines.push('⚠️ Qarz uchun yetishmaydi: '+f(plan.debt.shortfall));
+ if(plan.hardShortfall>0)lines.push('⚠️ Qat’iy limitga yetishmaydi: '+f(plan.hardShortfall));
+ if(plan.leisureShortfall>0)lines.push('⚠️ Dam olish limitiga yetishmaydi: '+f(plan.leisureShortfall));
+ return lines.join('\n');
 }
+function incomeReceipt(w,cat,amount){
+ return '✅ Daromad saqlandi: '+F.money(amount)+'\n'+w.name+' · '+cat;
+}
+const salaryDetailsButton=()=>[{text:'📊 Taqsimot tafsilotlari',callback_data:'mn:wallets'}];
 
 const budgetButton=()=>[{text:'🎯 Byudjet va jamg‘arma',web_app:{url:FINANCE_MINI_APP_URL+'?view=budget'}}];
 async function futureView(chat,uid,w){
@@ -180,7 +180,7 @@ async function walletText(uid,w,month){
 async function savingsReminder(uid,w,plan){
  if(!plan?.savingsKey)return '';
  const p=Savings.progress(plan[plan.savingsKey],await Savings.read(db,uid,w.id,plan.month));
- return '\n🌱 Jamg‘arma rejasi: '+F.money(p.planned)+'\nTasdiqlangan: '+F.money(p.confirmed)+'\n'+(p.remaining?'Yana '+F.money(p.remaining)+' ajratish kerak.':'Reja bajarilgan.')+'\nByudjet tugmasida haqiqiy jami summani tasdiqlang.';
+ return p.remaining?'\n🌱 Jamg‘armaga ajratish qoldi: '+F.money(p.remaining):'\n🌱 Jamg‘arma rejasi bajarildi.';
 }
 async function saveTelegramList(update,uid,w,chat_id,raw){
  const parsed=F.parseList(raw,w.kind);
@@ -252,7 +252,7 @@ async function saveTelegramList(update,uid,w,chat_id,raw){
   if(plan)answer+='\n\n'+salaryText(plan)+await savingsReminder(uid,w,plan);
  }
  answer+='\n↩️ Shu ro‘yxatni bekor qilish uchun pastdagi tugmani bosing.';
- await send(chat_id,answer.slice(0,3900),{reply_markup:{inline_keyboard:[...undo.listButton(update.update_id).inline_keyboard,...(hasIncome?[budgetButton()]:[])]}});
+ await send(chat_id,answer.slice(0,3900),{reply_markup:{inline_keyboard:[...undo.listButton(update.update_id).inline_keyboard,...(hasIncome?[salaryDetailsButton(),budgetButton()]:[])]}});
  return true;
 }
 
@@ -750,7 +750,8 @@ async function handleMessage(update){
  }
  const planForIncome=parsed.kind==='income'?await monthlySalaryPlan(uid,w):null;
  const salaryInfo=planForIncome?'\n\n'+salaryText(planForIncome)+await savingsReminder(uid,w,planForIncome):'';
- await send(chat_id,(parsed.kind==='income'?'✅ Daromad':'✅ Xarajat')+' saqlandi\n📁 '+w.name+'\n🏷 '+cat+'\n💰 '+F.money(parsed.amount)+'\n📝 '+parsed.note+warning+walletInfo+salaryInfo+'\n↩️ Xato bo‘lsa, pastdagi tugmani bosing.',{reply_markup:{inline_keyboard:[...undo.singleButton(savedId).inline_keyboard,...(parsed.kind==='income'?[budgetButton()]:[])]}});
+ const receipt=parsed.kind==='income'?incomeReceipt(w,cat,parsed.amount)+salaryInfo:'✅ Xarajat saqlandi\n📁 '+w.name+'\n🏷 '+cat+'\n💰 '+F.money(parsed.amount)+'\n📝 '+parsed.note+warning+walletInfo+'\n↩️ Xato bo‘lsa, pastdagi tugmani bosing.';
+ await send(chat_id,receipt,{reply_markup:{inline_keyboard:[...undo.singleButton(savedId).inline_keyboard,...(parsed.kind==='income'?[...(planForIncome?[salaryDetailsButton()]:[]),budgetButton()]:[])]}});
 }
 async function handleCallback(update){
  const cb=update.callback_query;
