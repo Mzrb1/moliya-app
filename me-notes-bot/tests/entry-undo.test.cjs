@@ -112,3 +112,18 @@ test('Closed month within multi-entry list prevents partial deletion',async()=>{
  assert.equal((await db.execute({sql:'SELECT id FROM mn_transactions WHERE uid=?',args:['111']})).rows.length,2);
  db.close();
 });
+
+test('Chat income receipt is compact and preserves all allocation warnings',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+ const src=fs.readFileSync(path.join(__dirname,'../server.cjs'),'utf8');
+ const f={money:n=>String(n)+' so‘m',SALARY_BUCKETS:[]};
+ const fn=vm.runInNewContext(src.slice(src.indexOf('function salaryText('),src.indexOf('const budgetButton='))+'\n({salaryText,incomeReceipt,salaryDetailsButton})',{F:f});
+ const plan={month:'2026-12',salary:1000,buckets:[['ehson','Ehson'],['qarz','Qarz']],ehson:25,qarz:975,walletUsage:{ehson:{spent:0,remaining:25}},debt:{shortfall:100},hardShortfall:50,leisureShortfall:25};
+ const msg=fn.salaryText(plan);
+ assert.match(msg,/Ehson: 25 so‘m/);assert.match(msg,/Qarz: 975 so‘m/);
+ assert.match(msg,/Qarz uchun yetishmaydi: 100/);assert.match(msg,/Qat’iy limitga yetishmaydi: 50/);assert.match(msg,/Dam olish limitiga yetishmaydi: 25/);
+ assert.doesNotMatch(msg,/sarflandi|Turso|qoldiq:/);assert.equal(fn.salaryText(null),'');
+ assert.equal(fn.incomeReceipt({name:'Shaxsiy'},'Maosh',7000000),'✅ Daromad saqlandi: 7000000 so‘m\nShaxsiy · Maosh');
+ assert.equal(fn.salaryDetailsButton()[0].callback_data,'mn:wallets');
+ assert.match(src,/undo\.singleButton\(savedId\)\.inline_keyboard/);
+});
