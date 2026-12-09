@@ -688,7 +688,7 @@ test('Bulk bank import is atomic, future-dated, cash-neutral, owned and replay-s
   await assert.rejects(()=>api.execute('111',{...op,text:header+'Bank C | 40000 | 20000 | 2\nBank A | 180000 | 60000 | 3'}));
   assert.equal((await db.execute('SELECT COUNT(*) AS n FROM mn_debts')).rows[0].n,2);
   const before=await api.ledger('111',wid,current),after=await api.ledger('111',wid,next);
-  assert.equal(before.debts.length,0);assert.equal(after.debts.length,2);
+  assert.equal(before.debts.length,0);assert.equal(before.upcoming_debts.length,2);assert.equal(before.upcoming_debts.reduce((s,d)=>s+d.principal,0),170000);assert.equal(before.upcoming_debts.reduce((s,d)=>s+d.monthly_due,0),65000);assert.equal(after.debts.length,2);assert.equal(after.upcoming_debts.length,0);assert.equal(before.debt_cash.received,0);assert.equal(before.totals.closing_balance,0);assert.equal((await api.ledger('222','personal-222',current)).upcoming_debts.length,0);
   assert.equal(after.debt_cash.received,0);assert.equal(after.totals.income,0);assert.equal(after.totals.closing_balance,0);
   assert.equal(after.debts.reduce((s,d)=>s+d.monthly_due,0),65000);
  }finally{db.close();}
