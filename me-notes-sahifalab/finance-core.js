@@ -251,6 +251,21 @@ function goalSchedule(target,saved,deadline,month){
  const remaining=Math.max(0,target-saved),months=Math.max(1,serial(deadline)-serial(month)+1);
  return {remaining,months,monthly:Math.ceil(remaining/months),overdue:deadline<month};
 }
+// Separate planned earmarks from actual deposits, expenses and wallet balances.
+function goalWalletPlan(goals,strategy,wallets,month){
+ const eligible=new Map((wallets||[]).filter(b=>b.id!=='qarz').map(b=>[b.id,b]));
+ const rows=[],groups=new Map();
+ for(const g of goals||[]){
+  const schedule=goalSchedule(g.target,g.saved,strategy?.deadlines?.[g.name],month);
+  if(!schedule||!schedule.remaining)continue;
+  const id=strategy?.goalSources?.[g.name],wallet=eligible.get(id);
+  rows.push({name:g.name,...schedule,source:wallet?.id||null,label:wallet?.label||null});
+  if(!wallet)continue;
+  const group=groups.get(id)||{id,label:wallet.label,planned:Number(wallet.planned)||0,required:0};
+  group.required+=schedule.monthly;groups.set(id,group);
+ }
+ return {rows,groups:[...groups.values()].map(g=>({...g,freePlan:Math.max(0,g.planned-g.required),shortfall:Math.max(0,g.required-g.planned)})),unassigned:rows.filter(r=>!r.source).reduce((n,r)=>n+r.monthly,0)};
+}
 function periodTotals(rows,year){
  if(!/^\d{4}$/.test(String(year)))return null;
  const map=new Map((rows||[]).filter(r=>validMonth(r.month)&&r.month.slice(0,4)===String(year)&&(r.closed_at||Number(r.count)>0)&&Number.isSafeInteger(r.income)&&r.income>=0&&Number.isSafeInteger(r.expense)&&r.expense>=0).map(r=>[Number(r.month.slice(5)),r]));
@@ -757,5 +772,5 @@ function validate(raw){
  return result;
 }
 function csv(w){const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[['Sana','Hisob','Turi','Kategoriya','Summa','Izoh'],...w.transactions.map(t=>[t.date,w.name,t.kind==='income'?'Daromad':'Xarajat',t.category,t.amount,t.note])].map(r=>r.map(quote).join(';')).join('\r\n');}
-return {goalSchedule,periodTotals,auditCandidates,isStandardWorkspace,newWorkspaceId,baseCategories,fallbackCategory,STANDARD,standardCategory,standardReport,protectionCalc,bankImportDraft,parseDebtQuick,debtFromExpense,debtNameMatches,debtPaymentPlan,debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
+return {goalSchedule,goalWalletPlan,periodTotals,auditCandidates,isStandardWorkspace,newWorkspaceId,baseCategories,fallbackCategory,STANDARD,standardCategory,standardReport,protectionCalc,bankImportDraft,parseDebtQuick,debtFromExpense,debtNameMatches,debtPaymentPlan,debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
 });
