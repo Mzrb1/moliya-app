@@ -69,7 +69,8 @@ function validateStrategy(raw){
   if(!name||name.length>60||!validMonth(end))throw Error('Maqsad muddati noto‘g‘ri');
   deadlines[name]=end;
  }
- return {mode,months,total,stable,emergency,essential,emergencyMonths,deadlines};
+ if(raw.budget80===true&&essential<=0)throw Error('Bir oy yashash uchun kerakli pulni kiriting');
+ return {mode,months,total,stable,emergency,essential,emergencyMonths,deadlines,...(typeof raw.budget80==='boolean'?{budget80:raw.budget80}:{})};
 }
 function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STANDARD_NEW==='1'}){
  const sendCors={'access-control-allow-origin':ORIGIN,'vary':'Origin','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'Content-Type,X-Telegram-Init-Data','access-control-max-age':'600'};
@@ -224,13 +225,14 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
   const [allocation_enabled,allocation_rules,savings_confirmed,goalRows,investmentRows]=await Promise.all([allocationEnabled(uid,w),allocationRules(uid,wid,month),Savings.read(db,uid,wid,month),Savings.goals(db,uid,wid),Savings.investments(db,uid,wid)]);
   const debts=await Debt.list(db,uid,wid,month);
   const upcoming_debts=month===F.today().slice(0,7)?await Debt.upcoming(db,uid,wid,month):[];
-  const shadow={kind:w.kind,allocation_enabled,allocation_rules,categories:prefs.categories,keywords:prefs.keywords,budgets:{[month]:budgets},transactions,debts};
+  const strategy=await strategyPlan(uid,wid,month);
+  const shadow={kind:w.kind,allocation_enabled,allocation_rules,strategy,categories:prefs.categories,keywords:prefs.keywords,budgets:{[month]:budgets},transactions,debts};
   const summary=F.summary(shadow,month),debt_cash=F.debtCash(debts,month);
   const closedAt=await closed(uid,wid,month);
   const plan=F.salaryAllocation(shadow,month);
   const wallet_history=await walletHistory(uid,wid,month);
   return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,debts,upcoming_debts,debt_cash,more:false,opening_confirmation:{has_history:!!Number(prior.rows[0].has_history),confirmed:prior.rows[0].confirmed===null?null:Number(prior.rows[0].confirmed)},
-    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net+debt_cash.received-debt_cash.paid},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,strategy:await strategyPlan(uid,wid,month),allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
+    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net+debt_cash.received-debt_cash.paid},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,strategy,allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
  }
  async function execute(uid,body){
   let opId=body?.op_id;const wid=body?.workspace_id,action=body?.action;
@@ -698,6 +700,6 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
    json(res,404,{ok:false,error:'API topilmadi'},headers);return true;
   }catch(e){respondError(res,e,headers);return true;}
  }
- return {init,handle,ledger,execute,preferences,allocationRules,walletHistory,monthHistory,exportMonth,closed,resetBackup,workspaces,calendar};
+ return {init,handle,ledger,execute,preferences,allocationRules,strategyPlan,walletHistory,monthHistory,exportMonth,closed,resetBackup,workspaces,calendar};
 }
 module.exports={makeFinanceApi,prepareEntries,updateId,ORIGIN};
