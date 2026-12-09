@@ -548,8 +548,9 @@ function closeDebtPanel(wid){
 }
 function renderDebtPanel(data,isOpen=false){
  const d=F.debtMonth(data.debts,state.month),panel=el('details','card');
+ const active=d.active.filter(x=>x.remaining>0),paid=(data.debts||[]).filter(x=>x.start_month<=state.month&&Number(x.paid_before||0)+Number(x.paid_month||0)>=Number(x.principal));
  panel.dataset.debtPanelKey=key();panel.open=isOpen;
- panel.append(el('summary','strong',d.active.length?'💳 Qarzdorlik · '+money(d.active.reduce((s,x)=>s+x.remaining,0))+' qoldi':'＋ Qarz oldim'));
+ panel.append(el('summary','strong',active.length||paid.length?'💳 Qarzdorlik · '+money(active.reduce((s,x)=>s+x.remaining,0))+' qoldi':'＋ Qarz oldim'));
  panel.append(el('p','tiny','Qarz daromad emas. Mavjud qarz balansga qo‘shilmaydi. Bank krediti uchun qolgan jami to‘lovni bank jadvalidan kiriting.'));
  const writable=state.online&&!data.closedAt&&state.month===F.today().slice(0,7);
  const addDebt=kind=>{
@@ -571,11 +572,16 @@ function renderDebtPanel(data,isOpen=false){
  };panel.append(add);
  };
  for(const kind of ['new','existing','bank'])addDebt(kind);
- for(const x of d.active){
-  panel.append(line(x.name,money(x.remaining),(x.remaining===0?'✓ Yopilgan · ':'')+'Reja: '+money(x.due)+' · to‘landi: '+money(x.paid)+' · qolgan oylik: '+money(x.outstanding)+(x.due_day?' · '+x.due_day+'-kun':'')+' · '+x.months+' oy'));
+ for(const x of active){
+  panel.append(line(x.name,money(x.remaining),'Reja: '+money(x.due)+' · to‘landi: '+money(x.paid)+' · qolgan oylik: '+money(x.outstanding)+(x.due_day?' · '+x.due_day+'-kun':'')+' · '+x.months+' oy'));
   if(x.remaining>0){const pay=el('button','btn alt','To‘lovni qayd etish');pay.type='button';pay.disabled=!writable;pay.onclick=async()=>{const raw=prompt('Haqiqiy to‘lov (so‘m)');if(raw===null)return;const n=Number(raw);if(!Number.isSafeInteger(n)||n<1||n>x.remaining){alertMessage('To‘lov summasi noto‘g‘ri');return;}if(!confirm('To‘lovni qayd etasizmi?'))return;pay.disabled=true;try{await directAccountOp('debt_payment',data.w.id,{month:state.month,debt_id:x.id,amount:n});closeDebtPanel(data.w.id);alertMessage('Qarz to‘lovi qayd etildi.',true);}catch(e){alertMessage(e.message);pay.disabled=false;}};panel.append(pay);}
  }
  panel.append(line('Bu oy qolgan to‘lov',money(d.outstanding)));const gap=Math.max(0,d.outstanding-Math.max(0,(data.plan?.qarz||0)-d.paid));if(gap)panel.append(el('p','notice','⚠️ Oylik rejasidan qoplanmagan: '+money(gap)));
+ if(paid.length){
+  const history=el('details','line');history.append(el('summary','strong','🕘 Tarix · To‘langan qarzlar ('+paid.length+')'));
+  for(const x of paid)history.append(line(x.name,'✓ Yopilgan','Jami to‘landi: '+money(Number(x.paid_before||0)+Number(x.paid_month||0))+' · Bu oy: '+money(Number(x.paid_month||0))));
+  panel.append(history);
+ }
  return panel;
 }
 function renderPlan(data){
