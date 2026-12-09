@@ -225,3 +225,10 @@ test('Future bank debt appears immediately without increasing current monthly pa
  assert.equal(panel.children.find(x=>x.text==='2027-01 dan boshlanadigan to‘lov').value,'100');
  assert.match(panel.children.find(x=>x.text==='Next month').description,/To‘lov hali boshlanmagan/);
 });
+
+test('ManAmaN project link stays above ME Notes title and keeps existing contact',()=>{
+ const header=finance.match(/<header class="top">[\s\S]*?<\/header>/)[0];
+ assert.match(header,/<a[^>]*id="manaman-header"[^>]*href="https:\/\/t\.me\/manaman_service_bot"[^>]*>ManAmaN loyihasi[\s\S]*?<h1 class="title">ME Notes<\/h1>/);
+ assert.match(finance,/id="business-contact"/);
+ assert.match(controller,/\$\('manaman-header'\)\.onclick=e=>\{e\.preventDefault\(\);openManaman\(\);\}/);
+});

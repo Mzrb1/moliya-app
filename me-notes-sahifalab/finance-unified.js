@@ -1758,7 +1758,9 @@ function setup(){
   const url='https://t.me/share/url?url='+encodeURIComponent('https://t.me/ME_notes_bot')+'&text='+encodeURIComponent('ME Notes — bepul moliyaviy kundalik. Pulingizni boshqarishni o‘rganing.');
   if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;
  };
- $('business-contact').onclick=()=>{const url='https://t.me/manaman_service_bot';if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;};
+ const openManaman=()=>{const url='https://t.me/manaman_service_bot';if(tg?.openTelegramLink)tg.openTelegramLink(url);else location.href=url;};
+ $('business-contact').onclick=openManaman;
+ $('manaman-header').onclick=e=>{e.preventDefault();openManaman();};
  $('home-foundation').onclick=()=>{chooseBudget('future');chooseFutureTab('foundation');};
  $('home-debt').onclick=()=>{chooseBudget('debt');const panel=$('debt-panel');if(panel){const details=panel.querySelector('details');if(details)details.open=true;panel.scrollIntoView({block:'start'});}};
  $('home-coach').onclick=()=>{chooseView('report',{scroll:false});const panel=$('coach-panel');if(panel.open)openCoach();else panel.open=true;panel.scrollIntoView({block:'start',behavior:'auto'});};
