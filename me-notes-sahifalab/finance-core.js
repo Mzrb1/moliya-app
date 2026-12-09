@@ -429,6 +429,32 @@ function debtPaymentPlan(rows,name,amount){
  for(const d of matches){if(!left)break;const value=Math.min(left,d.remaining);payments.push({debt_id:d.id,amount:value});left-=value;}
  return {payments,remaining:total-amount};
 }
+function bankImportDraft(raw,current){
+ const lines=String(raw||'').trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+ const header=lines[0]||'';
+ if(!/^\/?kreditlar?\b/i.test(header)&&!lines.some(l=>(l.match(/\|/g)||[]).length>=2))return null;
+ const match=header.match(/^\/?kreditlar?\s*(\d{4}-(?:0[1-9]|1[0-2])|keyingi oy|joriy oy)?\s*(TASDIQ)?$/i);
+ if(!match)throw Error('Birinchi qator: Kreditlar keyingi oy yoki Kreditlar 2027-01');
+ const [y,m]=current.split('-').map(Number),next=(m===12?y+1:y)+'-'+String(m===12?1:m+1).padStart(2,'0');
+ const period=(match[1]||'joriy oy').toLowerCase(),month=period==='keyingi oy'?next:period==='joriy oy'?current:period;
+ if(![current,next].includes(month)||lines.length<2||lines.length>21)throw Error('Joriy yoki keyingi oy va 1–20 ta kredit kiriting.');
+ const names=new Set();
+ const number=s=>/^\d+(?:[ \u00a0\u202f]\d{3})*$/.test(s||'')?Number(s.replace(/\s/g,'')):NaN;
+ const rows=lines.slice(1).map((l,i)=>{
+  let name,amount,monthly,months,day=null;
+  if(l.includes('|')){
+   const p=l.split('|').map(s=>s.trim());if(p.length<4||p.length>5)throw Error((i+1)+'-kredit ustunlarini tekshiring.');
+   [name]=p;amount=number(p[1]);monthly=number(p[2]);months=number(p[3]);day=p[4]?number(p[4]):null;
+  }else{
+   const p=l.match(/^(.+?):\s*([\d \u00a0\u202f]+?)\s*(?:x|×|\*)\s*(\d+)\s*(?:oy)?$/i);
+   if(!p)throw Error((i+1)+'-kredit: masalan, Bank A: 250000 x 6');
+   name=p[1].trim();monthly=number(p[2]);months=number(p[3]);amount=monthly*months;
+  }
+  if(!name||name.length>80||names.has(name.toLowerCase())||!Number.isSafeInteger(amount)||amount<1||amount>1e12||!Number.isSafeInteger(monthly)||monthly<1||monthly>amount||!Number.isInteger(months)||months<1||months>120||monthly*months<amount||monthly*(months-1)>=amount||(day!==null&&(!Number.isInteger(day)||day<1||day>31)))throw Error((i+1)+'-kredit: nom, summa, muddat yoki kun noto‘g‘ri.');
+  names.add(name.toLowerCase());return {name,amount,monthly,months,day};
+ });
+ return {month,confirmed:!!match[2],rows,total:rows.reduce((s,r)=>s+r.amount,0),monthly:rows.reduce((s,r)=>s+r.monthly,0),text:'/kreditlar '+month+' TASDIQ\n'+rows.map(r=>[r.name,r.amount,r.monthly,r.months,...(r.day===null?[]:[r.day])].join(' | ')).join('\n')};
+}
 function debtMonths(principal,available){
  if(!Number.isSafeInteger(principal)||principal<1)throw Error('Qarz summasi noto‘g‘ri');
  const capacity=Math.floor(Math.max(0,Number(available)||0)*0.25);
@@ -712,5 +738,5 @@ function validate(raw){
  return result;
 }
 function csv(w){const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[['Sana','Hisob','Turi','Kategoriya','Summa','Izoh'],...w.transactions.map(t=>[t.date,w.name,t.kind==='income'?'Daromad':'Xarajat',t.category,t.amount,t.note])].map(r=>r.map(quote).join(';')).join('\r\n');}
-return {goalSchedule,periodTotals,auditCandidates,isStandardWorkspace,newWorkspaceId,baseCategories,fallbackCategory,STANDARD,standardCategory,standardReport,protectionCalc,parseDebtQuick,debtFromExpense,debtNameMatches,debtPaymentPlan,debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
+return {goalSchedule,periodTotals,auditCandidates,isStandardWorkspace,newWorkspaceId,baseCategories,fallbackCategory,STANDARD,standardCategory,standardReport,protectionCalc,bankImportDraft,parseDebtQuick,debtFromExpense,debtNameMatches,debtPaymentPlan,debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
 });
