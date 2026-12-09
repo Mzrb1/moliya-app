@@ -78,7 +78,7 @@ async function ensure(uid){
  const existing=await db.execute({sql:"SELECT w.id FROM mn_workspaces w WHERE w.uid=? AND NOT EXISTS(SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=w.id) ORDER BY w.created,w.id LIMIT 1",args:[uid]});
  if(!existing.rows.length){
   // Atomic INSERT ... SELECT prevents duplicate default workspaces from webhook retries.
-  const id=randomUUID(),now=new Date().toISOString();
+  const id=F.newWorkspaceId('personal',randomUUID(),process.env.ME_NOTES_STANDARD_NEW==='1'),now=new Date().toISOString();
   await db.execute({sql:"INSERT INTO mn_workspaces(id,uid,kind,name,created) SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM mn_workspaces w WHERE w.uid=? AND NOT EXISTS(SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=w.id))",
    args:[id,uid,'personal',F.KINDS.personal,now,uid]});
  }

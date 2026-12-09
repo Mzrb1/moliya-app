@@ -70,7 +70,7 @@ function validateStrategy(raw){
  }
  return {mode,months,total,stable,emergency,essential,emergencyMonths,deadlines};
 }
-function makeFinanceApi({db,botToken,ensure}){
+function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STANDARD_NEW==='1'}){
  const sendCors={'access-control-allow-origin':ORIGIN,'vary':'Origin','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'Content-Type,X-Telegram-Init-Data','access-control-max-age':'600'};
  async function init(){
   await db.batch([
@@ -111,7 +111,7 @@ function makeFinanceApi({db,botToken,ensure}){
   return r.rows.length?F.validateAllocationRules(JSON.parse(r.rows[0].rules)):null;
  }
  async function preferences(w){
-  const cats=JSON.parse(JSON.stringify(F.BASE[w.kind]));
+  const cats=JSON.parse(JSON.stringify(F.baseCategories(w)));
   const keywords={income:{},expense:{}};
   const [extra,alias]=await Promise.all([
    db.execute({sql:'SELECT kind,name FROM mn_extra_categories WHERE workspace_id=? ORDER BY rowid',args:[w.id]}),
@@ -317,7 +317,7 @@ function makeFinanceApi({db,botToken,ensure}){
     ids.add(x.source_id);
     const note=String(x.note||'').trim();
     const originalCategory=String(x.category||'').slice(0,80);
-    const category=prefs.categories[x.kind]?.includes(originalCategory)?originalCategory:'Boshqa';
+    const category=prefs.categories[x.kind]?.includes(originalCategory)?originalCategory:F.fallbackCategory(prefs.categories,x.kind);
     const transformed={kind:x.kind,date:x.date,amount:x.amount,category,
       note:category!==originalCategory?('['+originalCategory+'] '+note).slice(0,160):(note||originalCategory)};
     return {...prepareEntries([transformed],w.kind,prefs.categories)[0],source_id:x.source_id};
@@ -405,7 +405,7 @@ function makeFinanceApi({db,botToken,ensure}){
    result={category:name};
   }else if(action==='category_delete'){
    const kind=body.kind,name=body.name;
-   if(!['income','expense'].includes(kind)||typeof name!=='string'||F.BASE[w.kind][kind].includes(name)||!prefs.categories[kind].includes(name))throw Error('Faqat qo‘shimcha kategoriyani o‘chirish mumkin');
+   if(!['income','expense'].includes(kind)||typeof name!=='string'||F.baseCategories(w)[kind].includes(name)||!prefs.categories[kind].includes(name))throw Error('Faqat qo‘shimcha kategoriyani o‘chirish mumkin');
    const [used,limits]=await Promise.all([
     db.execute({sql:'SELECT COUNT(*) AS n FROM mn_transactions WHERE workspace_id=? AND uid=? AND kind=? AND category=?',args:[wid,uid,kind,name]}),
     db.execute({sql:'SELECT COUNT(*) AS n FROM mn_budgets WHERE workspace_id=? AND category=?',args:[wid,name]})
@@ -520,7 +520,7 @@ function makeFinanceApi({db,botToken,ensure}){
    if(Number(count.rows[0].n)>=12)throw Error('12 tadan ortiq faol hisob ochilmaydi');
    const duplicate=await db.execute({sql:"SELECT id FROM mn_workspaces w WHERE uid=? AND lower(name)=lower(?) AND NOT EXISTS(SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=w.id) LIMIT 1",args:[uid,display]});
    if(duplicate.rows.length)throw Error('Bunday hisob allaqachon mavjud. Hisoblar ro‘yxatidan tanlang');
-   const id=randomUUID();
+   const id=F.newWorkspaceId(kind,randomUUID(),standardNew);
    steps.push({sql:'INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,?,?)',args:[opId,uid,wid,action,now]});
    steps.push({sql:'INSERT INTO mn_workspaces(id,uid,kind,name,created) VALUES(?,?,?,?,?)',args:[id,uid,kind,display,now]});
    steps.push({sql:'UPDATE mn_users SET active=? WHERE uid=?',args:[id,uid]});
