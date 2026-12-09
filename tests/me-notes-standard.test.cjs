@@ -18,3 +18,10 @@ test('new categories and legacy account isolation',()=>{
  assert.equal(F.expenseBucket({category:'Ehson va yordam'},w),'ehson');
  assert.equal(F.expenseBucket({category:'Boshqa',note:'shampun'},old),'rozgor');
 });
+
+test('period totals never impute missing months; plans and audit preserve ledger',()=>{
+ const rows=[{month:'2025-01',income:500,expense:200,count:2,closed_at:'x'},{month:'2025-02',income:0,expense:0,count:0},{month:'2025-12',income:100,expense:80,count:2}];
+ const result=F.periodTotals(rows,2025);assert.deepEqual(result[0],{label:'Qish',known:2,closed:1,total:3,income:600,expense:280});assert.equal(result.at(-1).known,2);
+ assert.deepEqual(F.goalSchedule(2400000,600000,'2026-09','2026-04'),{remaining:1800000,months:6,monthly:300000,overdue:false});assert.equal(F.goalSchedule(100,20,'','2026-04'),null);assert.equal(F.goalSchedule(100,20,'2026-03','2026-04').overdue,true);
+ const entries=[{id:'1',kind:'expense',amount:100,note:'bank komissiyasi'},{id:'2',kind:'expense',amount:50,note:'non'}];const before=JSON.stringify(entries);assert.equal(F.auditCandidates(entries).length,1);assert.equal(JSON.stringify(entries),before);
+});

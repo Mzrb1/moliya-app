@@ -658,3 +658,16 @@ test('Standard opt-in workspace and 12-month real ledger preserve old records an
  await assert.rejects(()=>api.ledger('222',wid,'2025-12'));
  }finally{db.close();}
 });
+
+test('goal deadline and savings are atomically retained across months, purchase wait supports 24 and 72 hours',async()=>{
+ const {db,api}=await freshDb();const w='personal-111',month=require('../../me-notes-sahifalab/finance-core.js').today().slice(0,7);
+ try{
+ const op={op_id:'goal_deadline_test_01',workspace_id:w,action:'savings_goal',goal:{name:'Maktab',target:2400000,saved:600000,deadline:'2030-09'}};
+ await api.execute('111',op);await api.execute('111',op);
+ let r=await api.ledger('111',w,month);assert.equal(r.savings_goals[0].saved,600000);assert.equal(r.strategy.deadlines.Maktab,'2030-09');assert.equal(r.totals.income,0);assert.equal(r.totals.expense,0);
+ r=await api.ledger('111',w,'2030-09');assert.equal(r.savings_goals[0].saved,600000);assert.equal(r.strategy.deadlines.Maktab,'2030-09');
+ await assert.rejects(()=>api.execute('111',{...op,op_id:'goal_invalid_test_02',goal:{...op.goal,deadline:'oops'}}));
+ const R=require('../finance-reminders.cjs'),start=Date.now();await R.write(db,'111',w,{action:'purchase',name:'Telefon',amount:100000,hours:72});await R.write(db,'111',w,{action:'purchase',name:'Old client',amount:100000});
+ const p=(await R.read(db,'111',w)).purchases;assert.equal(p.length,2);assert.ok(Math.abs(p.find(x=>x.name==='Telefon').due_ms-start-72*3600000)<10000);assert.ok(Math.abs(p.find(x=>x.name==='Old client').due_ms-start-24*3600000)<10000);await assert.rejects(()=>R.write(db,'111',w,{action:'purchase',name:'Invalid',amount:100000,hours:10}));
+ }finally{db.close();}
+});

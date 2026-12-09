@@ -11,3 +11,6 @@ Yangi shaxsiy/oilaviy hisoblar uchun ME_NOTES_STANDARD_NEW=1 opt-in rejimi. Yara
 
 ## Qarzdorlik oynasi
 Tezkor yozuvda qarz kalit so‘zi yoki mavjud qarz parseri tanigan jumla ichki yordamchini ochadi. Yozuv tozalanganda yoki navbatga xavfsiz saqlanganda yopiladi; server tasdiqlashi alohida ko‘rsatiladi. Qo‘lda qarz oynasi odatda yopiq, joriy hisob/oyda qo‘lda ochilgan holat saqlanadi, muvaffaqiyatli qo‘lda amal tugagach yopiladi. Pul hisoblash qoidalari o‘zgarmagan.
+
+## Bepul rejalash bosqichi
+Maqsadlar uchun mavjud strategy JSON va savings_goals jadvallarida bitta tranzaksiyada muddat + yig‘im saqlanadi. Kalendar yil fasllari faqat ma’lum oylar bo‘yicha yig‘iladi. Audit so‘zlar asosidagi nomzodlar; tasdiqlanmagan xarajatlar avtomatik yo‘qotish deyilmaydi. 24/72 soat ixtiyoriy xarid eslatmasi; eski 24 soatlik API va saqlangan muddatlar o‘zgarmaydi. AI va Stars public edition’da o‘chiq qoladi.
