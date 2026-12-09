@@ -102,3 +102,12 @@ test('Free Gemini prompt never includes report or user identity; topic selection
   assert.equal(bodies.length,2);
  }finally{for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}}
 });
+
+test('explicit AI pause blocks paid and free providers even when an API key exists',async()=>{
+ const keys=['ME_NOTES_AI_PAUSED','GEMINI_API_KEY','GEMINI_MODEL','ME_NOTES_AI_PROVIDER','ME_NOTES_AI_ENABLED','ME_NOTES_AI_PAID_PRIVACY_CONFIRMED'],old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ try{
+ Object.assign(process.env,{ME_NOTES_AI_PAUSED:'1',GEMINI_API_KEY:'fake',GEMINI_MODEL:'fake-model',ME_NOTES_AI_PROVIDER:'gemini',ME_NOTES_AI_ENABLED:'true',ME_NOTES_AI_PAID_PRIVACY_CONFIRMED:'true'});
+ const C=require('./financial-coach.cjs'),P=require('./ai-pro.cjs');assert.equal(C.freeAvailable(),false);assert.equal(C.aiAvailable(),false);assert.equal(P.publicEnabled(),false);
+ const never=()=>{throw Error('AI request attempted')};await assert.rejects(C.freeAdvice({},'u',{}, {fetcher:never}),/mavjud emas/);await assert.rejects(C.aiAdvice({},'u',{}, {fetcher:never}),/faollashtirilmagan/);
+ }finally{for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}}
+});

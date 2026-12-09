@@ -338,6 +338,7 @@ async function adminVoiceProbe(update,uid,w,chat){
  await send(chat,transcript?'✅ AI ovozni tushundi (sinov):\n'+transcript+'\n\nHech qanday moliyaviy yozuv saqlanmadi.':'⚠️ AI ovozni aniqlay olmadi yoki so‘rov bajarilmadi. Hech narsa saqlanmadi. Xato kodi: '+diagnostic+'\n/ai_voice_test');
 }
 async function handleVoice(update,uid,w,chat){
+ if(process.env.ME_NOTES_AI_PAUSED==='1'){await send(chat,'Ovozli AI hozircha o‘chiq. Matnli yozuv ishlaydi.');return;}
  if(administrator.isAdmin(uid)&&(aiVoiceProbes.get(uid)||0)>Date.now()){
   aiVoiceProbes.delete(uid);
   await adminVoiceProbe(update,uid,w,chat);return;

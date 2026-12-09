@@ -14,3 +14,5 @@ Tezkor yozuvda qarz kalit so‘zi yoki mavjud qarz parseri tanigan jumla ichki y
 
 ## Bepul rejalash bosqichi
 Maqsadlar uchun mavjud strategy JSON va savings_goals jadvallarida bitta tranzaksiyada muddat + yig‘im saqlanadi. Kalendar yil fasllari faqat ma’lum oylar bo‘yicha yig‘iladi. Audit so‘zlar asosidagi nomzodlar; tasdiqlanmagan xarajatlar avtomatik yo‘qotish deyilmaydi. 24/72 soat ixtiyoriy xarid eslatmasi; eski 24 soatlik API va saqlangan muddatlar o‘zgarmaydi. AI va Stars public edition’da o‘chiq qoladi.
+
+ME_NOTES_AI_PAUSED=1 disables both free and paid AI providers (and the voice probe); existing API secrets and entitlement records retained. Public sales remain disabled.
