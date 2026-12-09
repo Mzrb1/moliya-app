@@ -121,6 +121,7 @@ const help='📒 ME Notes — tezkor yozuv\n\n25 ming taksi\ntushlik 35000\n+3 m
  '📁 /hisob — hisobni almashtirish\n📊 /hisobot yoki /hisobot 2026-10 — kerakli oy\n🧮 /taqsimot yoki /taqsimot 2026-10 — oylik reja\n'+
  '🌱 /jamgarma — jamg‘arma holati; /jamgarma 300000 — oylik jami tasdiq\n🎯 /maqsadlar — jamg‘arma maqsadlari\n📅 /qoldiq — oy boshidagi qoldiqni tasdiqlash\n👛 /hamyonlar — bo‘limlar va yig‘ilgan tarix\n📈 /investitsiyalar — sarmoya va natija\n'+
  '🎯 /limit Transport 100000 — limit\n↩️ /bekor — oxirgi yozuvni avval ko‘rsatib, tasdiq bilan bekor qilish\n'+
+ '💳 /kreditlar YYYY-MM TASDIQ — eski bank kreditlari; keyingi qatorlarda nom | qoldiq | oylik | oy | kun (ixtiyoriy)\n'+
  'ℹ️ /yordam — yordam\n'+
  '👥 /guruh — hamjamiyatga qo‘shilish\n🔔 /obuna — yangilik va reklama xabarnomalari\n'+
  '📱 Mini App — pastdagi Menyu yoki bot profilidagi Ochish tugmasi';
@@ -430,6 +431,15 @@ async function handleMessage(update){
  if(m.voice){await send(chat_id,'Ovozli yozuv hozircha mavjud emas. Har qatorda bittadan matn yozing, masalan: 25 ming taksi.');return;}
  if(typeof m.text!=='string')return;
  const text=m.text.trim(),command=text.split(/\s+/)[0].replace(/@[\w]+$/,'').toLowerCase();
+ if(command==='/kreditlar'){
+  if(!w)return;
+  try{
+   const r=await financeApi.execute(uid,{action:'debt_import_bank',workspace_id:w.id,op_id:'bank-msg:'+uid+':'+update.update_id,text});
+   if(r.already){await send(chat_id,'Bu kreditlar ro‘yxati avval saqlangan. Takroran yozilmadi.');return;}
+   await send(chat_id,'✅ '+r.count+' ta bank krediti saqlandi.\nHisob: '+w.name+'\nBoshlanish: '+r.month+'\nJami qoldiq: '+F.money(r.total)+'\nBirinchi oy to‘lovi: '+F.money(r.monthly)+'\nPul qoldig‘i va daromad o‘zgarmadi. Kreditlar boshlanish oyida ko‘rinadi. To‘lov kuni yozilmagan bo‘lsa, eslatma umumiy sozlamaga bog‘liq.');
+  }catch(e){await send(chat_id,'⚠️ Kreditlar saqlanmadi. '+(/UNIQUE|NOT NULL|constraint/i.test(String(e.message))?'Takroriy kredit nomi yoki yozuv. Ro‘yxatni tekshiring.':String(e.message).slice(0,220)));}
+  return;
+ }
  if(command==='/qoldiq'){
   if(!w)return;
   const raw=text.split(/\s+/).slice(1).join(' ');
