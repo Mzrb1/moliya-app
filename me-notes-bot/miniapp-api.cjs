@@ -220,10 +220,11 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
   const w=await owned(uid,wid);
   if(!validMonth(month))throw Error('Hisobot oyi noto‘g‘ri');
   // Opening balance is derived, never inserted as income. Read it with the selected month in one snapshot.
-  const [rows,bs,prior]=await db.batch([
+  const [rows,bs,prior,adjustments]=await db.batch([
    {sql:'SELECT id,kind,category,amount,note,day FROM mn_transactions WHERE uid=? AND workspace_id=? AND day>=? AND day<? ORDER BY day DESC,rowid DESC LIMIT 10001',args:[uid,wid,month+'-01',nextMonth(month)+'-01']},
    {sql:'SELECT category,limit_amount FROM mn_budgets WHERE workspace_id=? AND month=?',args:[wid,month]},
-   Savings.openingQuery(uid,wid,month,true)
+   Savings.openingQuery(uid,wid,month,true),
+   require('./balance-reconciliation.cjs').sumQuery(uid,wid,month+'-01',nextMonth(month)+'-01')
   ],'read');
   if(rows.rows.length>10000)throw Error('Oylik hisobot uchun 10 000 tadan ortiq yozuv bor. Hisob noto‘g‘ri chiqmasligi uchun bu oy bo‘laklab tekshirilishi kerak.');
   const transactions=rows.rows.map(r=>({id:String(r.id),kind:r.kind,category:String(r.category),amount:Number(r.amount),note:String(r.note||''),date:String(r.day)}));
@@ -239,7 +240,7 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
   const plan=F.salaryAllocation(shadow,month);
   const wallet_history=await walletHistory(uid,wid,month);
   return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,debts,upcoming_debts,debt_cash,more:false,opening_confirmation:{has_history:!!Number(prior.rows[0].has_history),confirmed:prior.rows[0].confirmed===null?null:Number(prior.rows[0].confirmed)},
-    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net+debt_cash.received-debt_cash.paid},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,strategy,allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
+    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),unclassified_adjustment:Number(adjustments.rows[0].delta),closing_balance:Number(prior.rows[0].net)+summary.net+debt_cash.received-debt_cash.paid+Number(adjustments.rows[0].delta)},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,strategy,allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
  }
  async function execute(uid,body){
   let opId=body?.op_id;const wid=body?.workspace_id,action=body?.action;
@@ -474,6 +475,7 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
    if(!validMonth(month)||body.confirm!=='TOZALA'||typeof includeBudgets!=='boolean')throw Error('Tozalash ma’lumotlari yoki tasdiq noto‘g‘ri');
    await assertMonthWritable(uid,wid,month);
    if((await Debt.list(db,uid,wid,month)).some(d=>d.start_month===month||d.paid_month>0))throw Error('Bu oyda qarz amallari mavjud. Qarz tarixini asrash uchun tozalash bloklandi.');
+   if((await db.execute({sql:"SELECT 1 FROM mn_balance_reconciliations WHERE uid=? AND workspace_id=? AND substr(day,1,7)=? AND confirmed_at IS NOT NULL LIMIT 1",args:[uid,wid,month]})).rows.length)throw Error('Bu oyda qoldiq tuzatishlari mavjud. Tarixni asrash uchun tozalash bloklandi.');
    if(await resetBackup(uid,wid,month))throw Error('Bu oyda oldingi tozalash zaxirasi mavjud. Yangi tozalashdan oldin uni qayta tiklang');
    const {start,end}=monthRange(month);
    const [r,bs]=await Promise.all([

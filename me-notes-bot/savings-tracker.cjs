@@ -11,6 +11,7 @@ function progress(planned,confirmed){
  return {planned:p,confirmed:c,remaining:Math.max(0,p-c),percent:p?Math.min(100,Math.floor(c/p*100)):null};
 }
 async function init(db){
+ await require('./balance-reconciliation.cjs').init(db);
  await db.batch([
   'CREATE TABLE IF NOT EXISTS mn_month_opening(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,suggested INTEGER NOT NULL,confirmed INTEGER,update_id INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(uid,workspace_id,month))',
   'CREATE TABLE IF NOT EXISTS mn_savings_confirmations(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,amount INTEGER NOT NULL CHECK(amount>=0),update_id INTEGER NOT NULL,PRIMARY KEY(uid,workspace_id,month))',
@@ -76,6 +77,9 @@ function openingAmount(raw){
 function openingQuery(uid,wid,month,withDebt=false){
  const q={sql:"WITH anchor AS (SELECT month,confirmed FROM mn_month_opening WHERE uid=? AND workspace_id=? AND month<=? AND confirmed IS NOT NULL ORDER BY month DESC LIMIT 1) SELECT COALESCE((SELECT confirmed FROM anchor),0)+COALESCE((SELECT SUM(CASE WHEN kind='income' THEN amount WHEN kind='expense' THEN -amount ELSE 0 END) FROM mn_transactions WHERE uid=? AND workspace_id=? AND day<? AND day>=COALESCE((SELECT month||'-01' FROM anchor),'')),0) AS net, (EXISTS(SELECT 1 FROM mn_transactions WHERE uid=? AND workspace_id=? AND day<?) OR EXISTS(SELECT 1 FROM anchor)) AS has_history, (SELECT confirmed FROM mn_month_opening WHERE uid=? AND workspace_id=? AND month=?) AS confirmed",args:[uid,wid,month,uid,wid,month+'-01',uid,wid,month+'-01',uid,wid,month]};
  if(withDebt){q.sql=q.sql.replace(' AS net, (EXISTS'," + COALESCE((SELECT SUM(principal) FROM mn_debts WHERE debt_kind='new' AND uid=? AND workspace_id=? AND start_month<? AND start_month>=COALESCE((SELECT month FROM anchor),'')),0) - COALESCE((SELECT SUM(amount) FROM mn_debt_payments WHERE uid=? AND workspace_id=? AND month<? AND month>=COALESCE((SELECT month FROM anchor),'')),0) AS net, (EXISTS").replace(' OR EXISTS(SELECT 1 FROM anchor)) AS has_history',' OR EXISTS(SELECT 1 FROM mn_debts WHERE uid=? AND workspace_id=? AND start_month<?) OR EXISTS(SELECT 1 FROM anchor)) AS has_history');q.args.splice(6,0,uid,wid,month,uid,wid,month);q.args.splice(15,0,uid,wid,month);}
+ // Confirmed differences carry forward only after the latest opening checkpoint.
+ q.sql=q.sql.replace(' AS net, (EXISTS'," + COALESCE((SELECT SUM(delta) FROM mn_balance_reconciliations WHERE uid=? AND workspace_id=? AND day<? AND day>=COALESCE((SELECT month||'-01' FROM anchor),'') AND confirmed_at IS NOT NULL),0) AS net, (EXISTS");
+ q.args.splice(withDebt?12:6,0,uid,wid,month+'-01');
  return q;
 }
 async function openingInfo(db,uid,wid,month,withDebt=false){
