@@ -14,6 +14,7 @@ const early=require('./early-access.cjs');
 const pro=require('./ai-pro.cjs');
 const Coach=require('./financial-coach.cjs');
 const Savings=require('./savings-tracker.cjs');
+const Reconcile=require('./balance-reconciliation.cjs');
 const administrator=require('./admin-access.cjs');
 const {createAdminBot}=require('./admin-bot.cjs');
 const {createCommunityBot}=require('./community.cjs');
@@ -444,7 +445,20 @@ async function handleMessage(update){
   }catch(e){await send(chat_id,'⚠️ Kreditlar saqlanmadi. '+(/UNIQUE|NOT NULL|constraint/i.test(String(e.message))?'Takroriy kredit nomi yoki yozuv. Ro‘yxatni tekshiring.':String(e.message).slice(0,220)));}
   return;
  }
- if(command==='/qoldiq'){
+ if(command==='/kunlik'||command==='/haftalik'){
+   if(!w)return;
+   const raw=text.split(/\s+/).slice(1).join(' ');
+   if(!raw){await send(chat_id,'📂 '+w.name+'\nHozirgi jami haqiqiy qoldiqni kiriting. Shu hisobdagi naqd va karta mablag‘larini birga hisoblang.\nMasalan: '+command+' 600000\nAvval yozilmagan aniq kirim va qarzlarni odatdagidek kiriting.');return;}
+   const actual=Reconcile.amount(raw);
+   if(actual===null){await send(chat_id,'Summani butun so‘mda yozing: '+command+' 600000');return;}
+   try{
+    const result=await Reconcile.preview(db,{uid,wid:w.id,day:today(),period:command==='/kunlik'?'daily':'weekly',actual,openingQuery:Savings.openingQuery});
+    const label=result.delta<0?'Aniqlanmagan chiqim farqi':result.delta>0?'Aniqlanmagan kirim farqi':'Farq yo‘q';
+    await send(chat_id,'📂 '+w.name+'\nHisobiy qoldiq: '+F.money(result.expected)+'\nHaqiqiy qoldiq: '+F.money(actual)+'\n'+label+': '+F.money(Math.abs(result.delta))+'\nBu farq oylik, qarz yoki xarajat kategoriyasiga avtomatik yozilmaydi.',{reply_markup:{inline_keyboard:[[{text:'✅ Tasdiqlash',callback_data:'recon:ok:'+result.id}],[{text:'Keyinroq',callback_data:'recon:menu'}]]}});
+   }catch(e){await send(chat_id,'Qoldiqni tekshirib bo‘lmadi. Faol hisob va oy holatini tekshirib, qayta urinib ko‘ring.');}
+   return;
+  }
+  if(command==='/qoldiq'){
   if(!w)return;
   const raw=text.split(/\s+/).slice(1).join(' ');
   if(!raw){await openingPrompt(chat_id,uid,w,true);return;}
@@ -666,7 +680,8 @@ async function handleMessage(update){
   const f=F.money;
   let heading='📊 '+w.name+' — '+month+(ledger.closed_at?' · Yopilgan arxiv':month<thisMonth()?' · O‘tgan oy arxivi':'')+'\n➕ Daromad: '+f(ledger.totals.income)+'\n➖ Xarajat: '+f(ledger.totals.expense)+'\n📌 Hisobiy farq: '+f(ledger.totals.net)+'\n(Bankdagi haqiqiy qoldiq emas)';
   heading+='\nQarz kirimi: '+f(ledger.debt_cash.received)+' · Qarz to‘lovi: '+f(ledger.debt_cash.paid);
-  heading+='\nOydan oldingi hisobiy qoldiq: '+f(ledger.totals.opening_balance)+'\nOy oxiridagi hisobiy qoldiq: '+f(ledger.totals.closing_balance)+'\nOldingi qoldiq daromadga qo‘shilmaydi.';
+  heading+='\nAniqlanmagan sof farq: '+f(ledger.totals.unclassified_adjustment);
+   heading+='\nOydan oldingi hisobiy qoldiq: '+f(ledger.totals.opening_balance)+'\nOy oxiridagi hisobiy qoldiq: '+f(ledger.totals.closing_balance)+'\nOldingi qoldiq daromadga qo‘shilmaydi.';
   if(comparison.hasPlan)heading+='\n\nReja: '+f(comparison.plannedTotal)+'\nLimitli xarajat: '+f(comparison.plannedSpent)+'\nLimitdan oshgan: '+f(comparison.over);
   else heading+='\n\nBu oyga limit belgilanmagan.';
   if(comparison.unplannedSpent>0)heading+='\nRejasiz xarajat: '+f(comparison.unplannedSpent);
@@ -677,7 +692,7 @@ async function handleMessage(update){
    if(chunk.length+part.length>3500){await send(chat_id,chunk);chunk='📊 Hisobot davomi';}
    chunk+=part;
   }
-  await send(chat_id,chunk);
+  await send(chat_id,chunk,{reply_markup:{inline_keyboard:[[{text:'⋯ Qoldiqni tuzatish',callback_data:'recon:menu'}]]}});
   return;
  }
  if(command==='/bekor'){
@@ -838,7 +853,22 @@ async function handleCallback(update){
   return;
  }
  await api('answerCallbackQuery',{callback_query_id:cb.id});
- if(cmd.startsWith('carry:')){
+ if(cmd==='recon:menu'||cmd==='recon:daily'||cmd==='recon:weekly'||cmd.startsWith('recon:ok:')){
+   const w=await active(uid);if(!w)return;
+   const chat=cb.message.chat.id;
+   if(cmd==='recon:menu'){
+    await send(chat,'📂 '+w.name+' · Qoldiqni tuzatish\nIkkala usul ham hozirgi haqiqiy qoldiqni tekshiradi. Oldingi tuzatishlar qayta hisoblanmaydi.',{reply_markup:{inline_keyboard:[[{text:'Kunlik',callback_data:'recon:daily'},{text:'Haftalik',callback_data:'recon:weekly'}],[{text:'⬅️ Boshqa',callback_data:'mn:more'}]]}});return;
+   }
+   if(cmd==='recon:daily'||cmd==='recon:weekly'){
+    await send(chat,'Haqiqiy jami qoldiqni yozing: '+(cmd==='recon:daily'?'/kunlik':'/haftalik')+' 600000');return;
+   }
+   try{
+    const result=await Reconcile.confirm(db,{uid,wid:w.id,day:today(),id:cmd.slice(9),openingQuery:Savings.openingQuery});
+    await send(chat,result.already?'Bu tuzatish avval tasdiqlangan.':'✅ Qoldiq tasdiqlandi: '+F.money(result.actual)+'\nAniqlanmagan farq: '+F.money(Math.abs(result.delta))+'\nOldingi yozuvlar saqlandi.');
+   }catch(e){await send(chat,'Tuzatish saqlanmadi. Hisob o‘zgargan, oy yopilgan yoki so‘rov eskirgan bo‘lishi mumkin. Qoldiqni qayta kiriting.');}
+   return;
+  }
+  if(cmd.startsWith('carry:')){
   const [,action,wid,month]=cmd.split(':');
   if(month!==thisMonth()||!['y','e','l'].includes(action)){await send(cb.message.chat.id,'Bu eski oy tugmasi. /qoldiq orqali joriy oyni tekshiring.');return;}
   const w=await active(uid);
@@ -852,7 +882,7 @@ async function handleCallback(update){
  }
  if(cmd==='mn:wallets'){const w=await active(uid);if(w)await send(cb.message.chat.id,(await walletText(uid,w,thisMonth())).slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;}
  if(cmd==='mn:debts'){const w=await active(uid);if(w){const d=F.debtMonth(await Debt.list(db,uid,w.id,thisMonth()),thisMonth());await send(cb.message.chat.id,('💳 Qarzdorlik\n'+(d.active.length?d.active.map(x=>x.name+' · '+F.money(x.remaining)+' qoldi').join('\n'):'Faol qarz yo‘q.')+'\nQarz olish va to‘lash: Mini App → Byudjet → Qarzdorlik.').slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});}return;}
- if(cmd==='mn:more'){await send(cb.message.chat.id,'⚙️ Boshqa bo‘limlar',{reply_markup:{inline_keyboard:[[{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}],[{text:'↗ Ulashish',url:'https://t.me/share/url?url=https%3A%2F%2Ft.me%2FME_notes_bot'}],[{text:'📁 Hisoblar',callback_data:'help:accounts'},{text:'⬅️ Bosh menyu',callback_data:'mn:home'}]]}});return;}
+ if(cmd==='mn:more'){await send(cb.message.chat.id,'⚙️ Boshqa bo‘limlar',{reply_markup:{inline_keyboard:[[{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}],[{text:'↗ Ulashish',url:'https://t.me/share/url?url=https%3A%2F%2Ft.me%2FME_notes_bot'}],[{text:'💰 Qoldiqni tuzatish',callback_data:'recon:menu'}],[{text:'📁 Hisoblar',callback_data:'help:accounts'},{text:'⬅️ Bosh menyu',callback_data:'mn:home'}]]}});return;}
  if(cmd==='mn:home'){await send(cb.message.chat.id,'📒 ME Notes',{reply_markup:await choose(uid)});return;}
  if(cmd==='future:menu'){const w=await active(uid);if(w)await futureView(cb.message.chat.id,uid,w);return;}
  if(cmd==='help:coach'){await send(cb.message.chat.id,'💡 Moliyaviy tahlil uchun /murabbiy buyrug‘ini yuboring yoki Mini App → Hisobot → Moliyaviy murabbiy.');return;}
