@@ -37,6 +37,8 @@ jobs:
           node --check me-notes-sahifalab/diary-month-archive.js
           node --check me-notes-sahifalab/finance-unified.js
           node --check me-notes-sahifalab/finance-sw.js
+      - name: Balance reconciliation regression
+        run: node --test me-notes-bot/balance-reconciliation.test.cjs
       - name: Debt planning regression
         run: node --test me-notes-bot/debt-planning.test.cjs me-notes-bot/bank-import.test.cjs
       - name: API security and shared ledger tests
