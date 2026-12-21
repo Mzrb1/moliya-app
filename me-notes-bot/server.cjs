@@ -876,6 +876,7 @@ async function handleCallback(update){
  }
 }
 async function main(){
+ const mentor=require('./me-mentor.cjs').createMentor();
  await init();
  await financeApi.init();
  await pro.init(db);
@@ -887,6 +888,7 @@ async function main(){
  communityBot.start();
  require('./finance-reminders.cjs').start({db,financeApi,send,url:FINANCE_MINI_APP_URL});
  http.createServer(async(req,res)=>{
+  if(req.url==='/mentor/telegram/webhook')return mentor.route(req,res);
   const route=requestRoute(req.method,req.url);
   if(route==='health'){res.writeHead(200,{'content-type':'application/json'});res.end('{"ok":true}');return;}
   if(route==='api'){await financeApi.handle(req,res);return;}
