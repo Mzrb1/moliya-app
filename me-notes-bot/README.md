@@ -84,3 +84,33 @@ Sahifalab 1–2-darslari va kundalik ma'lumotlari o‘zgarmaydi.
 Ro‘zg‘or kategoriyalariga vaqtinchalik limitlar proporsional hisoblanadi. `/limit Transport 100000` bu kategoriya uchun qat’iy limitni belgilaydi, qolgan yumshoq limitlar moslashadi. Agar qat’iy limitlar Ro‘zg‘or mablag‘idan ko‘p bo‘lsa, farq ogohlantiriladi — qattiq limit yoki qarz avtomatik o‘chirilmaydi.
 
 Mini App'da Taqsimot va Limitlar bo‘limlari bor; ular **brauzer localStorage'ida** ishlaydi. Chatda shu funksiya **Turso** bazasidagi alohida yozuvlar bilan ishlaydi. Ikkisini qo‘shib jamlamang.
+
+
+## Chat: kunlik qoldiq, haftalik tuzatish va kreditni yopish
+
+- `/kun 850000` — joriy hisobdagi naqd va barcha kartalarning jami haqiqiy
+  qoldig‘ini kun uchun saqlaydi. Hisobiy qoldiq bilan solishtiriladi, yangi
+  kirim yoki chiqim avtomatik yozilmaydi. Oldingi `/qoldiq` oy boshiga tegishli.
+- `/farq 50000 TASDIQ` — joriy kunda aniqlangan farq aynan shu summa bo‘lsa
+  va foydalanuvchi uning yozilmagan xarajat ekanini tasdiqlasa, bitta
+  Boshqa (standart hisobda Boshqa xarajatlar) yozuvi yaratadi.
+  Bank o‘tkazmalari yoki unutilgan qarzni avval tegishli usulda yozing.
+- `/hafta` — oxirgi 7 kunning qoldiq tekshiruvlari va tasdiqlangan yozuvlari.
+  Har kuni ko‘ringan farq yig‘ilmaydi: bir xil farq takrorlanishi mumkin.
+  Tarixiy farq o‘sha tekshiruv vaqtidagi qiymat, joriy balans emas.
+- `/tuzat YYYY-MM-DD | 30000 | Transport` — o‘sha kundagi tasdiqlangan farq
+  miqdori va kategoriyasini almashtiradi. 0 qiymat ushbu xarajatni olib
+  tashlaydi. Ma’lum xarajat keyin kiritilsa, farq yozuvini kamaytiring.
+- `/qarzlar` — faol bank krediti IDsi; `/kredit_hisob ID 1800000`
+  ilovada bank ko‘rsatgan muddatidan oldin yopish summasini jadval
+  qoldig‘i bilan solishtiradi. Foiz stavkasi taxmin qilinmaydi.
+- `/kredit_yopish ID 1800000 2500000 TASDIQ` — faqat bank amalda yopilgach
+  qayd etiladi. Bot pul o'tkazmaydi. Haqiqiy to‘lov pul balansidan ham,
+  kredit jadvalidan ham ayriladi; kechilgan summa faqat jadval qoldig‘idan
+  ayriladi. Tasdiq joriy jadval qoldig‘iga mos bo‘lishi shart.
+
+Kunlik qoldiq qarz to‘lovlarining oylik saqlanishi sababli faqat bugungi
+holat uchun jonli hisoblanadi. Haftalik ko‘rsatkichlar tekshiruv vaqtida
+saqlangan; eski kunning bank to‘lovlarini taxmin qilmaydi. Yangi
+ma’lumotlar egaga bog‘langan zaxira va hisobni to‘liq o‘chirish tizimida
+ham saqlanadi. Mini App interfeysi va oddiy tezkor yozuv o‘zgarmagan.

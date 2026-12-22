@@ -100,6 +100,7 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
   await Savings.init(db);
   await Reminders.init(db);
   await Debt.init(db);
+  await require('./daily-balance.cjs').init(db);
   await early.initEarlyAccess(db);
   await backup.init(db);
   await admin.init(db);
@@ -718,3 +719,4 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
  return {init,handle,ledger,execute,preferences,allocationRules,strategyPlan,walletHistory,monthHistory,exportMonth,closed,resetBackup,workspaces,calendar};
 }
 module.exports={makeFinanceApi,prepareEntries,updateId,ORIGIN};
+

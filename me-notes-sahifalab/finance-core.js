@@ -518,11 +518,11 @@ function debtMonth(rows,month){
  for(const d of rows||[]){
   if(d.start_month>month)continue;
   const age=idx(month)-idx(d.start_month)+1;
-  const prior=Number(d.paid_before||0),paid=Number(d.paid_month||0);
+  const prior=Number(d.paid_before||0)+Number(d.waived_before||0),paid=Number(d.paid_month||0),waived=Number(d.waived_month||0);
   if(prior>=d.principal)continue;
   const scheduled=Math.min(d.principal,(Number(d.monthly_due)||Math.ceil(d.principal/d.months))*age);
-  const due=Math.max(0,scheduled-prior);
-  active.push({...d,due,paid,outstanding:Math.max(0,due-paid),remaining:Math.max(0,d.principal-prior-paid)});
+  const due=Math.max(0,scheduled-prior-waived);
+  active.push({...d,due,paid,outstanding:Math.max(0,due-paid),remaining:Math.max(0,d.principal-prior-paid-waived)});
  }
  return {active,due:active.reduce((s,d)=>s+Math.max(d.due,d.paid),0),paid:active.reduce((s,d)=>s+d.paid,0),outstanding:active.reduce((s,d)=>s+d.outstanding,0)};
 }
@@ -814,3 +814,4 @@ function validate(raw){
 function csv(w){const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[['Sana','Hisob','Turi','Kategoriya','Summa','Izoh'],...w.transactions.map(t=>[t.date,w.name,t.kind==='income'?'Daromad':'Xarajat',t.category,t.amount,t.note])].map(r=>r.map(quote).join(';')).join('\r\n');}
 return {goalSchedule,goalWalletPlan,reserveEarmarks,mentorCheckpoint,periodTotals,auditCandidates,isStandardWorkspace,newWorkspaceId,baseCategories,fallbackCategory,STANDARD,standardCategory,standardReport,protectionCalc,bankImportDraft,parseDebtQuick,debtFromExpense,debtNameMatches,debtPaymentPlan,debtCash,debtMonths,debtMonth,KINDS,BASE,SALARY_RATES,HOUSEHOLD_WEIGHTS,SALARY_BUCKETS,splitSalary,defaultAllocationRules,validateAllocationRules,allocationEnabled,salaryAllocation,walletBucket,walletMonth,walletHistory,isSalaryNote,salaryIncome,expenseBucket,effectiveCategoryLimit,KEYWORD_RULES,parseList,normalizeKeyword,keywordMatches,addKeyword,removeKeyword,today,money,amount,validDay,validMonth,fresh,create,current,setActive,parseFast,categoryFor,addTransaction,editTransaction,removeTransaction,setBudget,addCategory,summary,reportComparison,validate,csv,spent};
 });
+

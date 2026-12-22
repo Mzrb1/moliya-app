@@ -7,6 +7,7 @@ const {randomUUID,timingSafeEqual}=require('node:crypto');
 const {createClient}=require('@libsql/client');
 const F=require('../me-notes-sahifalab/finance-core.js');
 const Debt=require('./debts.cjs');
+const Daily=require('./daily-balance.cjs');
 const {listLineUpdateId,listRangeForId}=require('./list-utils.cjs');
 const undo=require('./entry-undo.cjs');
 const {makeFinanceApi}=require('./miniapp-api.cjs');
@@ -121,6 +122,8 @@ const help='📒 ME Notes — tezkor yozuv\n\n25 ming taksi\ntushlik 35000\n+3 m
  '📁 /hisob — hisobni almashtirish\n📊 /hisobot yoki /hisobot 2026-10 — kerakli oy\n🧮 /taqsimot yoki /taqsimot 2026-10 — oylik reja\n'+
  '🌱 /jamgarma — jamg‘arma holati; /jamgarma 300000 — oylik jami tasdiq\n🎯 /maqsadlar — jamg‘arma maqsadlari\n📅 /qoldiq — oy boshidagi qoldiqni tasdiqlash\n👛 /hamyonlar — bo‘limlar va yig‘ilgan tarix\n📈 /investitsiyalar — sarmoya va natija\n'+
  '🎯 /limit Transport 100000 — limit\n↩️ /bekor — oxirgi yozuvni avval ko‘rsatib, tasdiq bilan bekor qilish\n'+
+ '📅 /kun 850000 — kun oxirida shu hisobdagi haqiqiy jami pul; /hafta — oxirgi 7 kun tekshiruvi\n'+
+ '💳 /kredit_hisob ID SUMMA — bankdagi erta yopish summasini solishtirish\n'+
  '💳 /kreditlar YYYY-MM TASDIQ — eski bank kreditlari; keyingi qatorlarda nom | qoldiq | oylik | oy | kun (ixtiyoriy)\n'+
  'ℹ️ /yordam — yordam\n'+
  '👥 /guruh — hamjamiyatga qo‘shilish\n🔔 /obuna — yangilik va reklama xabarnomalari\n'+
@@ -433,6 +436,59 @@ async function handleMessage(update){
  if(m.voice){await send(chat_id,'Ovozli yozuv hozircha mavjud emas. Har qatorda bittadan matn yozing, masalan: 25 ming taksi.');return;}
  if(typeof m.text!=='string')return;
  const text=m.text.trim(),command=text.split(/\s+/)[0].replace(/@[\w]+$/,'').toLowerCase();
+ if(['/kun','/farq','/hafta','/tuzat','/kredit_hisob','/kredit_yopish'].includes(command)){
+  if(!w){await send(chat_id,'Faol hisob topilmadi.');return;}
+  const raw=text.replace(/^\/[^\s]+\s*/,'').trim(),day=today(),month=thisMonth(),f=F.money;
+  try{
+   if(command==='/kun'){
+    const n=Daily.amount(raw);
+    if(!raw){const current=await Daily.get(db,uid,w.id,day);await send(chat_id,'📅 '+w.name+' · '+day+'\nHisobiy qoldiq: '+f(await Daily.expected(db,uid,w.id,day))+(current?'\nOxirgi kiritilgan haqiqiy qoldiq: '+f(Number(current.actual)):'')+'\nShu hisobdagi naqd pul va kartalardagi jami qoldiqni yozing: /kun 850000. Bir pulni ikki marta sanamang.');return;}
+    if(n===null)throw Error('Misol: /kun 850000 (butun so‘mda)');
+    const r=await Daily.snapshot(db,{uid,wid:w.id,actual:n,updateId:update.update_id,day});
+    if(r.already){await send(chat_id,'Bu qoldiq avval saqlangan yoki yangi tekshiruv mavjud. /kun');return;}
+    const difference=Number(r.expected)-Number(r.actual);
+    let msg='✅ Kunlik qoldiq — '+w.name+' · '+day+'\nHisobiy: '+f(Number(r.expected))+'\nHaqiqiy: '+f(Number(r.actual));
+    if(difference>0)msg+='\nAniqlanmagan farq: '+f(difference)+'\nQarz, karta o‘tkazmasi va unutilgan kirim/chiqimlarni tekshiring. Agar bu haqiqatan yozilmagan xarajat bo‘lsa: /farq '+difference+' TASDIQ';
+    else if(difference<0)msg+='\nHaqiqiy qoldiq '+f(-difference)+' ko‘p. Unutilgan daromad yoki qoldiqni tekshiring; avtomatik daromad yozilmadi.';
+    else msg+='\nHisob mos keldi.';
+    await send(chat_id,msg+'\nHozircha daromad va xarajat o‘zgarmadi. /hafta');return;
+   }
+   if(command==='/farq'){
+    const m=raw.match(/^(\d+)\s+TASDIQ$/i);
+    if(!m)throw Error('Avval /kun orqali farqni ko‘ring. Misol: /farq 80000 TASDIQ');
+    const cats=(await financeApi.preferences(w)).categories,category=cats.expense.includes('Boshqa xarajatlar')?'Boshqa xarajatlar':F.fallbackCategory(cats,'expense');
+    const r=await Daily.confirm(db,{uid,wid:w.id,missing:Number(m[1]),updateId:update.update_id,category,day});
+    if(r.already){await send(chat_id,'Bu tasdiq avval ishlatilgan.');return;}
+    await send(chat_id,'✅ '+f(r.amount)+' «'+category+'» kategoriyasiga yozildi. /hafta orqali summani yoki kategoriyani tuzatish mumkin.',{reply_markup:undo.singleButton(r.id)});return;
+   }
+   if(command==='/hafta'){
+    const rows=await Daily.weekly(db,uid,w.id,day);
+    let msg='📅 Oxirgi 7 kun — '+w.name+'\n';
+    if(!rows.length)msg+='Qoldiq tekshiruvlari yo‘q. /kun 850000';
+    for(const r of rows){const difference=Number(r.expected)-Number(r.actual);msg+='\n'+r.day+' · haqiqiy '+f(Number(r.actual))+'\nTekshiruv paytidagi farq: '+(difference<0?'−':'+')+f(Math.abs(difference))+(r.adjusted!=null?'\nXarajat sifatida: '+f(Number(r.adjusted))+' · '+r.adjusted_category:'\nFarq xarajat sifatida yozilmagan.');}
+    msg+='\n\nFarqlar yig‘ilmaydi: bir xil yozilmagan summa bir necha kunda takror ko‘rinishi mumkin.\nTasdiqlangan farqni tuzatish: /tuzat YYYY-MM-DD | 30000 | Boshqa\n0 yozilsa faqat tasdiqlangan farq xarajati o‘chadi. Keyin /kun bilan hisobni qayta tekshiring.';
+    await send(chat_id,msg);return;
+   }
+   if(command==='/tuzat'){
+    const [date,rawAmount,category,...extra]=raw.split('|').map(x=>x.trim()),n=Daily.amount(rawAmount);
+    const cats=(await financeApi.preferences(w)).categories.expense;
+    if(extra.length||n===null||(n>0&&!cats.includes(category)))throw Error('Misol: /tuzat '+day+' | 30000 | '+F.fallbackCategory({expense:cats},'expense')+'. Kategoriyalar: '+cats.join(', '));
+    const r=await Daily.correct(db,{uid,wid:w.id,day:date,actualAmount:n,category,updateId:update.update_id,today:day});
+    await send(chat_id,r.already?'Bu tuzatish avval ishlatilgan.':'✅ Farq yozuvi tuzatildi. /kun orqali joriy qoldiqni qayta tekshiring.');return;
+   }
+   const [id,rawCash,rawRemaining,confirmation,...extra]=raw.split(/\s+/),cash=Daily.amount(rawCash);
+   if(cash===null||cash<1||extra.length)throw Error('Misol: /kredit_hisob ID 1800000. ID /qarzlar da. Faqat bank ko‘rsatgan yopish summasini kiriting.');
+   if(command==='/kredit_hisob'){
+    if(rawRemaining!==undefined)throw Error('Misol: /kredit_hisob ID 1800000');
+    const q=await Debt.settlementQuote(db,{uid,wid:w.id,id,cash,month});
+    await send(chat_id,'💳 '+q.name+'\nJadval qoldig‘i: '+f(q.remaining)+'\nBank ko‘rsatgan yopish: '+f(q.cash)+'\nFarq (tejalishi mumkin): '+f(q.saving)+'\nBu taxmin emas, siz kiritgan bank summasi bilan taqqoslash. Bankda haqiqatda to‘lab, yopilganidan keyin: /kredit_yopish '+id+' '+cash+' '+q.remaining+' TASDIQ');return;
+   }
+   const expectedRemaining=Daily.amount(rawRemaining);
+   if(expectedRemaining===null||confirmation?.toUpperCase()!=='TASDIQ')throw Error('Avval /kredit_hisob bilan hisoblang. Faqat bankda haqiqiy yopish amalga oshganda tasdiqlang.');
+   const q=await Debt.settleBank(db,{uid,wid:w.id,id,cash,expectedRemaining,updateId:update.update_id,month});
+   await send(chat_id,q.already?'Bu yopish avval saqlangan.':'✅ Kredit yopildi: '+q.name+'\nPuldan ayirildi: '+f(q.cash)+'\nJadvaldan chiqarilgan ustama/farq: '+f(q.saving)+'\nBot bankka to‘lov qilmaydi; faqat hisobni yangiladi.');return;
+  }catch(e){await send(chat_id,'⚠️ '+String(e.message).slice(0,330));return;}
+ }
  if(/^\/?kreditlar?\b/i.test(text)||text.split(/\r?\n/).some(l=>(l.match(/\|/g)||[]).length>=2)&&!command.startsWith('/')){
   if(!w)return;
   try{
@@ -713,7 +769,7 @@ async function handleMessage(update){
   try{
    if(command==='/qarzlar'){
     const rows=await Debt.list(db,uid,w.id,thisMonth()),d=F.debtMonth(rows,thisMonth()),future=await Debt.upcoming(db,uid,w.id,thisMonth());
-    await send(chat_id,('💳 Qarzdorlik — '+w.name+'\n'+(d.active.length?d.active.map(x=>x.name+' · '+F.money(x.remaining)+' qoldi · reja '+F.money(x.due)+' · to‘landi '+F.money(x.paid)+'\nID: '+x.id).join('\n\n'):'Faol qarz yo‘q.')+(future.length?'\n\nKelgusi kreditlar:\n'+future.map(x=>x.name+' · '+F.money(x.principal)+' · '+x.start_month+' dan '+F.money(x.monthly_due)+'/oy').join('\n'):'')+'\n\n/qarz Ali | 6000000 | 12\n/qarz_tolash ID 500000\nQarz kirimi daromad emas; asosiy qarz to‘lovi oddiy xarajat emas.').slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;
+    await send(chat_id,('💳 Qarzdorlik — '+w.name+'\n'+(d.active.some(x=>x.remaining>0)?d.active.filter(x=>x.remaining>0).map(x=>x.name+' · '+F.money(x.remaining)+' qoldi · reja '+F.money(x.due)+' · to‘landi '+F.money(x.paid)+'\nID: '+x.id).join('\n\n'):'Faol qarz yo‘q.')+(future.length?'\n\nKelgusi kreditlar:\n'+future.map(x=>x.name+' · '+F.money(x.principal)+' · '+x.start_month+' dan '+F.money(x.monthly_due)+'/oy').join('\n'):'')+'\n\n/qarz Ali | 6000000 | 12\n/qarz_tolash ID 500000\nBank krediti: /kredit_hisob ID SUMMA\nQarz kirimi daromad emas; qarz to‘lovi oddiy xarajat emas.').slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;
    }
    let body,action='debt_create';
    if(command==='/qarz_tolash'){const [,id,amount]=text.split(/\s+/);body={debt_id:id,amount:Number(amount)};action='debt_payment';}
@@ -851,8 +907,9 @@ async function handleCallback(update){
   return;
  }
  if(cmd==='mn:wallets'){const w=await active(uid);if(w)await send(cb.message.chat.id,(await walletText(uid,w,thisMonth())).slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;}
- if(cmd==='mn:debts'){const w=await active(uid);if(w){const d=F.debtMonth(await Debt.list(db,uid,w.id,thisMonth()),thisMonth());await send(cb.message.chat.id,('💳 Qarzdorlik\n'+(d.active.length?d.active.map(x=>x.name+' · '+F.money(x.remaining)+' qoldi').join('\n'):'Faol qarz yo‘q.')+'\nQarz olish va to‘lash: Mini App → Byudjet → Qarzdorlik.').slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});}return;}
- if(cmd==='mn:more'){await send(cb.message.chat.id,'⚙️ Boshqa bo‘limlar',{reply_markup:{inline_keyboard:[[{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}],[{text:'↗ Ulashish',url:'https://t.me/share/url?url=https%3A%2F%2Ft.me%2FME_notes_bot'}],[{text:'📁 Hisoblar',callback_data:'help:accounts'},{text:'⬅️ Bosh menyu',callback_data:'mn:home'}]]}});return;}
+ if(cmd==='mn:debts'){const w=await active(uid);if(w){const d=F.debtMonth(await Debt.list(db,uid,w.id,thisMonth()),thisMonth());await send(cb.message.chat.id,('💳 Qarzdorlik\n'+(d.active.some(x=>x.remaining>0)?d.active.filter(x=>x.remaining>0).map(x=>x.name+' · '+F.money(x.remaining)+' qoldi\nID: '+x.id).join('\n'):'Faol qarz yo‘q.')+'\nBatafsil: /qarzlar\nBank kreditini ertaroq yopish: /kredit_hisob ID SUMMA').slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});}return;}
+ if(cmd==='mn:balance'){await send(cb.message.chat.id,'📅 Kun oxirida shu hisobdagi naqd va kartalardagi jami pulni yozing: /kun 850000\nOxirgi 7 kunni tekshirish: /hafta');return;}
+ if(cmd==='mn:more'){await send(cb.message.chat.id,'⚙️ Boshqa bo‘limlar',{reply_markup:{inline_keyboard:[[{text:'📅 Kunlik qoldiq va hafta',callback_data:'mn:balance'}],[{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}],[{text:'↗ Ulashish',url:'https://t.me/share/url?url=https%3A%2F%2Ft.me%2FME_notes_bot'}],[{text:'📁 Hisoblar',callback_data:'help:accounts'},{text:'⬅️ Bosh menyu',callback_data:'mn:home'}]]}});return;}
  if(cmd==='mn:home'){await send(cb.message.chat.id,'📒 ME Notes',{reply_markup:await choose(uid)});return;}
  if(cmd==='future:menu'){const w=await active(uid);if(w)await futureView(cb.message.chat.id,uid,w);return;}
  if(cmd==='help:coach'){await send(cb.message.chat.id,'💡 Moliyaviy tahlil uchun /murabbiy buyrug‘ini yuboring yoki Mini App → Hisobot → Moliyaviy murabbiy.');return;}
@@ -952,3 +1009,4 @@ async function main(){
 }
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exit(1);});
 module.exports={nextMonth,checkSecret};
+

@@ -22,12 +22,13 @@ test('legacy 3-month constraint migrates atomically without losing debt or payme
  await db.execute('CREATE TABLE mn_debts(id TEXT PRIMARY KEY,uid TEXT NOT NULL,workspace_id TEXT NOT NULL,name TEXT NOT NULL,principal INTEGER NOT NULL CHECK(principal>0),months INTEGER NOT NULL CHECK(months BETWEEN 3 AND 24),start_month TEXT NOT NULL)');
  await db.execute("INSERT INTO mn_debts VALUES('old','u','w','Ali',90000,3,'2026-12')");
  await Debt.init(db);
- await db.execute({sql:'INSERT INTO mn_debt_payments VALUES(?,?,?,?,?,?)',args:['oldpay','u','w','old',10000,month]});
+ await db.execute({sql:'INSERT INTO mn_debt_payments(id,uid,workspace_id,debt_id,amount,month) VALUES(?,?,?,?,?,?)',args:['oldpay','u','w','old',10000,month]});
  await Debt.init(db);
  await db.execute(Debt.create('u','w',{name:'New',amount:50000,months:1},month,1000000).statement);
  await db.execute(Debt.create('u','w',{name:'Two',amount:50000,months:2},month,1000000).statement);
  const rows=await Debt.list(db,'u','w',month);
  assert.equal(rows.length,3);assert.equal(rows.find(r=>r.id==='old').paid_month,10000);
- await assert.rejects(()=>db.execute({sql:'INSERT INTO mn_debt_payments VALUES(?,?,?,?,?,?)',args:['over','u','w','old',100000,month]}));
+ await assert.rejects(()=>db.execute({sql:'INSERT INTO mn_debt_payments(id,uid,workspace_id,debt_id,amount,month) VALUES(?,?,?,?,?,?)',args:['over','u','w','old',100000,month]}));
  db.close();
 });
+
