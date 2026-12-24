@@ -98,6 +98,7 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
   await db.execute('CREATE TABLE IF NOT EXISTS mn_calendar_rules(id TEXT PRIMARY KEY,uid TEXT NOT NULL,workspace_id TEXT NOT NULL,name TEXT NOT NULL,day INTEGER NOT NULL,amount INTEGER NOT NULL,category TEXT NOT NULL,created_month TEXT NOT NULL,removed_month TEXT)');
   await db.execute('CREATE TABLE IF NOT EXISTS mn_strategy_plans(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,month TEXT NOT NULL,settings TEXT NOT NULL,PRIMARY KEY(uid,workspace_id,month))');
   await Savings.init(db);
+  await require('./daily-balance.cjs').init(db);
   await Reminders.init(db);
   await Debt.init(db);
   await early.initEarlyAccess(db);

@@ -14,6 +14,7 @@ const early=require('./early-access.cjs');
 const pro=require('./ai-pro.cjs');
 const Coach=require('./financial-coach.cjs');
 const Savings=require('./savings-tracker.cjs');
+const Daily=require('./daily-balance.cjs');
 const administrator=require('./admin-access.cjs');
 const {createAdminBot}=require('./admin-bot.cjs');
 const {createCommunityBot}=require('./community.cjs');
@@ -119,7 +120,7 @@ const aiEnabled=()=>false;
 const help='📒 ME Notes — tezkor yozuv\n\n25 ming taksi\ntushlik 35000\n+3 mln oylik\n\n'+
  '📋 Bir nechta xarajatni har qatorda yozing (20 tagacha):\nTushlik 98000\n18 ming yo‘lga\n\n'+
  '📁 /hisob — hisobni almashtirish\n📊 /hisobot yoki /hisobot 2026-10 — kerakli oy\n🧮 /taqsimot yoki /taqsimot 2026-10 — oylik reja\n'+
- '🌱 /jamgarma — jamg‘arma holati; /jamgarma 300000 — oylik jami tasdiq\n🎯 /maqsadlar — jamg‘arma maqsadlari\n📅 /qoldiq — oy boshidagi qoldiqni tasdiqlash\n👛 /hamyonlar — bo‘limlar va yig‘ilgan tarix\n📈 /investitsiyalar — sarmoya va natija\n'+
+ '🌱 /jamgarma — jamg‘arma holati; /jamgarma 300000 — oylik jami tasdiq\n🎯 /maqsadlar — jamg‘arma maqsadlari\n📅 /qoldiq — oy boshidagi qoldiqni tasdiqlash\n💰 /kunlik 920000 — bugungi haqiqiy qoldiq\n📆 /haftalik — so‘nggi 7 kun farqlari\n👛 /hamyonlar — bo‘limlar va yig‘ilgan tarix\n📈 /investitsiyalar — sarmoya va natija\n'+
  '🎯 /limit Transport 100000 — limit\n↩️ /bekor — oxirgi yozuvni avval ko‘rsatib, tasdiq bilan bekor qilish\n'+
  '💳 /kreditlar YYYY-MM TASDIQ — eski bank kreditlari; keyingi qatorlarda nom | qoldiq | oylik | oy | kun (ixtiyoriy)\n'+
  'ℹ️ /yordam — yordam\n'+
@@ -443,6 +444,16 @@ async function handleMessage(update){
    await send(chat_id,'✅ '+r.count+' ta bank krediti saqlandi.\nHisob: '+w.name+'\nBoshlanish: '+r.month+'\nJami qoldiq: '+F.money(r.total)+'\nBirinchi oy to‘lovi: '+F.money(r.monthly)+'\nPul qoldig‘i va daromad o‘zgarmadi. Kreditlar Qarzdorlik bo‘limida darhol ko‘rinadi. To‘lov kuni yozilmagan bo‘lsa, eslatma umumiy sozlamaga bog‘liq.');
   }catch(e){await send(chat_id,'⚠️ Kreditlar saqlanmadi. '+(/UNIQUE|NOT NULL|constraint/i.test(String(e.message))?'Takroriy kredit nomi yoki yozuv. Ro‘yxatni tekshiring.':String(e.message).slice(0,220)));}
   return;
+ }
+ if(command==='/kunlik'||command==='/haftalik'){
+  if(!w)return;
+  if(command==='/haftalik'){await send(chat_id,Daily.weekly(await Daily.history(db,uid,w.id)));return;}
+  const raw=text.split(/\s+/).slice(1).join(' ');
+  if(!raw){await send(chat_id,'💰 Bugun ushbu hisobdagi naqd va karta pulining jami qancha? Masalan: /kunlik 920000\nFaol hisob: '+w.name);return;}
+  if(Daily.parseActual(raw)===null){await send(chat_id,'Qoldiqni butun, manfiy bo‘lmagan so‘mda yozing: /kunlik 920000');return;}
+  if(Daily.messageDay(m.date)!==today()){await send(chat_id,'Bu eski kunning xabari. Bugungi qoldiqni qayta yuboring.');return;}
+  const result=await Daily.save(db,uid,w.id,raw,update.update_id);
+  await send(chat_id,result?Daily.receipt(result):'Qoldiq saqlanmadi: eski xabar, yopilgan oy yoki hisob.');return;
  }
  if(command==='/qoldiq'){
   if(!w)return;
@@ -852,7 +863,8 @@ async function handleCallback(update){
  }
  if(cmd==='mn:wallets'){const w=await active(uid);if(w)await send(cb.message.chat.id,(await walletText(uid,w,thisMonth())).slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});return;}
  if(cmd==='mn:debts'){const w=await active(uid);if(w){const d=F.debtMonth(await Debt.list(db,uid,w.id,thisMonth()),thisMonth());await send(cb.message.chat.id,('💳 Qarzdorlik\n'+(d.active.length?d.active.map(x=>x.name+' · '+F.money(x.remaining)+' qoldi').join('\n'):'Faol qarz yo‘q.')+'\nQarz olish va to‘lash: Mini App → Byudjet → Qarzdorlik.').slice(0,3900),{reply_markup:{inline_keyboard:[budgetButton()]}});}return;}
- if(cmd==='mn:more'){await send(cb.message.chat.id,'⚙️ Boshqa bo‘limlar',{reply_markup:{inline_keyboard:[[{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}],[{text:'↗ Ulashish',url:'https://t.me/share/url?url=https%3A%2F%2Ft.me%2FME_notes_bot'}],[{text:'📁 Hisoblar',callback_data:'help:accounts'},{text:'⬅️ Bosh menyu',callback_data:'mn:home'}]]}});return;}
+ if(cmd==='mn:daily'){const w=await active(uid);if(w)await send(cb.message.chat.id,'💰 '+w.name+' — bugungi haqiqiy qoldiqni yozing: /kunlik 920000\nHaftalik tekshiruv: /haftalik');return;}
+ if(cmd==='mn:more'){await send(cb.message.chat.id,'⚙️ Boshqa bo‘limlar',{reply_markup:{inline_keyboard:[[{text:'👥 Hamjamiyat',callback_data:'cm:group'},{text:'🔔 Xabarnomalar',callback_data:'cm:optmenu'}],[{text:'↗ Ulashish',url:'https://t.me/share/url?url=https%3A%2F%2Ft.me%2FME_notes_bot'}],[{text:'💰 Qoldiq tekshiruvi',callback_data:'mn:daily'}],[{text:'📁 Hisoblar',callback_data:'help:accounts'},{text:'⬅️ Bosh menyu',callback_data:'mn:home'}]]}});return;}
  if(cmd==='mn:home'){await send(cb.message.chat.id,'📒 ME Notes',{reply_markup:await choose(uid)});return;}
  if(cmd==='future:menu'){const w=await active(uid);if(w)await futureView(cb.message.chat.id,uid,w);return;}
  if(cmd==='help:coach'){await send(cb.message.chat.id,'💡 Moliyaviy tahlil uchun /murabbiy buyrug‘ini yuboring yoki Mini App → Hisobot → Moliyaviy murabbiy.');return;}
