@@ -20,6 +20,7 @@ async function restoreMissing(db,uid,day,body,{key}={}){
   ['mn_strategy_plans',['uid','workspace_id','month','settings']],
   ['mn_savings_confirmations',['uid','workspace_id','month','amount','update_id']],
   ['mn_month_opening',['uid','workspace_id','month','suggested','confirmed','update_id']],
+  ['mn_daily_balance_checks',['uid','workspace_id','day','actual','expected','update_id']],
   ['mn_investments',['uid','workspace_id','name','principal','value','update_id']],
   ['mn_savings_goals',['uid','workspace_id','name','target','saved','update_id']],
   ['mn_debts',['id','uid','workspace_id','name','principal','months','start_month','debt_kind','monthly_due','due_day','term_months']],

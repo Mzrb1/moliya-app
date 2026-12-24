@@ -64,6 +64,7 @@ async function create(db,uid,{key=keyFromEnv(),now=new Date(),force=false}={}){
  }
  // Read batches use a consistent database snapshot; never store plaintext financial data.
  const extra=[
+ ['mn_daily_balance_checks','SELECT uid,workspace_id,day,actual,expected,update_id FROM mn_daily_balance_checks WHERE uid=?'],
  ['mn_calendar_rules','SELECT id,uid,workspace_id,name,day,amount,category,created_month,removed_month FROM mn_calendar_rules WHERE uid=?'],
  ['mn_reminder_prefs','SELECT uid,workspace_id,prefs FROM mn_reminder_prefs WHERE uid=?'],
  ['mn_reminder_sent','SELECT uid,workspace_id,key,created FROM mn_reminder_sent WHERE uid=?'],
