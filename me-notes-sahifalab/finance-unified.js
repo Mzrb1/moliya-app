@@ -10,6 +10,17 @@ const state={uid:cacheUid,workspaces:[],active:null,month:F.today().slice(0,7),s
 let legacyBackup=null;
 const healthStore={profiles:{},prompt:null,questions:true};
 let healthUI=null;
+let shipUI=null;
+function shipContext(){
+ const w=current(),snapshot=cached();if(!w)return null;
+ const currentMonth=F.today().slice(0,7),isCurrent=state.month===currentMonth;
+ const pending=accountPending(w.id);
+ return {key:w.id+'|'+state.month,wid:w.id,month:state.month,current:isCurrent,snapshot,
+   available:!!(isCurrent&&state.online&&!pending&&snapshot&&!state.deleted),
+   reason:!isCurrent?'Kema faqat joriy oy uchun baholanadi.':pending?'Sinxronlanmagan yozuvlar bor.':'Internet va tasdiqlangan hisob kerak.'};
+}
+function refreshShip(){try{shipUI?.refresh()?.catch(()=>console.error('Ship widget unavailable'));}catch(e){console.error('Ship widget unavailable');}}
+
 function healthContext(){
  const data=compute(),snap=cached();if(!data||!snap)return null;
  const today=F.today(),month=state.month,currentMonth=today.slice(0,7),now=month===currentMonth;
@@ -1479,7 +1490,7 @@ function renderBalanceDetails(data,snap){
 function render(){
  const w=current(),data=compute();
  $('app').classList.toggle('hidden',!w);
- if(!w){noteStatus();return;}
+ if(!w){refreshShip();noteStatus();return;}
  const selector=$('workspace');selector.replaceChildren(...state.workspaces.map(x=>{
   const o=el('option');o.value=x.id;o.textContent=x.name+' · '+F.KINDS[x.kind];return o;
  }));selector.value=state.active;
@@ -1528,7 +1539,7 @@ function render(){
   panel.append(el('h3','','📅 Oy boshidagi qoldiq'),line('O‘tgan oydan hisobiy qoldiq',money(snap.opening_balance)),openingBalanceEditor(data,snap,true));
   homePlan.prepend(panel);
  }
- renderReport(data);renderSettings(data);renderMonthHistory(data);renderMonthReset(data);refreshHealth();
+ renderReport(data);renderSettings(data);renderMonthHistory(data);renderMonthReset(data);refreshHealth();refreshShip();
  fillCategory('qa-calendar-category','expense',undefined,data);fillCategory('manual-category',$('manual-kind').value,undefined,data);
  if(editingId)fillCategory('edit-category',$('edit-kind').value,undefined,data);
  noteStatus();if(state.online)loadCalendar();
@@ -1756,7 +1767,7 @@ async function openCoach(){
  }catch(e){if(!stale())host.replaceChildren(el('p','notice','Tahlil ochilmadi. Internetni tekshirib, qayta urinib ko‘ring.'));}
 }
 function setup(){
- setupHealth();$('daily-backup-download').onclick=downloadDailyBackup;
+ setupHealth();try{shipUI=window.MEShip?.attach({request,context:shipContext})||null;}catch(e){console.error('Ship setup unavailable');}$('daily-backup-download').onclick=downloadDailyBackup;
  $('daily-backup-restore').onclick=restoreDailyBackup;
  $('erase-my-account-button').onclick=deleteMyAccount;
  if(tg){try{tg.ready();tg.expand();}catch(e){}}
@@ -1942,7 +1953,7 @@ function setup(){
   if(navigator.onLine)pull();
  });
  window.addEventListener('online',()=>{pull();});
- window.addEventListener('offline',()=>{state.online=false;noteStatus();});
+ window.addEventListener('offline',()=>{state.online=false;refreshShip();noteStatus();});
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./finance-sw.js').catch(()=>{});
  restore();
  if(!initData||!cacheUid){$('welcome').classList.remove('hidden');$('sync-status').textContent='Telegram tasdiqlangan sessiyasi kerak';return;}

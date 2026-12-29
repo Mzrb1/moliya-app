@@ -39,6 +39,8 @@ jobs:
           node --check me-notes-sahifalab/finance-sw.js
       - name: Daily and weekly balance reconciliation and 12-month variable salary
         run: node --test me-notes-bot/daily-balance.test.cjs
+      - name: Interactive ship, GIF delivery and account isolation
+        run: node --test me-notes-bot/financial-ship.test.cjs tests/me-notes-ship-ui.test.cjs
       - name: Debt planning regression
         run: node --test me-notes-bot/debt-planning.test.cjs me-notes-bot/bank-import.test.cjs
       - name: API security and shared ledger tests
