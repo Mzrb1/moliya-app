@@ -9,8 +9,8 @@ test('ship is in existing home, after rapid entry, with all 4 original navigatio
  assert.ok(nav);assert.equal((nav.match(/data-view=/g)||[]).length,4);for(const v of ['home','records','budget','report'])assert.ok(nav.includes('data-view="'+v+'"'));
 });
 test('assets load with versioned app and cached shell, no offline API cache and no token in browser',()=>{
- for(const f of ['finance-ship.css?v=20261229-ship-cartoon','finance-ship.js?v=20261229-ship-cartoon','finance-unified.js?v=20261229-ship-cartoon']){assert.ok(html.includes(f));assert.ok(sw.includes(f));}
- assert.ok(sw.includes('v32-ship-cartoon'));assert.ok(unified.includes('state.online&&!pending&&snapshot'));assert.ok(!code.includes('BOT_TOKEN'));assert.ok(!code.includes('localStorage'));assert.ok(code.includes('pointercancel'));assert.ok(code.includes('dataset.shipSample'));assert.ok(code.includes('ticket!==seq'));
+ for(const f of ['finance-ship.css?v=20261229-ship-seasons','finance-ship.js?v=20261229-ship-seasons','finance-unified.js?v=20261229-ship-seasons']){assert.ok(html.includes(f));assert.ok(sw.includes(f));}
+ assert.ok(sw.includes('v33-ship-seasons'));assert.ok(unified.includes('state.online&&!pending&&snapshot'));assert.ok(!code.includes('BOT_TOKEN'));assert.ok(!code.includes('localStorage'));assert.ok(code.includes('pointercancel'));assert.ok(code.includes('dataset.shipSample'));assert.ok(code.includes('ticket!==seq'));
 });
 // Simulate DOM interfaces used by this isolated module. Inject delayed signed API results
 // to prove a reply for a prior account cannot overwrite the current card.
@@ -98,4 +98,29 @@ test('calm mode stops decorative animation independently of game and real stage'
  assert.equal(get('card').classList.contains('motion-off'),true);assert.equal(get('ship-motion').getAttribute('aria-pressed'),'true');
  get('ship-play-open').fire('click');get('ship-play-close').fire('click');assert.equal(get('card').classList.contains('motion-off'),true);
  get('ship-motion').fire('click');assert.equal(get('card').classList.contains('motion-off'),false);
+});
+test('season and device time transitions cover all months, independent of finances',()=>{
+ const sandbox={window:{}};vm.runInNewContext(code,sandbox);
+ const at=(month,hour)=>sandbox.window.MEShip.environmentAt(new Date(2026,month,15,hour));
+ const expected=['winter','winter','spring','spring','spring','summer','summer','summer','autumn','autumn','autumn','winter'];
+ expected.forEach((season,month)=>{assert.equal(at(month,12).season,season);assert.equal(at(month,12).time,'day');});
+ assert.equal(at(11,5).time,'night');assert.equal(at(11,6).time,'day');assert.equal(at(11,18).time,'day');assert.equal(at(11,19).time,'night');
+});
+test('seasonal decoration and islands stay local and are gated by real assessment, reset on workspace change',()=>{
+ const sandbox={window:{}};vm.runInNewContext(code,sandbox);
+ const nodes=new Map(),colors=[],islands=[];
+ const make=()=>{const attrs={},handlers={};return {dataset:{},textContent:'',setAttribute(k,v){attrs[k]=v},getAttribute(k){return attrs[k]},addEventListener(k,f){handlers[k]=f},fire(k){handlers[k]?.()}}};
+ const get=k=>{if(!nodes.has(k))nodes.set(k,make());return nodes.get(k)};
+ const card=make();card.querySelectorAll=s=>s==='[data-sail]'?colors:islands;
+ for(const sail of ['gold','mint','blue','rose']){const c=make();c.dataset.sail=sail;colors.push(c)}
+ for(let i=0;i<5;i++)islands.push(make());
+ const d=sandbox.window.MEShip.attachScenery(card,get);
+ assert.ok(islands.every(b=>b.getAttribute('data-unlocked')==='false'));
+ get('ship-season-preview').value='summer';get('ship-season-preview').fire('change');assert.equal(card.getAttribute('data-season'),'summer');
+ get('ship-time-preview').value='night';get('ship-time-preview').fire('change');assert.equal(card.getAttribute('data-time'),'night');
+ colors[2].fire('click');assert.equal(card.getAttribute('data-sail'),'blue');
+ d.update(2);assert.deepEqual(islands.map(b=>b.getAttribute('data-unlocked')),['true','true','true','false','false']);
+ islands[4].fire('click');assert.match(get('ship-island-tip').textContent,/tasdiqlanganda/);
+ d.reset();assert.equal(card.getAttribute('data-sail'),'gold');assert.ok(islands.every(b=>b.getAttribute('data-unlocked')==='false'));
+ assert.ok(code.includes('scenery.update(actual?.stage)'));assert.ok(!code.includes('scenery.update(demo)'));
 });

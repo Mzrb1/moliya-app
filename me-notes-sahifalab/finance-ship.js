@@ -41,12 +41,59 @@ function attachPlay(card,$){
  motion.addEventListener('click',()=>{paused=!paused;card.classList.toggle('motion-off',paused);motion.setAttribute('aria-pressed',String(paused));motion.textContent=paused?'▶ Animatsiyani yoqish':'Ⅱ Sokin rejim';});
  return {close};
 }
+// Device-local time and visual choices never read or write a financial account.
+function environmentAt(date=new Date()){
+ const month=date.getMonth(),hour=date.getHours();
+ const season=month===11||month<2?'winter':month<5?'spring':month<8?'summer':'autumn';
+ return {season,time:hour>=6&&hour<19?'day':'night'};
+}
+const ISLANDS=['Bandargoh','Umid','Osoyishtalik','Barqarorlik','Yangi ufq'];
+function attachScenery(card,$){
+ const seasonNames={winter:'Qish ❄️',spring:'Bahor 🌸',summer:'Yoz ☀️',autumn:'Kuz 🍂'};
+ const colors=card.querySelectorAll('[data-sail]'),islands=card.querySelectorAll('[data-island]');
+ const label=$('ship-environment-label'),tip=$('ship-island-tip');
+ let realStage=null;
+ const seasonPreview=$('ship-season-preview'),timePreview=$('ship-time-preview');
+ function clock(){
+  const env=environmentAt();
+  const season=Object.hasOwn(seasonNames,seasonPreview.value)?seasonPreview.value:env.season;
+  const time=['day','night'].includes(timePreview.value)?timePreview.value:env.time;
+  const preview=season!==env.season||time!==env.time;
+  card.setAttribute('data-season',season);card.setAttribute('data-time',time);
+  label.textContent=seasonNames[season]+' · '+(time==='day'?'Kunduz':'Tun 🌙')+(preview?' · Namuna':'');
+ }
+ function sail(color){
+  if(!['gold','mint','blue','rose'].includes(color))return;
+  card.setAttribute('data-sail',color);
+  colors.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sail===color)));
+ }
+ function update(stage){
+  // Unknown/loading stays locked, and demo never passes its sample stage here.
+  const next=ownStage(stage)?stage:null;
+  const changed=next!==realStage;realStage=next;
+  islands.forEach((b,i)=>{
+   const unlocked=realStage!==null&&i<=realStage;
+   b.setAttribute('data-unlocked',String(unlocked));b.setAttribute('data-current',String(i===realStage));
+   b.setAttribute('aria-label',ISLANDS[i]+(unlocked?' — ochiq':' — yopiq'));
+  });
+  if(changed||!tip.textContent)tip.textContent=realStage===null?'Tasdiqlangan bosqich hali yo‘q.':ISLANDS[realStage]+' oroli: joriy tasdiqlangan holat.';
+ }
+ colors.forEach(b=>b.addEventListener('click',()=>sail(b.dataset.sail)));
+ islands.forEach((b,i)=>b.addEventListener('click',()=>{
+  tip.textContent=realStage!==null&&i<=realStage?ISLANDS[i]+' — haqiqiy joriy holat bu orolga yetgan.':ISLANDS[i]+' — shu bosqich tasdiqlanganda ochiladi.';
+ }));
+ seasonPreview.addEventListener('change',clock);timePreview.addEventListener('change',clock);
+ clock();sail('gold');update(null);
+ if(typeof window.setInterval==='function')window.setInterval(clock,60_000);
+ return {clock,update,reset(){seasonPreview.value='auto';timePreview.value='auto';clock();sail('gold');update(null);if($('ship-decor'))$('ship-decor').open=false;}};
+}
 function attach({request,context}){
  const $=id=>document.getElementById(id),card=$('ship-card');if(!card)return null;
- const play=attachPlay(card,$);
+ const play=attachPlay(card,$),scenery=attachScenery(card,$);
  const sea=$('ship-sea'),svg=sea.querySelector('svg'),boat=$('ship-boatMove'),effects=$('ship-effects'),detail=$('ship-detail');
  let scope=null,snapRef=null,seq=0,actual=null,enabled=false,canSend=false,demo=null,actionBusy=false,loading=false,actionSeq=0;
  function paint(){
+  scenery.clock();scenery.update(actual?.stage);
   const sample=ownStage(demo),a=sample?{stage:demo,title:NAMES[demo],reason:'Namunaviy bosqich. Haqiqiy hisobga taalluqli emas.',advice:SAMPLE[demo]}:actual;
   const stage=ownStage(a?.stage)?a.stage:null,xy=stage===null?[46,199]:POS[stage];
   card.style.setProperty('--ship-tone',stage===null?'#627b92':COLORS[stage]);
@@ -67,8 +114,8 @@ function attach({request,context}){
  async function refresh(force=false){
   const c=context();const oldKey=scope?.key;
   scope=c||null;card.classList.toggle('hidden',!c);
-  if(!c){play.close();seq++;snapRef=null;actual=null;enabled=false;canSend=false;demo=null;return;}
-  if(c.key!==oldKey){play.close();seq++;snapRef=null;actual=null;enabled=false;canSend=false;demo=null;loading=false;actionBusy=false;actionSeq++;detail.open=false;$('ship-demo').open=false;$('ship-demo-result').hidden=true;$('ship-action').textContent='';card.querySelectorAll('[data-ship-sample]').forEach(x=>x.setAttribute('aria-pressed','false'));}
+  if(!c){play.close();scenery.reset();seq++;snapRef=null;actual=null;enabled=false;canSend=false;demo=null;return;}
+  if(c.key!==oldKey){play.close();scenery.reset();seq++;snapRef=null;actual=null;enabled=false;canSend=false;demo=null;loading=false;actionBusy=false;actionSeq++;detail.open=false;$('ship-demo').open=false;$('ship-demo-result').hidden=true;$('ship-action').textContent='';card.querySelectorAll('[data-ship-sample]').forEach(x=>x.setAttribute('aria-pressed','false'));}
   if(!c.available){seq++;snapRef=null;enabled=false;canSend=false;loading=false;neutral(c.reason||'Internet va hisob tasdig‘i kerak.');paint();return;}
   if(!force&&snapRef===c.snapshot){paint();return;}
   snapRef=c.snapshot;loading=true;enabled=false;canSend=false;neutral('Serverdagi tasdiqlangan hisob tekshirilmoqda.');paint();
@@ -103,16 +150,16 @@ function attach({request,context}){
  }));
  $('ship-demo-exit').addEventListener('click',exitDemo);$('ship-demo').addEventListener('toggle',()=>{if(!$('ship-demo').open)exitDemo();});
  $('ship-notify').addEventListener('click',()=>action('prefs'));$('ship-test-send').addEventListener('click',()=>action('sample'));$('ship-refresh').addEventListener('click',()=>refresh(true));
- const ns='http://www.w3.org/2000/svg';let pointer=null,lastRipple=0;
+ const ns='http://www.w3.org/2000/svg';let pointer=null,lastRipple=0;const fish=$('ship-fish-follow');
  function ripple(e){const now=performance.now();if(now-lastRipple<70)return;lastRipple=now;
   const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const m=svg.getScreenCTM();if(!m)return;
-  const {x,y}=p.matrixTransform(m.inverse()),r=document.createElementNS(ns,'circle');r.setAttribute('cx',x);r.setAttribute('cy',y);r.setAttribute('r','5');r.classList.add('ship-ripple');effects.append(r);setTimeout(()=>r.remove(),1100);
+  const {x,y}=p.matrixTransform(m.inverse());if(y>115){fish.style.transform='translate('+Math.max(-280,Math.min(45,x-339))+'px,'+Math.max(-65,Math.min(10,y-213))+'px)';}const r=document.createElementNS(ns,'circle');r.setAttribute('cx',x);r.setAttribute('cy',y);r.setAttribute('r','5');r.classList.add('ship-ripple');effects.append(r);setTimeout(()=>r.remove(),1100);
   const bubble=document.createElementNS(ns,'circle');bubble.setAttribute('cx',x+5);bubble.setAttribute('cy',y-5);bubble.setAttribute('r','3');bubble.classList.add('bubble');effects.append(bubble);setTimeout(()=>bubble.remove(),1100);
-  $('ship-tip').textContent='To‘lqinlar barmog‘ingizga ergashadi. Hisob o‘zgarmaydi.';
+  $('ship-tip').textContent='Baliqlar va to‘lqinlar barmog‘ingizga ergashadi. Hisob o‘zgarmaydi.';
  }
  svg.addEventListener('pointerdown',e=>{if(pointer!==null||e.target.closest('.touchable,#ship-boatMove'))return;pointer=e.pointerId;svg.setPointerCapture(e.pointerId);ripple(e);});
  svg.addEventListener('pointermove',e=>{if(pointer===e.pointerId)ripple(e);});
- for(const evt of ['pointerup','pointercancel','lostpointercapture'])svg.addEventListener(evt,e=>{if(e.pointerId===pointer)pointer=null;});
+ for(const evt of ['pointerup','pointercancel','lostpointercapture'])svg.addEventListener(evt,e=>{if(e.pointerId===pointer){pointer=null;fish.style.transform='';}});
  function open(){detail.open=!detail.open;boat.setAttribute('aria-expanded',String(detail.open));$('ship-tip').textContent='Kema: holat sababini va maslahatni ko‘ring.';}
  boat.addEventListener('click',open);boat.addEventListener('keydown',e=>{if(e.target===boat&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open();}});
  detail.addEventListener('toggle',()=>boat.setAttribute('aria-expanded',String(detail.open)));
@@ -120,5 +167,5 @@ function attach({request,context}){
  svg.querySelectorAll('[data-object]').forEach(x=>{const hit=e=>{e.stopPropagation();x.classList.remove('hit');void x.getBoundingClientRect();x.classList.add('hit');$('ship-tip').textContent=tip[x.dataset.object];setTimeout(()=>x.classList.remove('hit'),800);};x.addEventListener('click',hit);x.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();hit(e);}});});
  return {refresh};
 }
-window.MEShip={attach,attachPlay};
+window.MEShip={attach,attachPlay,environmentAt,attachScenery};
 })();
