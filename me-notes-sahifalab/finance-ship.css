@@ -75,3 +75,27 @@
 #ship-card[data-season="winter"][data-time="day"] .ship-game-sea{background:linear-gradient(#b4d8f3,#f8fbff 40%,#b4deeb 41%,#5799c0)}
 #ship-card[data-season="winter"] .ship-game-sea::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 12% 16%,white 1.5px,transparent 2px),radial-gradient(circle at 37% 47%,white 1px,transparent 2px),radial-gradient(circle at 72% 22%,white 2px,transparent 3px);background-size:89px 74px;opacity:.65;animation:seasonFall 7s ease-in-out infinite alternate}
 #ship-card.motion-off .ship-game-sea::after{animation:none!important}@media(prefers-reduced-motion:reduce){#ship-card .ship-game-sea::after{animation:none!important}}
+
+/* Compact home entry; the native modal is a separate, spacious game screen. */
+#ship-card .ship-compact{display:flex;align-items:center;gap:10px;min-height:56px}
+.ship-compact-icon{display:grid;place-items:center;flex:0 0 48px;height:48px;border-radius:15px;background:linear-gradient(150deg,#e0f5ff,#b9e7ed);font-size:28px}
+.ship-compact-body{flex:1;min-width:0}.ship-compact-body h2{font-size:15px!important;line-height:1.25;margin:0 0 5px!important}.ship-compact-body #ship-home-stage{display:block;color:var(--ship-home-tone,#627b92);font-weight:800;font-size:12px;line-height:1.3}.ship-compact-body small{display:block;font-size:10px;color:var(--muted)}
+.ship-open-btn,.ship-back-btn{border:1px solid #aac8dd;border-radius:11px;background:#e8f4fa;color:#205d84;padding:9px 10px;min-height:44px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+.ship-open-btn span{font-size:17px;margin-left:3px}
+#ship-window{border:0;padding:0;margin:auto;background:var(--card);color:var(--ink);max-width:none;max-height:none;width:min(100%,760px);height:min(100%,850px);overflow:auto;overscroll-behavior:contain;border-radius:20px;box-shadow:0 20px 60px #10314850}
+#ship-window:not([open]){display:none}
+#ship-window[open]{position:fixed;inset:0;z-index:120;box-sizing:border-box}
+#ship-window::backdrop{background:#102e4db0}
+body.ship-window-open{overflow:hidden}
+.ship-window-shell{min-height:100%;background:var(--card);padding-bottom:env(safe-area-inset-bottom,0px)}
+.ship-window-top{position:sticky;z-index:2;top:0;display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid var(--stroke);background:var(--card)}
+.ship-window-top h2{margin:0!important;font-size:17px!important}.ship-window-top #ship-mode{display:block;margin-top:3px;letter-spacing:.06em}
+.ship-window-content{padding:12px 14px 22px;max-width:740px;margin:0 auto;box-sizing:border-box}
+#ship-window .ship-sea svg{aspect-ratio:440/242;max-height:none}
+#ship-window .ship-game-sea{height:clamp(220px,55vh,440px)}
+#ship-window .ship-mini-tools button{min-height:46px}
+#ship-window .ship-stage-line{margin:10px 0 6px}
+#ship-window .ship-tip{line-height:1.45}
+#ship-window #ship-demo,#ship-window #ship-detail{margin-top:8px}
+#ship-window .ship-controls button{min-height:44px}
+@media(max-width:600px){#ship-window,#ship-window[open]{width:100%;height:100%;height:100dvh;border-radius:0;margin:0}#ship-window .ship-window-content{padding:12px 12px calc(22px + env(safe-area-inset-bottom,0px))}}

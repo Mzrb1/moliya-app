@@ -395,6 +395,7 @@ function bindCalendar(){
 }
 
 function chooseView(name,{scroll=true}={}){
+ if(name!=='home')shipUI?.close?.();
  state.views=name;
  for(const view of ['home','records','budget','report','settings'])$('view-'+view).classList.toggle('hidden',view!==name);
  document.querySelectorAll('.bottom [data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===name));

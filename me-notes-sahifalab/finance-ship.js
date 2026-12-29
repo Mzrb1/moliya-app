@@ -87,13 +87,48 @@ function attachScenery(card,$){
  if(typeof window.setInterval==='function')window.setInterval(clock,60_000);
  return {clock,update,reset(){seasonPreview.value='auto';timePreview.value='auto';clock();sail('gold');update(null);if($('ship-decor'))$('ship-decor').open=false;}};
 }
+// The large scene is an isolated modal, with no history or financial side effects.
+function attachWindow(card,$,onClose){
+ const dialog=$('ship-window'),launch=$('ship-window-open'),back=$('ship-window-close');
+ const body=document.body,telegram=window.Telegram?.WebApp?.BackButton;
+ let active=false;
+ function tgBack(){close();}
+ function open(){
+  if(active)return;
+  active=true;card.classList.add('window-open');body?.classList.add('ship-window-open');
+  launch.setAttribute('aria-expanded','true');
+  if(typeof dialog.showModal==='function'){try{dialog.showModal();}catch{dialog.setAttribute('open','');}}
+  else dialog.setAttribute('open','');
+  dialog.scrollTop=0;back.focus?.({preventScroll:true});
+  try{telegram?.onClick?.(tgBack);telegram?.show?.();}catch{}
+ }
+ function close(restoreFocus=true){
+  if(!active)return;
+  active=false;
+  if(dialog.open&&typeof dialog.close==='function')dialog.close();else dialog.removeAttribute?.('open');
+  card.classList.remove('window-open');body?.classList.remove('ship-window-open');
+  launch.setAttribute('aria-expanded','false');
+  try{telegram?.offClick?.(tgBack);telegram?.hide?.();}catch{}
+  onClose();
+  if(restoreFocus)launch.focus?.({preventScroll:true});
+ }
+ launch.addEventListener('click',open);back.addEventListener('click',()=>close());
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+ dialog.addEventListener('close',()=>{if(!dialog.open&&active)close();});
+ return {open,close};
+}
 function attach({request,context}){
  const $=id=>document.getElementById(id),card=$('ship-card');if(!card)return null;
  const play=attachPlay(card,$),scenery=attachScenery(card,$);
  const sea=$('ship-sea'),svg=sea.querySelector('svg'),boat=$('ship-boatMove'),effects=$('ship-effects'),detail=$('ship-detail');
  let scope=null,snapRef=null,seq=0,actual=null,enabled=false,canSend=false,demo=null,actionBusy=false,loading=false,actionSeq=0;
+ const modal=attachWindow(card,$,()=>{play.close();$('ship-demo').open=false;exitDemo();});
  function paint(){
   scenery.clock();scenery.update(actual?.stage);
+  const actualStage=ownStage(actual?.stage)?actual.stage:null;
+  card.style.setProperty('--ship-home-tone',actualStage===null?'#627b92':COLORS[actualStage]);
+  $('ship-home-stage').textContent=actual?.title||'Aniqlashtirish kerak';
+  $('ship-home-period').textContent=scope?.month||'';
   const sample=ownStage(demo),a=sample?{stage:demo,title:NAMES[demo],reason:'Namunaviy bosqich. Haqiqiy hisobga taalluqli emas.',advice:SAMPLE[demo]}:actual;
   const stage=ownStage(a?.stage)?a.stage:null,xy=stage===null?[46,199]:POS[stage];
   card.style.setProperty('--ship-tone',stage===null?'#627b92':COLORS[stage]);
@@ -114,8 +149,8 @@ function attach({request,context}){
  async function refresh(force=false){
   const c=context();const oldKey=scope?.key;
   scope=c||null;card.classList.toggle('hidden',!c);
-  if(!c){play.close();scenery.reset();seq++;snapRef=null;actual=null;enabled=false;canSend=false;demo=null;return;}
-  if(c.key!==oldKey){play.close();scenery.reset();seq++;snapRef=null;actual=null;enabled=false;canSend=false;demo=null;loading=false;actionBusy=false;actionSeq++;detail.open=false;$('ship-demo').open=false;$('ship-demo-result').hidden=true;$('ship-action').textContent='';card.querySelectorAll('[data-ship-sample]').forEach(x=>x.setAttribute('aria-pressed','false'));}
+  if(!c){modal.close(false);play.close();scenery.reset();seq++;snapRef=null;actual=null;enabled=false;canSend=false;demo=null;return;}
+  if(c.key!==oldKey){modal.close(false);play.close();scenery.reset();seq++;snapRef=null;actual=null;enabled=false;canSend=false;demo=null;loading=false;actionBusy=false;actionSeq++;detail.open=false;$('ship-demo').open=false;$('ship-demo-result').hidden=true;$('ship-action').textContent='';card.querySelectorAll('[data-ship-sample]').forEach(x=>x.setAttribute('aria-pressed','false'));}
   if(!c.available){seq++;snapRef=null;enabled=false;canSend=false;loading=false;neutral(c.reason||'Internet va hisob tasdig‘i kerak.');paint();return;}
   if(!force&&snapRef===c.snapshot){paint();return;}
   snapRef=c.snapshot;loading=true;enabled=false;canSend=false;neutral('Serverdagi tasdiqlangan hisob tekshirilmoqda.');paint();
@@ -165,7 +200,7 @@ function attach({request,context}){
  detail.addEventListener('toggle',()=>boat.setAttribute('aria-expanded',String(detail.open)));
  const tip={island:'Mayoq — xavfsiz yo‘l va moliyaviy reja.',birds:'Qushlar — yangi ufqlarga sayohat.',sun:'Quyosh — moliyaviy maqsadlar.',cloud:'Bulutlar — vaqtinchalik qiyinchiliklar.',fish:'Baliqlar — yangi imkoniyatlar.',crew:'Yo‘lovchilar moliyaviy sayohatingizni ifodalaydi.'};
  svg.querySelectorAll('[data-object]').forEach(x=>{const hit=e=>{e.stopPropagation();x.classList.remove('hit');void x.getBoundingClientRect();x.classList.add('hit');$('ship-tip').textContent=tip[x.dataset.object];setTimeout(()=>x.classList.remove('hit'),800);};x.addEventListener('click',hit);x.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();hit(e);}});});
- return {refresh};
+ return {refresh,close:()=>modal.close(false)};
 }
-window.MEShip={attach,attachPlay,environmentAt,attachScenery};
+window.MEShip={attach,attachPlay,environmentAt,attachScenery,attachWindow};
 })();
