@@ -1,10 +1,49 @@
 /* ME Notes ship: separate visual, no financial writes or demo data storage. */
 (()=>{'use strict';
-const POS=[[46,199],[133,173],[220,145],[307,117],[394,90]],NAMES=['Bo‘ron','To‘lqinlar','Tinch suv','Barqaror suzish','Yangi ufq'],COLORS=['#bc4150','#ad6518','#99751b','#178764','#286cb9'];
+const POS=[[46,199],[124,181],[202,162],[280,144],[358,126]],NAMES=['Bo‘ron','To‘lqinlar','Tinch suv','Barqaror suzish','Yangi ufq'],COLORS=['#bc4150','#ad6518','#99751b','#178764','#286cb9'];
 const SAMPLE=['Majburiy to‘lovlarni tekshirish va ustuvor qilish.','Kichik zaxira yaratish.','Jamg‘arma va zaxirani davom ettirish.','Rejani muntazam tekshirish.','Uzoq muddatli maqsad sari davom etish.'];
 const ownStage=x=>Number.isInteger(x)&&x>=0&&x<5;
+// A local, untimed relaxation game. It receives no ledger or request object.
+function attachPlay(card,$){
+ const area=$('ship-game-sea'),panel=$('ship-play'),open=$('ship-play-open'),motion=$('ship-motion');
+ const stars=area?.querySelectorAll('[data-star]')||[];
+ if(!stars.length||!panel||!open||!motion)return {close(){}};
+ const boat=$('ship-game-boat'),score=$('ship-play-score'),tip=$('ship-play-tip'),found=new Set();
+ let active=false,paused=false,pointer=null;
+ function move(x,y){boat.style.left=Math.max(6,Math.min(94,x))+'%';boat.style.top=Math.max(18,Math.min(88,y))+'%';}
+ function render(){
+  score.textContent=found.size+' / '+stars.length+' yulduz';
+  tip.textContent=found.size===stars.length?'Ajoyib! Barcha yulduzlar yig‘ildi. Bir oz dam olib, haqiqiy holatga qayting.':'Yulduzni bosing yoki ustidan barmog‘ingizni yurgizing. Vaqt cheklanmagan.';
+ }
+ function reset(){found.clear();pointer=null;stars.forEach(b=>{b.disabled=false;b.classList.remove('collected');});move(7,62);render();}
+ function close(){active=false;pointer=null;panel.hidden=true;card.classList.remove('playing');open.textContent='✦ Dengiz sayri';open.setAttribute('aria-expanded','false');}
+ function toggle(){if(active){close();return;}active=true;reset();panel.hidden=false;card.classList.add('playing');open.textContent='↩ Haqiqiy kemaga qaytish';open.setAttribute('aria-expanded','true');}
+ function collect(b){
+  if(!active||found.has(b.dataset.star))return;
+  found.add(b.dataset.star);b.disabled=true;b.classList.add('collected');
+  const bounds=area.getBoundingClientRect(),star=b.getBoundingClientRect();
+  if(bounds.width&&bounds.height)move((star.left+star.width/2-bounds.left)/bounds.width*100,(star.top+star.height/2-bounds.top)/bounds.height*100);
+  render();
+ }
+ function trace(e){
+  if(!active||pointer!==e.pointerId)return;
+  const r=area.getBoundingClientRect();if(!r.width||!r.height)return;
+  move((e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100);
+  stars.forEach(b=>{if(found.has(b.dataset.star))return;const a=b.getBoundingClientRect();
+   if(e.clientX>=a.left-4&&e.clientX<=a.right+4&&e.clientY>=a.top-4&&e.clientY<=a.bottom+4)collect(b);
+  });
+ }
+ stars.forEach(b=>b.addEventListener('click',()=>collect(b)));
+ area.addEventListener('pointerdown',e=>{if(!active||pointer!==null)return;pointer=e.pointerId;area.setPointerCapture?.(e.pointerId);trace(e);});
+ area.addEventListener('pointermove',trace);
+ for(const k of ['pointerup','pointercancel','lostpointercapture'])area.addEventListener(k,e=>{if(e.pointerId===pointer)pointer=null;});
+ open.addEventListener('click',toggle);$('ship-play-close').addEventListener('click',close);$('ship-play-reset').addEventListener('click',reset);
+ motion.addEventListener('click',()=>{paused=!paused;card.classList.toggle('motion-off',paused);motion.setAttribute('aria-pressed',String(paused));motion.textContent=paused?'▶ Animatsiyani yoqish':'Ⅱ Sokin rejim';});
+ return {close};
+}
 function attach({request,context}){
  const $=id=>document.getElementById(id),card=$('ship-card');if(!card)return null;
+ const play=attachPlay(card,$);
  const sea=$('ship-sea'),svg=sea.querySelector('svg'),boat=$('ship-boatMove'),effects=$('ship-effects'),detail=$('ship-detail');
  let scope=null,snapRef=null,seq=0,actual=null,enabled=false,canSend=false,demo=null,actionBusy=false,loading=false,actionSeq=0;
  function paint(){
@@ -12,7 +51,7 @@ function attach({request,context}){
   const stage=ownStage(a?.stage)?a.stage:null,xy=stage===null?[46,199]:POS[stage];
   card.style.setProperty('--ship-tone',stage===null?'#627b92':COLORS[stage]);
   boat.style.transform='translate('+xy[0]+'px,'+xy[1]+'px)';boat.style.opacity=stage===null?.45:1;
-  sea.classList.toggle('storm',stage===0);sea.classList.toggle('calm',stage!==null&&stage>=2);
+  sea.setAttribute('data-stage',stage===null?'unknown':String(stage));sea.classList.toggle('storm',stage===0);sea.classList.toggle('calm',stage!==null&&stage>=2);
   for(let i=0;i<5;i++)$('ship-node'+i).classList.toggle('active',i===stage);
   $('ship-mode').textContent=sample?'SINOV HOLATI':'ME MENTOR';
   $('ship-stage').textContent=a?.title||'Aniqlashtirish kerak';
@@ -28,8 +67,8 @@ function attach({request,context}){
  async function refresh(force=false){
   const c=context();const oldKey=scope?.key;
   scope=c||null;card.classList.toggle('hidden',!c);
-  if(!c){seq++;snapRef=null;actual=null;enabled=false;canSend=false;demo=null;return;}
-  if(c.key!==oldKey){seq++;snapRef=null;actual=null;enabled=false;canSend=false;demo=null;loading=false;actionBusy=false;actionSeq++;detail.open=false;$('ship-demo').open=false;$('ship-demo-result').hidden=true;$('ship-action').textContent='';card.querySelectorAll('[data-ship-sample]').forEach(x=>x.setAttribute('aria-pressed','false'));}
+  if(!c){play.close();seq++;snapRef=null;actual=null;enabled=false;canSend=false;demo=null;return;}
+  if(c.key!==oldKey){play.close();seq++;snapRef=null;actual=null;enabled=false;canSend=false;demo=null;loading=false;actionBusy=false;actionSeq++;detail.open=false;$('ship-demo').open=false;$('ship-demo-result').hidden=true;$('ship-action').textContent='';card.querySelectorAll('[data-ship-sample]').forEach(x=>x.setAttribute('aria-pressed','false'));}
   if(!c.available){seq++;snapRef=null;enabled=false;canSend=false;loading=false;neutral(c.reason||'Internet va hisob tasdig‘i kerak.');paint();return;}
   if(!force&&snapRef===c.snapshot){paint();return;}
   snapRef=c.snapshot;loading=true;enabled=false;canSend=false;neutral('Serverdagi tasdiqlangan hisob tekshirilmoqda.');paint();
@@ -67,7 +106,8 @@ function attach({request,context}){
  const ns='http://www.w3.org/2000/svg';let pointer=null,lastRipple=0;
  function ripple(e){const now=performance.now();if(now-lastRipple<70)return;lastRipple=now;
   const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const m=svg.getScreenCTM();if(!m)return;
-  const {x,y}=p.matrixTransform(m.inverse()),r=document.createElementNS(ns,'circle');r.setAttribute('cx',x);r.setAttribute('cy',y);r.setAttribute('r','5');r.classList.add('ship-ripple');effects.append(r);setTimeout(()=>r.remove(),900);
+  const {x,y}=p.matrixTransform(m.inverse()),r=document.createElementNS(ns,'circle');r.setAttribute('cx',x);r.setAttribute('cy',y);r.setAttribute('r','5');r.classList.add('ship-ripple');effects.append(r);setTimeout(()=>r.remove(),1100);
+  const bubble=document.createElementNS(ns,'circle');bubble.setAttribute('cx',x+5);bubble.setAttribute('cy',y-5);bubble.setAttribute('r','3');bubble.classList.add('bubble');effects.append(bubble);setTimeout(()=>bubble.remove(),1100);
   $('ship-tip').textContent='To‘lqinlar barmog‘ingizga ergashadi. Hisob o‘zgarmaydi.';
  }
  svg.addEventListener('pointerdown',e=>{if(pointer!==null||e.target.closest('.touchable,#ship-boatMove'))return;pointer=e.pointerId;svg.setPointerCapture(e.pointerId);ripple(e);});
@@ -76,9 +116,9 @@ function attach({request,context}){
  function open(){detail.open=!detail.open;boat.setAttribute('aria-expanded',String(detail.open));$('ship-tip').textContent='Kema: holat sababini va maslahatni ko‘ring.';}
  boat.addEventListener('click',open);boat.addEventListener('keydown',e=>{if(e.target===boat&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open();}});
  detail.addEventListener('toggle',()=>boat.setAttribute('aria-expanded',String(detail.open)));
- const tip={sun:'Quyosh — moliyaviy maqsadlar.',cloud:'Bulutlar — vaqtinchalik qiyinchiliklar.',fish:'Baliqlar — yangi imkoniyatlar.',crew:'Yo‘lovchilar moliyaviy sayohatingizni ifodalaydi.'};
+ const tip={island:'Mayoq — xavfsiz yo‘l va moliyaviy reja.',birds:'Qushlar — yangi ufqlarga sayohat.',sun:'Quyosh — moliyaviy maqsadlar.',cloud:'Bulutlar — vaqtinchalik qiyinchiliklar.',fish:'Baliqlar — yangi imkoniyatlar.',crew:'Yo‘lovchilar moliyaviy sayohatingizni ifodalaydi.'};
  svg.querySelectorAll('[data-object]').forEach(x=>{const hit=e=>{e.stopPropagation();x.classList.remove('hit');void x.getBoundingClientRect();x.classList.add('hit');$('ship-tip').textContent=tip[x.dataset.object];setTimeout(()=>x.classList.remove('hit'),800);};x.addEventListener('click',hit);x.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();hit(e);}});});
  return {refresh};
 }
-window.MEShip={attach};
+window.MEShip={attach,attachPlay};
 })();

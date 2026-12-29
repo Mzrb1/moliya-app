@@ -8,3 +8,8 @@ The five-stage demonstration is separate from real accounts. It never modifies t
 QA: run `node --test tests/*.test.cjs me-notes-bot/*.test.cjs me-notes-bot/tests/*.test.cjs` from repository root. Use a test account and synthetic ledger; open financial ship, tap/drag water, tap objects, preview five stages, send one sample explicitly, verify returning from demo preserves actual state. Verify opt-in and opt-out. Do not simulate real money or send user messages without permission. Actual Telegram delivery and Android interaction need a live owner test.
 
 Rollback: revert this release through the normal deployment workflow; the two additive tables may remain inert, preserving preferences and never affecting transactions.
+
+## Cartoon and relaxation update
+The layered animated SVG is responsive. Touch the sea, crew, clouds, fish, birds and lighthouse. The calm-mode switch stops decorative motion, and system reduced-motion preferences are respected. The untimed sea-star game is an isolated local widget: six stars, tap or drag, replay or exit. It has no API requests, account data, persistence, rewards, money or financial effects. Returning to the financial display preserves the real stage. The previously shipped GIF notification system is unchanged.
+
+Replacement GIF assets may be supplied as silent landscape GIF or MP4 footage (recommended 16:9, 4–6 seconds, 15–24 fps). Validate and export the five in a consistent size, order 0 storm, 1 waves, 2 calm sea, 3 stable sailing, 4 new horizon; preserve the original shipping paths, update cache version and confirm the actual Telegram preview on a test account. No automatic change to financial assessment or captions.

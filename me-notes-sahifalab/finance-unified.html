@@ -2,7 +2,7 @@
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#f4f7f5"/><title>ME Notes — Yagona moliya</title>
 <script src="https://telegram.org/js/telegram-web-app.js?64"></script>
-<link rel="stylesheet" href="finance-ship.css?v=20261229-ship">
+<link rel="stylesheet" href="finance-ship.css?v=20261229-ship-cartoon">
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;--ink:#202c38;--muted:#647384;--blue:#246ce3;--bg:#f6f8fc;--card:#fff;--stroke:#e5eaf1;--orange:#ed7524;color:var(--ink);background:var(--bg)}
 *{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:var(--blue);text-decoration:none}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #89bdff;outline-offset:2px}
@@ -210,20 +210,59 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <section id="ship-card" class="card hidden" aria-label="Moliyaviy kema">
 <div class="ship-header"><h2>🚢 Moliyaviy kema</h2><span id="ship-mode">ME MENTOR</span></div>
 <div class="ship-sea" id="ship-sea"><svg viewBox="0 0 440 242" role="group" aria-label="Beshta bosqichli moliyaviy yo‘nalish grafigi">
-<defs><linearGradient id="ship-water" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#aee2f7"/><stop offset="1" stop-color="#69b8e2"/></linearGradient><linearGradient id="ship-sail" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#4099ee"/><stop offset="1" stop-color="#1758a9"/></linearGradient></defs>
-<rect class="sky" width="440" height="242" fill="#dcefff"/>
-<g class="sun touchable" data-object="sun" role="button" tabindex="0" aria-label="Quyosh"><circle cx="385" cy="57" r="26" fill="#fff7d9"/><circle cx="385" cy="57" r="18" fill="#ffe49a"/></g>
-<g class="cloud touchable" data-object="cloud" role="button" tabindex="0" aria-label="Bulut" fill="#fff" opacity=".85"><path d="M70 65a13 13 0 0 1 14-15 19 19 0 0 1 36-1 13 13 0 0 1 4 26H82A13 13 0 0 1 70 65Z"/><path d="M220 44a10 10 0 0 1 11-12 15 15 0 0 1 29 0 10 10 0 0 1 4 19h-35a10 10 0 0 1-9-7Z"/></g>
-<path d="M-20 113 Q56 90 123 120 T266 113 T460 110 L460 242 H-20Z" fill="#c6e8fb" class="wave-one"/>
-<path d="M-20 153 Q56 121 123 150 T266 140 T460 144 L460 242 H-20Z" fill="url(#ship-water)" class="wave-two"/>
-<path d="M-20 212 Q60 178 140 207 T300 197 T460 180 V242 H-20Z" fill="#60b4df" opacity=".55" class="wave-one"/>
-<g class="school touchable" data-object="fish" role="button" tabindex="0" aria-label="Baliqlar" fill="#fff" opacity=".82"><path d="M330 211q13-9 23 0-10 9-23 0l-7-5v10z"/><circle cx="348" cy="210" r="1.5" fill="#2a82b4"/><path d="M357 226q9-6 17 0-8 6-17 0l-6-4v8z"/><circle cx="370" cy="225" r="1" fill="#2a82b4"/></g><g class="rain" stroke="#e9f5ff" stroke-width="2"><path d="M45 58l-10 20m50-36l-10 20m50-6l-10 20m50-38l-10 20m50-7l-10 20m50-31l-10 20m50-4l-10 20m50-31l-10 20m50-9l-10 20m50-32l-10 20m50 3l-10 20"/></g>
-<path d="M46 199 Q133 173 220 145 T394 90" class="current" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="3 11" stroke-linecap="round"/>
-<g><circle class="node" id="ship-node0" cx="46" cy="199" r="6" fill="#c94450"/><circle class="node" id="ship-node1" cx="133" cy="173" r="6" fill="#cb781c"/><circle class="node" id="ship-node2" cx="220" cy="145" r="6" fill="#a88215"/><circle class="node" id="ship-node3" cx="307" cy="117" r="6" fill="#1a8968"/><circle class="node" id="ship-node4" cx="394" cy="90" r="6" fill="#286cb9"/></g>
-<g id="ship-boatMove" class="boat-move" style="transform:translate(46px,199px)" tabindex="0" role="button" aria-label="Kema: holat sababini ko‘rish" aria-expanded="false"><g class="boat-bob"><ellipse cx="0" cy="-4" rx="30" ry="5" fill="#3e8fb9" opacity=".34"/><circle class="boat-glow" cx="0" cy="-29" r="42" fill="#ffffff" opacity=".04"/><path d="M-32 -13 H34 L21 -1 H-20Z" fill="#123e66"/><path d="M0 -65 V-13" stroke="#123e66" stroke-width="2.5" stroke-linecap="round"/><path d="M-4 -57 L-27 -19 H-4Z" fill="#fff"/><path d="M4 -49 L27 -19 H4Z" fill="url(#ship-sail)"/><path class="flag" d="M2 -64 L21 -60 L2 -55Z" fill="#ffb657"/><g class="crew touchable" data-object="crew" role="button" tabindex="0" aria-label="Kema yo‘lovchilari"><g fill="#ffcc90"><circle cx="-20" cy="-24" r="4"/><circle cx="19" cy="-24" r="4"/></g><path d="M-25 -14v-5q5-4 10 0v5" fill="#e7a33d"/><path d="M14 -14v-5q5-4 10 0v5" fill="#e3f7ec"/><g stroke="#ffcc90" stroke-width="2.5" stroke-linecap="round"><path class="arm" d="M-24 -19l-5-8"/><path class="arm" d="M23 -19l5-8"/></g></g><path d="M-20 -10 H22" stroke="#fff" opacity=".85" stroke-width="2" stroke-linecap="round"/></g></g>
-<g id="ship-effects" class="scene-effect"></g></svg><span class="ship-touch-tip">Suvga teging</span></div>
+<defs>
+ <linearGradient id="ship-sky" x2="0" y2="1"><stop stop-color="#91d4fa"/><stop offset=".7" stop-color="#eaf9ff"/><stop offset="1" stop-color="#fff1d2"/></linearGradient>
+ <linearGradient id="ship-golden-sky" x2="0" y2="1"><stop stop-color="#9dcdf6"/><stop offset=".55" stop-color="#ffe7bf"/><stop offset="1" stop-color="#fff4d8"/></linearGradient>
+ <linearGradient id="ship-storm-sky" x2="0" y2="1"><stop stop-color="#4e6487"/><stop offset="1" stop-color="#9fbbcc"/></linearGradient>
+ <linearGradient id="ship-water" x2="0" y2="1"><stop stop-color="#70d7e8"/><stop offset=".62" stop-color="#3eafda"/><stop offset="1" stop-color="#1979b5"/></linearGradient>
+ <linearGradient id="ship-fore" x2="0" y2="1"><stop stop-color="#5dc9da"/><stop offset="1" stop-color="#2488ba"/></linearGradient>
+ <linearGradient id="ship-sail" x2=".8" y2="1"><stop stop-color="#fff6ca"/><stop offset=".65" stop-color="#ffdc87"/><stop offset="1" stop-color="#ffb34f"/></linearGradient>
+ <linearGradient id="ship-hull" x2="0" y2="1"><stop stop-color="#ecb56c"/><stop offset=".4" stop-color="#ca834d"/><stop offset="1" stop-color="#805038"/></linearGradient>
+ <linearGradient id="ship-cabin" x2="0" y2="1"><stop stop-color="#fff3d6"/><stop offset="1" stop-color="#a4dce9"/></linearGradient>
+ <radialGradient id="ship-halo"><stop stop-color="#fff9ce" stop-opacity=".9"/><stop offset="1" stop-color="#fff9ce" stop-opacity="0"/></radialGradient>
+ <linearGradient id="ship-cloud" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#d6e6ec"/></linearGradient>
+</defs>
+<rect class="sky" width="440" height="242" fill="url(#ship-sky)"/><rect class="storm-sky" width="440" height="242" fill="url(#ship-storm-sky)" opacity="0"/>
+<g class="sun touchable" data-object="sun" role="button" tabindex="0" aria-label="Quyosh"><circle cx="374" cy="49" r="55" fill="url(#ship-halo)"/><circle class="sun-disc" cx="374" cy="49" r="22" fill="#ffe59a" stroke="#fff6cb" stroke-width="2"/><path d="M362 46q3-4 6 0m12 0q3-4 6 0m-14 6q3 3 6 0" fill="none" stroke="#d99a4f" stroke-width="1.5" stroke-linecap="round"/></g>
+<g class="cloud touchable" data-object="cloud" role="button" tabindex="0" aria-label="Bulutlar"><g class="cloud-drift"><path d="M18 51Q8 36 29 33Q35 10 59 23Q78 5 94 26Q119 22 124 43Q137 65 107 67H39Q15 67 18 51Z" fill="url(#ship-cloud)"/><path d="M29 58q30 7 73 0" fill="none" stroke="#b5d4e7" stroke-width="2" opacity=".5"/></g><g class="cloud-drift far"><path d="M184 31q-8-12 7-16q10-20 29-6q19-9 27 11q20 0 19 14q-1 10-20 10h-48q-17 0-14-13" fill="url(#ship-cloud)" opacity=".88"/></g></g>
+<g class="birds touchable" data-object="birds" role="button" tabindex="0" aria-label="Qushlar" stroke="#547e98" stroke-width="2" stroke-linecap="round" fill="none"><path d="M142 37q5-7 11 0q5-7 11 0"/><path d="M166 24q4-5 8 0q4-5 8 0"/></g>
+<path d="M0 103Q31 75 52 94Q76 68 110 97Q129 79 143 103Z" fill="#a9cbd4" opacity=".75"/>
+<path d="M0 109Q38 91 70 109Q100 86 137 112H0Z" fill="#84b9c5"/>
+<g class="island touchable" data-object="island" role="button" tabindex="0" aria-label="Mayoq"><ellipse cx="403" cy="105" rx="34" ry="8" fill="#3aaac2"/><path d="M371 100q12-21 27-19q11-15 30 19l9 8h-70z" fill="#77b9a3"/><path d="M376 103q28-8 54 0l7 5h-70z" fill="#e6c78d"/><path d="M397 85l3-36h12l3 36z" fill="#f9f0dc" stroke="#7d9ea2" stroke-width="1.3"/><path d="M399 60h14l.6 9h-15z" fill="#e67d71"/><rect x="399" y="45" width="14" height="8" rx="2" fill="#fff4aa" stroke="#707f83"/><path d="M396 45l10-8 10 8z" fill="#c96c60"/><rect x="404" y="77" width="6" height="8" rx="2" fill="#527f8c"/><path class="beacon" d="M407 47l-35-10v20z" fill="#ffefa2" opacity=".28"/></g>
+<path class="wave-back" d="M-60 116C-20 101 20 101 60 116S140 131 180 116 260 101 300 116 380 131 420 116 500 101 540 116 620 131 660 116 740 101 780 116V250H-60Z" fill="#a8e1ed"/>
+<path class="wave-one" d="M-60 139C-20 119 20 119 60 139S140 159 180 139 260 119 300 139 380 159 420 139 500 119 540 139 620 159 660 139 740 119 780 139V250H-60Z" fill="url(#ship-water)"/>
+<path class="wave-two" d="M-60 196C-15 181 25 181 65 196S145 211 185 196 265 181 305 196 385 211 425 196 505 181 545 196 625 211 665 196 745 181 785 196V250H-60Z" fill="url(#ship-fore)" opacity=".8"/>
+<g class="wave-glints" stroke="#d8faff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".75"><path d="M-30 154q15-7 30 0m32 9q10-4 20 0m48 7q14-5 28 0m55-18q20-7 40 0m49 18q14-5 28 0m40 24q13-5 26 0m34-24q8-4 16 0m-380 53q18-8 36 0m89-7q20-4 40 0m72 9q13-5 26 0m74-4q17-6 34 0"/></g>
+<g class="school touchable" data-object="fish" role="button" tabindex="0" aria-label="Baliqlar"><g fill="#78e0dd" stroke="#267f9c" stroke-width=".8"><path d="M318 213q14-12 27 0-13 12-27 0l-8-6v12z"/><path d="M354 225q11-8 21 0-10 8-21 0l-7-5v10z"/></g><circle cx="339" cy="212" r="1.6" fill="#155674"/><circle cx="370" cy="224" r="1.4" fill="#155674"/><g fill="none" stroke="#e7ffff" stroke-width="1.2" opacity=".8"><circle cx="350" cy="202" r="3"/><circle cx="357" cy="193" r="2"/></g></g>
+<g class="rain" stroke="#e9f5ff" stroke-width="2" stroke-linecap="round"><path d="M45 58l-10 20m50-36l-10 20m50-6l-10 20m50-38l-10 20m50-7l-10 20m50-31l-10 20m50-4l-10 20m50-31l-10 20m50-9l-10 20m50-32l-10 20m50 3l-10 20"/></g>
+<path d="M46 199 C80 192 100 186 124 181 S187 164 202 162 S254 148 280 144 S331 132 358 126" class="current" fill="none" stroke="#e9ffff" stroke-width="3.5" stroke-dasharray="2 10" stroke-linecap="round"/>
+<g><circle class="node" id="ship-node0" cx="46" cy="199" r="6" fill="#c94450"/><circle class="node" id="ship-node1" cx="124" cy="181" r="6" fill="#cb781c"/><circle class="node" id="ship-node2" cx="202" cy="162" r="6" fill="#a88215"/><circle class="node" id="ship-node3" cx="280" cy="144" r="6" fill="#1a8968"/><circle class="node" id="ship-node4" cx="358" cy="126" r="6" fill="#286cb9"/></g>
+<g id="ship-boatMove" class="boat-move" style="transform:translate(46px,199px)" tabindex="0" role="button" aria-label="Kema: holat sababini ko‘rish" aria-expanded="false"><g class="boat-bob">
+ <ellipse cx="0" cy="-2" rx="35" ry="6" fill="#126a97" opacity=".20"/><path class="boat-wake" d="M-37-2q11 8 21 2m45-2q-11 8-19 2" stroke="#fff" stroke-width="2.3" stroke-linecap="round" fill="none"/>
+ <path d="M-36 -19 Q-14-16 31-19 L36-25Q38-10 23-4Q2 3-21-4Q-31-11-36-19Z" fill="url(#ship-hull)" stroke="#7d4e3b" stroke-width="1.2"/>
+ <path d="M-32-16q31 7 63-2" stroke="#f6ce8b" stroke-width="2" fill="none"/><path d="M-25-9q28 5 50-3" stroke="#8f543d" stroke-width="1" fill="none" opacity=".55"/>
+ <path d="M-6-18v-13q15-8 26 0v13" fill="url(#ship-cabin)" stroke="#648b9b" stroke-width="1"/><rect x="0" y="-28" width="8" height="7" rx="2.5" fill="#4f98b2"/><rect x="11" y="-28" width="6" height="7" rx="2" fill="#4f98b2"/><path d="M-9-32q16-6 31 0" fill="none" stroke="#9a5b41" stroke-width="4" stroke-linecap="round"/>
+ <path d="M-3-64v46" stroke="#88593b" stroke-width="3" stroke-linecap="round"/><path d="M-6-58Q-27-44-30-26Q-17-30-6-29Z" fill="#fffcdf" stroke="#dba96d" stroke-width="1"/><path d="M1-58Q30-45 30-29Q14-20 1-29Z" fill="url(#ship-sail)" stroke="#c78c53" stroke-width="1"/><path d="M5-52Q17-41 22-32" fill="none" stroke="#fff2bb" stroke-width="2" stroke-linecap="round"/>
+ <path class="flag" d="M-1-64Q10-69 20-61Q8-56-1-59Z" fill="#ef7965"/>
+ <g class="crew touchable" data-object="crew" role="button" tabindex="0" aria-label="Kema yo‘lovchilari"><g stroke="#aa7352" stroke-width=".7"><circle cx="-23" cy="-27" r="4.6" fill="#ffd1a6"/><circle cx="25" cy="-26" r="4.6" fill="#ffd1a6"/></g><path d="M-29-19v-4q6-6 12 0v4" fill="#ed9b65"/><path d="M20-19v-3q5-6 10 0v3" fill="#75ccbf"/><path d="M-26-28h1m4 0h1m42 1h1m4 0h1" stroke="#674f49" stroke-width="1.2" stroke-linecap="round"/><path class="crew-smile" d="M-25-25q2 2 4 0m44 1q2 2 4 0" stroke="#b66a56" stroke-width=".8" fill="none"/><path class="crew-worry" d="M-25-24q2-2 4 0m44 1q2-2 4 0" stroke="#b66a56" stroke-width=".8" fill="none" opacity="0"/><g stroke="#ffd1a6" stroke-width="2.5" stroke-linecap="round"><path class="arm" d="M-28-22l-5-7"/><path class="arm" d="M29-21l5-7"/></g></g>
+ <g fill="#fff2c6" stroke="#81543e" stroke-width=".8"><circle cx="-16" cy="-12" r="2.2"/><circle cx="-7" cy="-11" r="2.2"/><circle cx="2" cy="-11" r="2.2"/></g>
+</g></g>
+<g id="ship-effects" class="scene-effect"></g></svg><span class="ship-touch-tip">Suvga teging · kemani bosing</span></div>
 <div class="ship-stage-line"><span id="ship-stage">Aniqlashtirish kerak</span><span id="ship-period"></span></div>
 <p id="ship-tip" class="ship-tip" aria-live="polite">Kema yoki to‘lqinlarga teging.</p>
+<div class="ship-mini-tools"><button type="button" class="btn alt" id="ship-play-open">✦ Dengiz sayri</button><button type="button" class="btn alt" id="ship-motion" aria-pressed="false">Ⅱ Sokin rejim</button></div>
+<section id="ship-play" class="ship-play" aria-label="Dengiz sayri o‘yini" hidden>
+ <div class="ship-play-head"><div><b>Yulduzlarni yig‘ing</b><small>O‘yin · haqiqiy pullarga aloqasi yo‘q</small></div><button type="button" id="ship-play-close" class="btn alt" aria-label="O‘yinni yopish">✕</button></div>
+ <div class="ship-game-sea" id="ship-game-sea"><div class="ship-game-sun"></div><div class="ship-game-wave wave-a"></div><div class="ship-game-wave wave-b"></div><div id="ship-game-boat" aria-hidden="true"><svg width="66" height="60" viewBox="0 0 66 60"><ellipse cx="33" cy="54" rx="29" ry="4" fill="#286e8d" opacity=".28"/><path d="M3 42Q26 47 62 39Q57 53 42 55H23Q9 53 3 42Z" fill="#c58450" stroke="#81513a" stroke-width="1.5"/><path d="M8 44Q32 49 58 43" fill="none" stroke="#f8d293" stroke-width="2"/><path d="M32 7V42" stroke="#805039" stroke-width="2.3" stroke-linecap="round"/><path d="M29 12Q11 24 10 38L29 34Z" fill="#fff8dd" stroke="#dba96d"/><path d="M35 13Q57 25 57 37Q46 42 35 34Z" fill="#ffcf73" stroke="#c58e55"/><path d="M38 17Q48 25 51 32" fill="none" stroke="#fff2ba" stroke-width="2" stroke-linecap="round"/><path d="M33 8q10-5 18 2-9 5-18 2Z" fill="#ee7965"/></svg></div>
+ <button class="ship-star" type="button" data-star="0" style="--x:17%;--y:36%" aria-label="Birinchi yulduz">✦</button>
+ <button class="ship-star" type="button" data-star="1" style="--x:39%;--y:64%" aria-label="Ikkinchi yulduz">✦</button>
+ <button class="ship-star" type="button" data-star="2" style="--x:72%;--y:34%" aria-label="Uchinchi yulduz">✦</button>
+ <button class="ship-star" type="button" data-star="3" style="--x:87%;--y:70%" aria-label="To‘rtinchi yulduz">✦</button>
+ <button class="ship-star" type="button" data-star="4" style="--x:51%;--y:25%" aria-label="Beshinchi yulduz">✦</button>
+ <button class="ship-star" type="button" data-star="5" style="--x:15%;--y:77%" aria-label="Oltinchi yulduz">✦</button>
+ </div>
+ <div class="ship-play-footer"><span id="ship-play-score" role="status">0 / 6 yulduz</span><button type="button" class="btn alt" id="ship-play-reset">↻ Qayta o‘ynash</button></div><p id="ship-play-tip" class="ship-note">Yulduzni bosing yoki ustidan barmog‘ingizni yurgizing. Vaqt cheklanmagan.</p>
+</section>
 <details id="ship-detail"><summary>Nega shu holatdaman?</summary>
  <p id="ship-reason">Ma’lumot yuklanmoqda.</p><p id="ship-advice"></p>
  <p class="ship-note">Yozuvlar va tasdiqlangan reja asosidagi yo‘nalish, bank bahosi emas. Yetarli ma’lumot bo‘lmasa kema baholanmaydi.</p>
@@ -365,7 +404,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js?v=20261210-reserve-mentor"></script><script src="finance-health.js?v=20261206-modules89"></script><script src="finance-ship.js?v=20261229-ship"></script><script src="finance-unified.js?v=20261229-ship"></script><script>
+<script src="finance-core.js?v=20261210-reserve-mentor"></script><script src="finance-health.js?v=20261206-modules89"></script><script src="finance-ship.js?v=20261229-ship-cartoon"></script><script src="finance-unified.js?v=20261229-ship-cartoon"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');
