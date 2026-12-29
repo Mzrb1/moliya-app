@@ -9,8 +9,8 @@ test('ship is in existing home, after rapid entry, with all 4 original navigatio
  assert.ok(nav);assert.equal((nav.match(/data-view=/g)||[]).length,4);for(const v of ['home','records','budget','report'])assert.ok(nav.includes('data-view="'+v+'"'));
 });
 test('assets load with versioned app and cached shell, no offline API cache and no token in browser',()=>{
- for(const f of ['finance-ship.css?v=20261229-ship','finance-ship.js?v=20261229-ship','finance-unified.js?v=20261229-ship']){assert.ok(html.includes(f));assert.ok(sw.includes(f));}
- assert.ok(sw.includes('v31-ship'));assert.ok(unified.includes('state.online&&!pending&&snapshot'));assert.ok(!code.includes('BOT_TOKEN'));assert.ok(!code.includes('localStorage'));assert.ok(code.includes('pointercancel'));assert.ok(code.includes('dataset.shipSample'));assert.ok(code.includes('ticket!==seq'));
+ for(const f of ['finance-ship.css?v=20261229-ship-cartoon','finance-ship.js?v=20261229-ship-cartoon','finance-unified.js?v=20261229-ship-cartoon']){assert.ok(html.includes(f));assert.ok(sw.includes(f));}
+ assert.ok(sw.includes('v32-ship-cartoon'));assert.ok(unified.includes('state.online&&!pending&&snapshot'));assert.ok(!code.includes('BOT_TOKEN'));assert.ok(!code.includes('localStorage'));assert.ok(code.includes('pointercancel'));assert.ok(code.includes('dataset.shipSample'));assert.ok(code.includes('ticket!==seq'));
 });
 // Simulate DOM interfaces used by this isolated module. Inject delayed signed API results
 // to prove a reply for a prior account cannot overwrite the current card.
@@ -52,4 +52,50 @@ test('sample sends only when user clicks, uses selected workspace and stage, exp
  const ui=d.attach({request,context:()=>c});await ui.refresh();d.samples[2].fire('click');assert.equal(calls.length,1);
  await d.get('ship-test-send').fire('click');assert.equal(calls[1].options.body.action,'sample');assert.equal(calls[1].options.body.workspace,'A');assert.equal(calls[1].options.body.stage,2);
  d.get('ship-demo-exit').fire('click');await d.get('ship-notify').fire('click');assert.equal(calls[2].options.body.action,'enable');
+});
+test('cartoon scenery uses layered motion and extra interactive objects, game is separate from money',()=>{
+ for(const x of ['data-object="birds"','data-object="island"','id="ship-play"','id="ship-motion"','id="ship-game-sea"'])assert.ok(html.includes(x),x);
+ assert.equal((html.match(/data-star=/g)||[]).length,6);
+ assert.ok(html.includes('Vaqt cheklanmagan'));
+ const css=fs.readFileSync(path.join(root,'finance-ship.css'),'utf8');
+ for(const x of ['shipGentle','shipRoll','shipCloud','shipBeacon','motion-off','prefers-reduced-motion','ship-game-boat'])assert.ok(css.includes(x),x);
+ assert.ok(!code.slice(code.indexOf('function attachPlay'),code.indexOf('function attach({request,context})')).includes('request('));
+});
+function gameDom(){
+ const nodes=new Map(),stars=[];
+ function make(id){
+  const classes=new Set(),attrs={},handlers={};
+  return {id,style:{},dataset:{},hidden:false,disabled:false,textContent:'',
+   classList:{add(x){classes.add(x)},remove(x){classes.delete(x)},toggle(x,b){b?classes.add(x):classes.delete(x)},contains(x){return classes.has(x)}},
+   setAttribute(k,v){attrs[k]=v},getAttribute(k){return attrs[k]},addEventListener(k,f){handlers[k]=f},fire(k,event={}){handlers[k]?.(event)},setPointerCapture(){},
+   getBoundingClientRect(){return {left:0,top:0,right:300,bottom:180,width:300,height:180}},
+   querySelectorAll(){return stars}
+  };
+ }
+ function get(id){if(!nodes.has(id))nodes.set(id,make(id));return nodes.get(id);}
+ for(let i=0;i<6;i++){
+  const b=make('s'+i);b.dataset.star=String(i);b.getBoundingClientRect=()=>({left:20+i*40,right:42+i*40,top:60,bottom:82,width:22,height:22});stars.push(b);
+ }
+ const sandbox={window:{},console};vm.runInNewContext(code,sandbox);
+ return {get,stars,game:sandbox.window.MEShip.attachPlay(get('card'),get)};
+}
+test('untimed game collects each star once using taps or pointer drag, restarts and exits',()=>{
+ const {get,stars,game}=gameDom();get('ship-play-open').fire('click');
+ assert.equal(get('ship-play').hidden,false);assert.equal(get('ship-play-score').textContent,'0 / 6 yulduz');
+ stars[0].fire('click');stars[0].fire('click');
+ assert.equal(get('ship-play-score').textContent,'1 / 6 yulduz');assert.equal(stars[0].disabled,true);
+ const sea=get('ship-game-sea');sea.fire('pointerdown',{pointerId:7,clientX:70,clientY:71});
+ sea.fire('pointermove',{pointerId:7,clientX:110,clientY:71});
+ sea.fire('pointerup',{pointerId:7});sea.fire('pointermove',{pointerId:7,clientX:150,clientY:71});
+ assert.equal(get('ship-play-score').textContent,'3 / 6 yulduz');
+ stars.slice(3).forEach(b=>b.fire('click'));assert.equal(get('ship-play-score').textContent,'6 / 6 yulduz');
+ assert.match(get('ship-play-tip').textContent,/Barcha/);
+ get('ship-play-reset').fire('click');assert.equal(get('ship-play-score').textContent,'0 / 6 yulduz');assert.ok(stars.every(b=>!b.disabled));
+ game.close();assert.equal(get('ship-play').hidden,true);stars[0].fire('click');assert.equal(get('ship-play-score').textContent,'0 / 6 yulduz');
+});
+test('calm mode stops decorative animation independently of game and real stage',()=>{
+ const {get}=gameDom();get('ship-motion').fire('click');
+ assert.equal(get('card').classList.contains('motion-off'),true);assert.equal(get('ship-motion').getAttribute('aria-pressed'),'true');
+ get('ship-play-open').fire('click');get('ship-play-close').fire('click');assert.equal(get('card').classList.contains('motion-off'),true);
+ get('ship-motion').fire('click');assert.equal(get('card').classList.contains('motion-off'),false);
 });
