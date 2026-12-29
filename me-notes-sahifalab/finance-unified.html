@@ -2,7 +2,7 @@
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#f4f7f5"/><title>ME Notes — Yagona moliya</title>
 <script src="https://telegram.org/js/telegram-web-app.js?64"></script>
-<link rel="stylesheet" href="finance-ship.css?v=20261229-ship-seasons">
+<link rel="stylesheet" href="finance-ship.css?v=20261229-ship-window">
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;--ink:#202c38;--muted:#647384;--blue:#246ce3;--bg:#f6f8fc;--card:#fff;--stroke:#e5eaf1;--orange:#ed7524;color:var(--ink);background:var(--bg)}
 *{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:var(--blue);text-decoration:none}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #89bdff;outline-offset:2px}
@@ -208,7 +208,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  </form></details>
 </div>
 <section id="ship-card" class="card hidden" aria-label="Moliyaviy kema">
-<div class="ship-header"><h2>🚢 Moliyaviy kema</h2><span id="ship-mode">ME MENTOR</span></div>
+<div class="ship-compact">
+ <div class="ship-compact-icon" aria-hidden="true">⛵</div><div class="ship-compact-body"><h2>Moliyaviy kema</h2><span id="ship-home-stage" aria-live="polite">Aniqlashtirish kerak</span><small id="ship-home-period"></small></div>
+ <button class="ship-open-btn" id="ship-window-open" type="button" aria-haspopup="dialog" aria-controls="ship-window" aria-expanded="false">Ochish <span aria-hidden="true">↓</span></button>
+</div>
+<dialog id="ship-window" aria-labelledby="ship-window-title" aria-modal="true">
+ <div class="ship-window-shell">
+ <div class="ship-window-top"><button type="button" id="ship-window-close" class="ship-back-btn" aria-label="Asosiy sahifaga qaytish" autofocus>‹ Orqaga</button><div><h2 id="ship-window-title">🚢 Moliyaviy kema</h2><span id="ship-mode">ME MENTOR</span></div></div>
+ <div class="ship-window-content">
 <div class="ship-sea" id="ship-sea"><svg viewBox="0 0 440 242" role="group" aria-label="Beshta bosqichli moliyaviy yo‘nalish grafigi">
 <defs>
  <linearGradient id="ship-sky" x2="0" y2="1"><stop stop-color="#91d4fa"/><stop offset=".7" stop-color="#eaf9ff"/><stop offset="1" stop-color="#fff1d2"/></linearGradient>
@@ -299,7 +306,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   <div class="ship-demo-buttons"><button type="button" data-ship-sample="0" aria-pressed="false">Bo‘ron</button><button type="button" data-ship-sample="1" aria-pressed="false">To‘lqin</button><button type="button" data-ship-sample="2" aria-pressed="false">Tinch suv</button><button type="button" data-ship-sample="3" aria-pressed="false">Barqaror</button><button type="button" data-ship-sample="4" aria-pressed="false">Yangi ufq</button></div>
   <div id="ship-demo-result" hidden><img id="ship-demo-gif" width="480" height="270" alt=""><p id="ship-demo-text"></p><div class="ship-controls"><button type="button" class="btn alt" id="ship-test-send" disabled>Sinov GIF’ini Telegramga yuborish</button><button type="button" class="btn alt" id="ship-demo-exit">Haqiqiy holatga qaytish</button></div></div>
  </details>
-</details></section>
+</details></div></div></dialog></section>
 <div id="qa-home-alert" class="qa-home-alert hidden"></div><div id="qa-health-risk" class="hidden"></div><div id="qa-health-question" class="card hidden"></div><div class="card"><button type="button" id="home-foundation" class="btn alt" style="width:100%">🌱 Moliyaviy poydevor</button></div><div class="card recent-card"><div class="shortcut-grid">
 <button type="button" class="btn alt" data-budget="wallets">👛 Hamyonlar</button><button type="button" id="home-debt" class="btn alt">＋ Qarz oldim</button>
 <button type="button" class="btn alt" data-budget="future">🌱 Kelajak</button><button type="button" id="home-coach" class="btn alt">💡 Me Mentor</button>
@@ -431,7 +438,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </div>
 </main>
 <nav class="bottom" aria-label="Asosiy menyu"><button type="button" data-view="home" class="active"><span class="glyph">🏠</span>Asosiy</button><button type="button" data-view="records"><span class="glyph">🧾</span>Yozuvlar</button><button type="button" data-view="budget"><span class="glyph">🎯</span>Byudjet</button><button type="button" data-view="report"><span class="glyph">📊</span>Hisobot</button></nav>
-<script src="finance-core.js?v=20261210-reserve-mentor"></script><script src="finance-health.js?v=20261206-modules89"></script><script src="finance-ship.js?v=20261229-ship-seasons"></script><script src="finance-unified.js?v=20261229-ship-seasons"></script><script>
+<script src="finance-core.js?v=20261210-reserve-mentor"></script><script src="finance-health.js?v=20261206-modules89"></script><script src="finance-ship.js?v=20261229-ship-window"></script><script src="finance-unified.js?v=20261229-ship-window"></script><script>
 (function(){
  const app=window.Telegram&&window.Telegram.WebApp;
  const b=document.getElementById('mn-home-shortcut'),s=document.getElementById('mn-shortcut-status');

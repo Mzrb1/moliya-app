@@ -4,13 +4,13 @@ const root=path.join(__dirname,'../me-notes-sahifalab'),html=fs.readFileSync(pat
 test('ship is in existing home, after rapid entry, with all 4 original navigation items unchanged',()=>{
  const home=html.slice(html.indexOf('<section id="view-home">'),html.indexOf('<section id="view-records"'));
  assert.ok(home.indexOf('id="quick-form"')<home.indexOf('id="ship-card"'));
- assert.ok(home.includes('id="ship-detail"'));assert.ok(home.includes('id="ship-test-send"'));assert.equal((home.match(/data-ship-sample=/g)||[]).length,5);
+ assert.ok(home.includes('id="ship-detail"'));assert.ok(home.includes('<dialog id="ship-window"'));assert.ok(home.indexOf('id="ship-window-open"')<home.indexOf('id="ship-window"'));assert.ok(home.includes('id="ship-test-send"'));assert.equal((home.match(/data-ship-sample=/g)||[]).length,5);
  const nav=html.match(/<nav[^>]+class="bottom"[^>]*>[\s\S]*?<\/nav>/)?.[0]||html.match(/<div[^>]+class="bottom"[^>]*>[\s\S]*?<\/div>/)?.[0];
  assert.ok(nav);assert.equal((nav.match(/data-view=/g)||[]).length,4);for(const v of ['home','records','budget','report'])assert.ok(nav.includes('data-view="'+v+'"'));
 });
 test('assets load with versioned app and cached shell, no offline API cache and no token in browser',()=>{
- for(const f of ['finance-ship.css?v=20261229-ship-seasons','finance-ship.js?v=20261229-ship-seasons','finance-unified.js?v=20261229-ship-seasons']){assert.ok(html.includes(f));assert.ok(sw.includes(f));}
- assert.ok(sw.includes('v33-ship-seasons'));assert.ok(unified.includes('state.online&&!pending&&snapshot'));assert.ok(!code.includes('BOT_TOKEN'));assert.ok(!code.includes('localStorage'));assert.ok(code.includes('pointercancel'));assert.ok(code.includes('dataset.shipSample'));assert.ok(code.includes('ticket!==seq'));
+ for(const f of ['finance-ship.css?v=20261229-ship-window','finance-ship.js?v=20261229-ship-window','finance-unified.js?v=20261229-ship-window']){assert.ok(html.includes(f));assert.ok(sw.includes(f));}
+ assert.ok(sw.includes('v34-ship-window'));assert.ok(unified.includes('state.online&&!pending&&snapshot'));assert.ok(!code.includes('BOT_TOKEN'));assert.ok(!code.includes('localStorage'));assert.ok(code.includes('pointercancel'));assert.ok(code.includes('dataset.shipSample'));assert.ok(code.includes('ticket!==seq'));
 });
 // Simulate DOM interfaces used by this isolated module. Inject delayed signed API results
 // to prove a reply for a prior account cannot overwrite the current card.
@@ -20,7 +20,7 @@ function dom(){
   const attrs={},listeners={},classes=new Set();
   return {id,style:{setProperty(){}},dataset:{},hidden:false,disabled:false,open:false,textContent:'',
    classList:{toggle(k,v){if(v)classes.add(k);else classes.delete(k);},add(k){classes.add(k)},remove(k){classes.delete(k)}},
-   setAttribute(k,v){attrs[k]=v;},getAttribute(k){return attrs[k];},addEventListener(k,fn){listeners[k]=fn;},fire(k,e={}){return listeners[k]?.(e);},
+   setAttribute(k,v){attrs[k]=v;},removeAttribute(k){delete attrs[k];},getAttribute(k){return attrs[k];},showModal(){this.open=true;},close(){this.open=false;},focus(){this.focused=true;},addEventListener(k,fn){listeners[k]=fn;},fire(k,e={}){return listeners[k]?.(e);},
    querySelector(){return node('svg');},querySelectorAll(sel){return sel==='[data-ship-sample]'?samples:[];}
   };
  }
@@ -40,8 +40,8 @@ test('switching accounts discards stale requests, demo changes neither account d
  c={...c,key:'B|2026-12',wid:'B',snapshot:{}};const b=ui.refresh();
  assert.equal(queue.length,2);queue[1].resolve({workspace:'B',month:'2026-12',assessment:{stage:1,title:'B only'},enabled:false,sample_available:true});await b;
  queue[0].resolve({workspace:'A',month:'2026-12',assessment:{stage:4,title:'A must not appear'},enabled:true,sample_available:true});await a;
- assert.equal(d.get('ship-stage').textContent,'B only');assert.equal(d.get('ship-notify').textContent,'GIF xabarlar: o‘chiq');
- d.samples[4].fire('click');assert.equal(d.get('ship-mode').textContent,'SINOV HOLATI');assert.equal(queue.length,2);assert.equal(d.get('ship-notify').disabled,true);
+ assert.equal(d.get('ship-stage').textContent,'B only');assert.equal(d.get('ship-home-stage').textContent,'B only');assert.equal(d.get('ship-notify').textContent,'GIF xabarlar: o‘chiq');
+ d.samples[4].fire('click');assert.equal(d.get('ship-mode').textContent,'SINOV HOLATI');assert.equal(d.get('ship-home-stage').textContent,'B only');assert.equal(queue.length,2);assert.equal(d.get('ship-notify').disabled,true);
  d.get('ship-demo-exit').fire('click');assert.equal(d.get('ship-stage').textContent,'B only');
  c={...c,available:false,reason:'offline'};await ui.refresh();assert.equal(d.get('ship-stage').textContent,'Aniqlashtirish kerak');assert.equal(d.get('ship-notify').disabled,true);
 });
@@ -123,4 +123,26 @@ test('seasonal decoration and islands stay local and are gated by real assessmen
  islands[4].fire('click');assert.match(get('ship-island-tip').textContent,/tasdiqlanganda/);
  d.reset();assert.equal(card.getAttribute('data-sail'),'gold');assert.ok(islands.every(b=>b.getAttribute('data-unlocked')==='false'));
  assert.ok(code.includes('scenery.update(actual?.stage)'));assert.ok(!code.includes('scenery.update(demo)'));
+});
+test('large ship opens on demand, closes with back/cancel, and never requests financial writes',async()=>{
+ const d=dom(),calls=[];
+ let c={key:'A|2026-12',wid:'A',month:'2026-12',current:true,available:true,snapshot:{}};
+ const request=async(path,options)=>{calls.push({path,options});return {workspace:c.wid,month:c.month,assessment:{stage:2,title:'Tinch suv'},enabled:false,sample_available:true};};
+ const ui=d.attach({request,context:()=>c});await ui.refresh();
+ const launch=d.get('ship-window-open'),win=d.get('ship-window'),back=d.get('ship-window-close');
+ assert.equal(win.open,false);launch.fire('click');assert.equal(win.open,true);assert.equal(launch.getAttribute('aria-expanded'),'true');assert.equal(back.focused,true);
+ d.samples[4].fire('click');assert.equal(d.get('ship-home-stage').textContent,'Tinch suv');
+ back.fire('click');assert.equal(win.open,false);assert.equal(launch.getAttribute('aria-expanded'),'false');assert.equal(launch.focused,true);assert.equal(d.get('ship-mode').textContent,'ME MENTOR');
+ launch.fire('click');let prevented=false;win.fire('cancel',{preventDefault(){prevented=true;}});assert.ok(prevented);assert.equal(win.open,false);
+ launch.fire('click');ui.close();assert.equal(win.open,false);
+ launch.fire('click');c={...c,wid:'B',key:'B|2026-12',snapshot:{}};await ui.refresh();assert.equal(win.open,false);
+ assert.equal(calls.length,2);assert.ok(calls.every(x=>!x.options));
+});
+test('modal Telegram back handler is registered only while open and then removed',()=>{
+ const nodes=new Map(),attrs=new Map,events=new Map;
+ const get=id=>{if(!nodes.has(id))nodes.set(id,{open:false,showModal(){this.open=true;},close(){this.open=false;},focus(){},setAttribute(k,v){attrs.set(id+k,v);},addEventListener(k,fn){events.set(id+k,fn)}});return nodes.get(id)};
+ let handler,shows=0,hides=0,closed=0,removed=0;const classes=new Set(),card={classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)}};
+ const sandbox={window:{Telegram:{WebApp:{BackButton:{onClick(fn){handler=fn},offClick(fn){assert.equal(fn,handler);removed++},show(){shows++},hide(){hides++}}}}},document:{body:card}};vm.runInNewContext(code,sandbox);
+ const modal=sandbox.window.MEShip.attachWindow(card,get,()=>closed++);
+ modal.open();modal.open();assert.equal(shows,1);assert.ok(classes.has('ship-window-open'));handler();assert.equal(hides,1);assert.equal(removed,1);assert.equal(closed,1);assert.ok(!classes.has('ship-window-open'));modal.close();assert.equal(closed,1);
 });

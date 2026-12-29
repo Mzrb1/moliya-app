@@ -74,13 +74,14 @@ test('Record rendering reuses the ledger snapshot and does not compute for every
 test('Hidden records list is rendered only when the records view is active',()=>{
  const vm=require('node:vm');
  const src=controller.slice(controller.indexOf('function chooseView('),controller.indexOf('function line('));
- const state={views:'home'},calls=[];
+ const state={views:'home'},calls=[];let shipCloses=0;
  const element={classList:{toggle(){}}};
  const data={items:[{id:'a'}],closedAt:null};
- const choose=vm.runInNewContext(src+'\n chooseView',{state,$:()=>element,document:{querySelectorAll:()=>[]},window:{scrollTo(){}},compute:()=>data,refreshHealth:()=>{},refreshTrend:()=>{},appendDebtHistory:d=>assert.equal(d,data),displayRows:(...args)=>calls.push(args)});
+ const choose=vm.runInNewContext(src+'\n chooseView',{state,shipUI:{close(){shipCloses++}},$:()=>element,document:{querySelectorAll:()=>[]},window:{scrollTo(){}},compute:()=>data,refreshHealth:()=>{},refreshTrend:()=>{},appendDebtHistory:d=>assert.equal(d,data),displayRows:(...args)=>calls.push(args)});
  choose('home');
  assert.equal(calls.length,0);
  choose('records');
+ assert.equal(shipCloses,1);
  assert.equal(calls.length,1);
  assert.equal(calls[0][0],'records');
  assert.equal(calls[0][1],data.items);

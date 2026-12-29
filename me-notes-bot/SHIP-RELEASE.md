@@ -16,3 +16,6 @@ Replacement GIF assets may be supplied as silent landscape GIF or MP4 footage (r
 
 ### Seasonal scenery (2026-12-29)
 Four device-local seasons and 06:00–18:59 day / 19:00–05:59 night; refreshes per minute. Scene and sail settings are visual only, ship paint uses actual confirmed assessment for the five island milestones, and locked islands remain locked in samples or games. Sail color is session-only and resets on workspace changes. Fish follow water touch and return when released. No ledger, API, notification, or navigation changes.
+
+### Dedicated ship window (2026-12-29)
+Home keeps an actual-stage summary only. The ship opens via a button in a native dialog with a larger game area, back button, Escape/cancel and Telegram BackButton integration. Closing exits the game/sample but does not send requests, and changing account/month closes the window. Home status remains real even when previewing stages. The four main navigation buttons and ledger remain unchanged.
