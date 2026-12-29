@@ -15,6 +15,10 @@ const pro=require('./ai-pro.cjs');
 const Coach=require('./financial-coach.cjs');
 const Savings=require('./savings-tracker.cjs');
 const Daily=require('./daily-balance.cjs');
+const Ship=require('./financial-ship.cjs');
+const {readFile}=require('node:fs/promises');
+const {join}=require('node:path');
+const {telegramBody}=require('./telegram-body.cjs');
 const administrator=require('./admin-access.cjs');
 const {createAdminBot}=require('./admin-bot.cjs');
 const {createCommunityBot}=require('./community.cjs');
@@ -28,7 +32,7 @@ const authToken=env('TURSO_AUTH_TOKEN');
 if(!/^[A-Za-z0-9_-]{1,256}$/.test(secret))throw Error('Invalid webhook secret');
 if(!/^(libsql|https):\/\//.test(url))throw Error('Only secure Turso remote URLs supported');
 const db=createClient({url,authToken});
-const financeApi=makeFinanceApi({db,botToken:token,ensure:uid=>ensure(uid)});
+const financeApi=makeFinanceApi({db,botToken:token,ensure:uid=>ensure(uid),sendShip});
 const today=()=>F.today(),thisMonth=()=>today().slice(0,7);
 const nextMonth=m=>{const [y,n]=m.split('-').map(Number);return (n===12?y+1:y)+'-'+String(n===12?1:n+1).padStart(2,'0');};
 async function init(){
@@ -43,15 +47,7 @@ async function init(){
  ],'write');
 }
 async function api(method,params){
- const binaryPhoto=method==='sendPhoto'&&Buffer.isBuffer(params.photo);
- let body,headers;
- if(binaryPhoto){
-  body=new FormData();
-  for(const [key,value] of Object.entries(params)){
-   if(key==='photo')body.append(key,new Blob([value],{type:'image/png'}),'me-notes.png');
-   else body.append(key,typeof value==='object'?JSON.stringify(value):String(value));
-  }
- }else{body=JSON.stringify(params);headers={'content-type':'application/json'};}
+ const {body,headers}=telegramBody(method,params);
  const res=await fetch('https://api.telegram.org/bot'+token+'/'+method,{
   method:'POST',headers,body,signal:AbortSignal.timeout(12000)
  });
@@ -60,6 +56,11 @@ async function api(method,params){
  return x.result;
 }
 const FINANCE_MINI_APP_URL='https://me-notes-sahifalab.onrender.com/finance-unified.html';
+async function sendShip(uid,stage,caption){
+ if(!/^\d{1,16}$/.test(String(uid))||!Number.isInteger(stage)||stage<0||stage>4)throw Error('Ship recipient or stage invalid');
+ const animation=await readFile(join(__dirname,'../me-notes-sahifalab/ship-gif/'+stage+'.gif'));
+ return api('sendAnimation',{chat_id:String(uid),animation,caption,disable_notification:true,reply_markup:{inline_keyboard:[[{text:'Moliyaviy kemani ko‘rish',web_app:{url:FINANCE_MINI_APP_URL}}]]}});
+}
 const financeMenuButton=()=>({type:'web_app',text:'Moliya boshqaruvi',web_app:{url:FINANCE_MINI_APP_URL}});
 const send=(chat_id,text,extra={})=>api('sendMessage',{chat_id,text,...extra});
 const communityBot=createCommunityBot({db,telegram:api,send,answerCallback:(id)=>api('answerCallbackQuery',{callback_query_id:id})});
@@ -453,7 +454,8 @@ async function handleMessage(update){
   if(Daily.parseActual(raw)===null){await send(chat_id,'Qoldiqni butun, manfiy bo‘lmagan so‘mda yozing: /kunlik 920000');return;}
   if(Daily.messageDay(m.date)!==today()){await send(chat_id,'Bu eski kunning xabari. Bugungi qoldiqni qayta yuboring.');return;}
   const result=await Daily.save(db,uid,w.id,raw,update.update_id);
-  await send(chat_id,result?Daily.receipt(result):'Qoldiq saqlanmadi: eski xabar, yopilgan oy yoki hisob.');return;
+  await send(chat_id,result?Daily.receipt(result):'Qoldiq saqlanmadi: eski xabar, yopilgan oy yoki hisob.');
+  if(result?.difference===0)Ship.observe(db,financeApi,uid,w.id,sendShip).catch(()=>console.error('Ship observation failed'));return;
  }
  if(command==='/qoldiq'){
   if(!w)return;
@@ -898,6 +900,7 @@ async function main(){
  await communityBot.init();
  communityBot.start();
  require('./finance-reminders.cjs').start({db,financeApi,send,url:FINANCE_MINI_APP_URL});
+ Ship.start({db,financeApi,send:sendShip});
  http.createServer(async(req,res)=>{
   const route=requestRoute(req.method,req.url);
   if(route==='health'){res.writeHead(200,{'content-type':'application/json'});res.end('{"ok":true}');return;}

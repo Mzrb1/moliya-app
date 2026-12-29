@@ -7,6 +7,7 @@ const {validateInitData}=require('./miniapp-auth.cjs');
 const {closedMonthPermitted,monthOfDay,monthRange}=require('./month-guard.cjs');
 const early=require('./early-access.cjs');
 const Coach=require('./financial-coach.cjs');
+const Ship=require('./financial-ship.cjs');
 const Savings=require('./savings-tracker.cjs');
 const Reminders=require('./finance-reminders.cjs');
 const Pro=require('./ai-pro.cjs');
@@ -79,7 +80,7 @@ function validateStrategy(raw){
  if(raw.budget80===true&&essential<=0)throw Error('Bir oy yashash uchun kerakli pulni kiriting');
  return {mode,months,total,stable,emergency,essential,emergencyMonths,deadlines,...(raw.extraReserve!==undefined?{extraReserve,extraMonth:raw.extraMonth}:{}),...(raw.smallReserves!==undefined?{smallReserves}:{}),...(raw.reserveDestination!==undefined?{reserveDestination:raw.reserveDestination}:{}),...(raw.goalSources!==undefined?{goalSources}:{}),...(typeof raw.budget80==='boolean'?{budget80:raw.budget80}:{})};
 }
-function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STANDARD_NEW==='1'}){
+function makeFinanceApi({db,botToken,ensure,sendShip=null,standardNew=process.env.ME_NOTES_STANDARD_NEW==='1'}){
  const sendCors={'access-control-allow-origin':ORIGIN,'vary':'Origin','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'Content-Type,X-Telegram-Init-Data','access-control-max-age':'600'};
  async function init(){
   await db.batch([
@@ -105,6 +106,7 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
   await backup.init(db);
   await admin.init(db);
   await Coach.init(db);
+  await Ship.init(db);
  }
  async function owned(uid,wid){
   const r=await db.execute({sql:'SELECT id,kind,name FROM mn_workspaces WHERE uid=? AND id=? AND NOT EXISTS (SELECT 1 FROM mn_workspace_archive a WHERE a.workspace_id=mn_workspaces.id)',args:[uid,wid]});
@@ -666,6 +668,25 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
    if(req.method==='GET'&&req.url==='/api/v1/workspaces'){
     json(res,200,{ok:true,...await workspaces(uid)},headers);return true;
    }
+   if(req.method==='GET'&&req.url?.startsWith('/api/v1/ship?')){
+    const u=new URL(req.url,'https://localhost'),w=await owned(uid,u.searchParams.get('workspace')),month=u.searchParams.get('month');
+    if(!validMonth(month))throw Error('Oy noto‘g‘ri');
+    const assessment=await Ship.load(db,{ledger,calendar},uid,w.id,month);
+    json(res,200,{ok:true,workspace:w.id,month,assessment,enabled:await Ship.status(db,uid,w.id),sample_available:typeof sendShip==='function'},headers);return true;
+   }
+   if(req.method==='POST'&&req.url==='/api/v1/ship'){
+    const body=await readJson(req),w=await owned(uid,body.workspace),month=F.today().slice(0,7);
+    if(body.month!==month)throw Error('Kema sozlamalari faqat joriy oyda o‘zgartiriladi');
+    if(body.action==='sample'){
+     if(typeof sendShip!=='function')throw Error('GIF yuborish mavjud emas');
+     json(res,200,{ok:true,...await Ship.sample(db,uid,body.stage,sendShip)},headers);return true;
+    }
+    if(body.action!=='enable'&&body.action!=='disable')throw Error('Kema amali noto‘g‘ri');
+    const enabled=body.action==='enable';
+    if(enabled&&typeof sendShip!=='function')throw Error('GIF yuborish mavjud emas');
+    const assessment=enabled?await Ship.load(db,{ledger,calendar},uid,w.id,month):null;
+    json(res,200,{ok:true,enabled:await Ship.setEnabled(db,uid,w.id,enabled,assessment,month)},headers);return true;
+   }
    if(req.method==='GET'&&req.url?.startsWith('/api/v1/coach?')){
     const u=new URL(req.url,'https://localhost');
     const w=await owned(uid,u.searchParams.get('workspace'));
@@ -711,7 +732,9 @@ function makeFinanceApi({db,botToken,ensure,standardNew=process.env.ME_NOTES_STA
    if(req.method==='POST'&&req.url==='/api/v1/op'){
     const data=await readJson(req);
     const result=await execute(uid,data);
-    json(res,200,{ok:true,...result},headers);return true;
+    json(res,200,{ok:true,...result},headers);
+    if(sendShip&&['savings_confirm','savings_goal','strategy_save','opening_confirm','debt_payment','debt_quick','add','add_many','edit','delete'].includes(data.action))Ship.observe(db,{ledger,calendar},uid,data.workspace_id,sendShip).catch(()=>console.error('Ship observation failed'));
+    return true;
    }
    json(res,404,{ok:false,error:'API topilmadi'},headers);return true;
   }catch(e){respondError(res,e,headers);return true;}
