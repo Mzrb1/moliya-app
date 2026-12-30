@@ -17,7 +17,10 @@ function makeSigned(uid=12345,authDate=Math.floor(Date.now()/1000),withSignature
  return fields.toString();
 }
 async function freshDb(options={}){
- const db=createClient({url:':memory:'});
+ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+ const dir=options.file?fs.mkdtempSync(path.join(os.tmpdir(),'me-notes-finance-')):null;
+ const db=createClient({url:dir?'file:'+path.join(dir,'test.db'):':memory:'});
+ if(dir){const close=db.close.bind(db);db.close=()=>{close();fs.rmSync(dir,{recursive:true,force:true});};}
  await db.batch([
   'CREATE TABLE mn_users(uid TEXT PRIMARY KEY, active TEXT)',
   'CREATE TABLE mn_workspaces(id TEXT PRIMARY KEY, uid TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, created TEXT NOT NULL)',
@@ -691,5 +694,150 @@ test('Bulk bank import is atomic, future-dated, cash-neutral, owned and replay-s
   assert.equal(before.debts.length,0);assert.equal(before.upcoming_debts.length,2);assert.equal(before.upcoming_debts.reduce((s,d)=>s+d.principal,0),170000);assert.equal(before.upcoming_debts.reduce((s,d)=>s+d.monthly_due,0),65000);assert.equal(after.debts.length,2);assert.equal(after.upcoming_debts.length,0);assert.equal(before.debt_cash.received,0);assert.equal(before.totals.closing_balance,0);assert.equal((await api.ledger('222','personal-222',current)).upcoming_debts.length,0);
   assert.equal(after.debt_cash.received,0);assert.equal(after.totals.income,0);assert.equal(after.totals.closing_balance,0);
   assert.equal(after.debts.reduce((s,d)=>s+d.monthly_due,0),65000);
+ }finally{db.close();}
+});
+
+test('confirmed daily gap becomes one real expense; weekly split keeps exact closing balance, owner and date',async()=>{
+ const {db,api}=await freshDb({file:true});
+ const Daily=require('../daily-balance.cjs'),F=require('../../me-notes-sahifalab/finance-core.js');
+ const day=F.today(),month=day.slice(0,7),uid='111',workspace_id='personal-111';
+ try{
+  await db.execute('CREATE TABLE mn_processed_lists(update_id INTEGER PRIMARY KEY,uid TEXT,workspace_id TEXT,created TEXT)');
+  await api.execute(uid,{workspace_id,op_id:'daily-income-1',action:'add',entry:{kind:'income',amount:1000000,date:day,note:'Maosh'}});
+  await api.execute(uid,{workspace_id,op_id:'daily-expense-1',action:'add',entry:{kind:'expense',amount:200000,date:day,note:'taksi'}});
+  const check=await Daily.save(db,uid,workspace_id,'750000',1101);
+  assert.equal(check.expected,800000);assert.equal(check.difference,-50000);
+  assert.equal((await api.ledger(uid,workspace_id,month)).totals.closing_balance,800000);
+  assert.match(Daily.receipt(check),/\/farq 1101 50000 TASDIQ/);
+  assert.equal(Daily.confirmButton(check).reply_markup.inline_keyboard[0][0].callback_data,'mn:gap:1101:50000');
+  assert.equal(await Daily.save(db,uid,workspace_id,'1',1101),null);
+  await assert.rejects(()=>Daily.confirmExpense(db,'222',workspace_id,{observationId:1101,missing:50000,updateId:1102}));
+  await assert.rejects(()=>Daily.confirmExpense(db,uid,workspace_id,{observationId:1101,missing:49999,updateId:1102}));
+  const applied=await Daily.confirmExpense(db,uid,workspace_id,{observationId:1101,missing:50000,updateId:1102});
+  assert.equal(applied.amount,50000);
+  assert.equal((await Daily.confirmExpense(db,uid,workspace_id,{observationId:1101,missing:50000,updateId:1102})).already,true);
+  await assert.rejects(()=>Daily.confirmExpense(db,uid,workspace_id,{observationId:1101,missing:50000,updateId:1103}));
+  const before=await api.ledger(uid,workspace_id,month);
+  assert.deepEqual(before.totals,{income:1000000,expense:250000,net:750000,opening_balance:0,closing_balance:750000});
+  assert.equal(before.transactions.find(t=>t.id===applied.id).category,Daily.CATEGORY);
+  assert.deepEqual(await Daily.corrections(db,uid,workspace_id),[{day,amount:50000}]);
+  const backup=require('../automatic-backup.cjs'),restore=require('../backup-recovery.cjs');
+  const key=Buffer.alloc(32,42),snap=await backup.create(db,uid,{key,force:true});
+  const payload=await backup.exportBackup(db,uid,snap.day,{key});
+  assert.equal(payload.tables.mn_daily_balance_checks[0].adjustment_id,applied.id);
+  assert.equal(payload.tables.mn_daily_balance_checks[0].adjustment_amount,50000);
+  await db.execute({sql:'DELETE FROM mn_daily_balance_checks WHERE uid=? AND workspace_id=?',args:[uid,workspace_id]});
+  await db.execute({sql:'DELETE FROM mn_transactions WHERE id=?',args:[applied.id]});
+  await restore.restoreMissing(db,uid,snap.day,{confirm:'TIKLA'},{key});
+  assert.deepEqual(await Daily.corrections(db,uid,workspace_id),[{day,amount:50000}]);
+  assert.equal((await api.ledger(uid,workspace_id,month)).totals.closing_balance,750000);
+  assert.deepEqual(await Daily.corrections(db,'222',workspace_id),[]);
+  const parts=Daily.parseParts("Transport: 30000 | Boshqa: 20000",before.category_options.expense);
+  assert.equal(parts.length,2);
+  await assert.rejects(()=>Daily.reclassify(db,uid,workspace_id,{day,parts:[{category:'Transport',amount:1000}],updateId:1104}));
+  const changed=await Daily.reclassify(db,uid,workspace_id,{day,parts,updateId:1104});
+  assert.deepEqual(changed,{count:2,amount:50000});
+  const after=await api.ledger(uid,workspace_id,month);
+  assert.deepEqual(after.totals,before.totals);
+  assert.equal(after.transactions.length,before.transactions.length+1);
+  assert.equal(after.transactions.find(t=>t.id===applied.id).date,day);
+  assert.equal(after.transactions.find(t=>t.id===applied.id).amount,30000);
+  assert.equal(after.transactions.find(t=>t.id===applied.id).category,'Transport');
+  assert.equal(after.transactions.some(t=>t.category===Daily.CATEGORY),false);
+  assert.deepEqual(await Daily.corrections(db,uid,workspace_id),[]);
+  assert.deepEqual(await Daily.reclassify(db,uid,workspace_id,{day,parts,updateId:1104}),{already:true});
+  await assert.rejects(()=>Daily.reclassify(db,uid,workspace_id,{day,parts,updateId:1105}));
+  const current=(await Daily.history(db,uid,workspace_id))[0];
+  assert.equal(current.expected,after.totals.closing_balance);assert.equal(current.difference,0);
+  assert.equal(F.cashBalance(after.totals.opening_balance,after.totals.income,after.totals.expense,after.debt_cash.received,after.debt_cash.paid),750000);
+ }finally{db.close();}
+});
+test('positive gap remains observation and stale missing-expense confirmation fails after real cash entry',async()=>{
+ const {db,api}=await freshDb({file:true});
+ const Daily=require('../daily-balance.cjs'),F=require('../../me-notes-sahifalab/finance-core.js');
+ const day=F.today(),month=day.slice(0,7),uid='111',workspace_id='personal-111';
+ try{
+  await db.execute('CREATE TABLE mn_processed_lists(update_id INTEGER PRIMARY KEY,uid TEXT,workspace_id TEXT,created TEXT)');
+  await api.execute(uid,{workspace_id,op_id:'stale-income-1',action:'add',entry:{kind:'income',amount:1000000,date:day,note:'Maosh'}});
+  const positive=await Daily.save(db,uid,workspace_id,'1100000',2101);
+  assert.equal(positive.difference,100000);assert.doesNotMatch(Daily.receipt(positive),/\/farq/);
+  await assert.rejects(()=>Daily.confirmExpense(db,uid,workspace_id,{observationId:2101,missing:100000,updateId:2102}));
+  await Daily.save(db,uid,workspace_id,'950000',2103);
+  await api.execute(uid,{workspace_id,op_id:'stale-expense-1',action:'add',entry:{kind:'expense',amount:50000,date:day,note:'taksi'}});
+  await assert.rejects(()=>Daily.confirmExpense(db,uid,workspace_id,{observationId:2103,missing:50000,updateId:2104}),/Hisob o‘zgargan/);
+  assert.equal((await api.ledger(uid,workspace_id,month)).totals.closing_balance,950000);
+  assert.equal(await Daily.save(db,'222','personal-222','1',2103),null);
+ }finally{db.close();}
+});
+test('bank early settlement separates cash paid and cancelled contractual installments; quote and replay protected',async()=>{
+ const {db,api}=await freshDb({file:true,bankSettlementEnabled:true});
+ const F=require('../../me-notes-sahifalab/finance-core.js'),Daily=require('../daily-balance.cjs'),Debt=require('../debts.cjs');
+ const day=F.today(),month=day.slice(0,7),uid='111',workspace_id='personal-111';
+ try{
+  await db.execute('CREATE TABLE mn_processed_lists(update_id INTEGER PRIMARY KEY,uid TEXT,workspace_id TEXT,created TEXT)');
+  await api.execute(uid,{workspace_id,op_id:'settle-income-1',action:'add',entry:{kind:'income',amount:5000000,date:day,note:'Maosh'}});
+  const loan=await api.execute(uid,{workspace_id,month,op_id:'settle-debt-1',action:'debt_create',name:'Bank A',amount:4000000,months:8,monthly_due:500000,due_day:10,debt_kind:'bank'});
+  const request={workspace_id,month,op_id:'settle-early-1',action:'debt_settle',debt_id:loan.debt_id,cash:3200000,expected_remaining:4000000,confirm:true};
+  assert.equal((await api.ledger(uid,workspace_id,month)).totals.closing_balance,5000000);
+  await assert.rejects(()=>api.execute('222',request));
+  await assert.rejects(()=>api.execute(uid,{...request,confirm:false}));
+  await assert.rejects(()=>api.execute(uid,{...request,expected_remaining:4100000}));
+  // SQL trigger prevents stale quote even if validation occurred before another payment.
+  const stale=Debt.settlement(uid,workspace_id,request,month);
+  await api.execute(uid,{workspace_id,month,op_id:'settle-partial-1',action:'debt_payment',debt_id:loan.debt_id,amount:500000});
+  await assert.rejects(()=>db.execute(stale));
+  await assert.rejects(()=>api.execute(uid,request),/o‘zgargan/);
+  const valid={...request,cash:2800000,expected_remaining:3500000};
+  assert.deepEqual(await api.execute(uid,valid),{paid:2800000,waived:700000,remaining:0});
+  assert.deepEqual(await api.execute(uid,valid),{already:true});
+  await assert.rejects(()=>api.execute(uid,{...valid,op_id:'settle-early-2'}));
+  const ledger=await api.ledger(uid,workspace_id,month),debt=ledger.debts[0];
+  assert.equal(ledger.totals.income,5000000);assert.equal(ledger.totals.expense,0);
+  assert.equal(ledger.debt_cash.paid,3300000);assert.equal(ledger.totals.closing_balance,1700000);
+  assert.equal(debt.waived_month,700000);assert.equal(F.debtRemaining(debt),0);
+  const readLedger=async(version='')=>{
+   const req={method:'GET',url:'/api/v1/ledger?workspace='+workspace_id+'&month='+month+version,headers:{'x-telegram-init-data':makeSigned(111)}};
+   const res={code:0,data:'',writeHead(n){this.code=n;},end(x){this.data=x;}};
+   await api.handle(req,res);return {code:res.code,json:JSON.parse(res.data)};
+  };
+  assert.equal((await readLedger()).code,409);
+  const modern=await readLedger('&ledger_version=2');
+  assert.equal(modern.code,200);assert.equal(modern.json.debts[0].waived_month,700000);
+  assert.equal(F.debtMonth(ledger.debts,month).outstanding,0);
+  const nextDate=new Date(month+'-01T12:00:00Z');nextDate.setUTCMonth(nextDate.getUTCMonth()+1);
+  const nextMonth=nextDate.toISOString().slice(0,7),next=await api.ledger(uid,workspace_id,nextMonth);
+  assert.equal(F.debtMonth(next.debts,nextMonth).active.length,0);
+  assert.equal(next.totals.opening_balance,1700000);
+  const check=await Daily.save(db,uid,workspace_id,'1700000',3101);
+  assert.equal(check.difference,0);assert.equal(check.expected,ledger.totals.closing_balance);
+  // Existing installment cannot be edited or erased until the settlement is undone.
+  const payment=debt.payments.find(p=>!p.settled);
+  await assert.rejects(()=>api.execute(uid,{workspace_id,month,op_id:'settle-edit-1',action:'debt_correct',target_type:'payment',target_id:payment.id,mode:'delete'}));
+  const closed=debt.payments.find(p=>p.settled);
+  const backup=require('../automatic-backup.cjs'),restore=require('../backup-recovery.cjs');
+  const key=Buffer.alloc(32,42),snap=await backup.create(db,uid,{key,force:true});
+  const payload=await backup.exportBackup(db,uid,snap.day,{key});
+  const stored=payload.tables.mn_debt_payments.find(p=>p.settled===1);
+  assert.equal(stored.waived,700000);assert.equal(stored.amount,2800000);
+  await db.execute({sql:'DELETE FROM mn_debt_payments WHERE id=?',args:[closed.id]});
+  await restore.restoreMissing(db,uid,snap.day,{confirm:'TIKLA'},{key});
+  assert.equal(F.debtRemaining((await api.ledger(uid,workspace_id,month)).debts[0]),0);
+  assert.equal((await api.ledger(uid,workspace_id,month)).totals.closing_balance,1700000);
+  await api.execute(uid,{workspace_id,month,op_id:'settle-undo-1',action:'debt_correct',target_type:'payment',target_id:closed.id,mode:'delete'});
+  const reopened=await api.ledger(uid,workspace_id,month);
+  assert.equal(F.debtRemaining(reopened.debts[0]),3500000);
+  assert.equal(reopened.totals.closing_balance,4500000);
+ }finally{db.close();}
+});
+
+test('bank settlement disabled by default gate leaves cash and existing debt untouched',async()=>{
+ const {db,api}=await freshDb({bankSettlementEnabled:false});
+ const F=require('../../me-notes-sahifalab/finance-core.js'),month=F.today().slice(0,7),uid='111',workspace_id='personal-111';
+ try{
+  const loan=await api.execute(uid,{workspace_id,month,op_id:'gate-loan-1',action:'debt_create',name:'Bank',amount:4000000,months:8,monthly_due:500000,due_day:10,debt_kind:'bank'});
+  await assert.rejects(()=>api.execute(uid,{workspace_id,month,op_id:'gate-settle-1',action:'debt_settle',debt_id:loan.debt_id,cash:3200000,expected_remaining:4000000,confirm:true}),/sinov rejimida/);
+  const l=await api.ledger(uid,workspace_id,month);
+  assert.equal(l.bank_settlement_enabled,false);assert.equal(F.debtRemaining(l.debts[0]),4000000);
+  assert.equal(l.debt_cash.paid,0);assert.equal(l.totals.closing_balance,0);
  }finally{db.close();}
 });

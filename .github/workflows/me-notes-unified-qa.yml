@@ -51,6 +51,8 @@ jobs:
         run: node --test me-notes-bot/tests/community.test.cjs
       - name: Early access, daily backups, full deletion and cross-user tests
         run: node --test me-notes-bot/tests/lifecycle.test.cjs
+      - name: Two-owner HTTP isolation and independent encrypted recovery
+        run: node --test me-notes-bot/tests/isolation-recovery.test.cjs
       - name: Private admin security, user names, lifetime grants and erasure tests
         run: node --test me-notes-bot/tests/admin-access.test.cjs
       - name: Standard 1.0 and financial protection regression

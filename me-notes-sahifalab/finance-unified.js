@@ -27,7 +27,7 @@ function healthContext(){
  const rows=data.items.filter(t=>t.date<=today),history=trendOwner===data.w.id?state.months:[];
  const income=rows.filter(t=>t.kind==='income').reduce((n,t)=>n+t.amount,0),expense=rows.filter(t=>t.kind==='expense').reduce((n,t)=>n+t.amount,0);
  const debt=F.debtMonth(data.debts,month),opening=snap.opening_balance;
- const cash=typeof opening==='number'&&snap.opening_confirmation?.confirmed!==null&&snap.opening_confirmation?.confirmed!==undefined?opening+income-expense+data.debtCash.received-data.debtCash.paid:null;
+ const cash=typeof opening==='number'&&snap.opening_confirmation?.confirmed!==null&&snap.opening_confirmation?.confirmed!==undefined?F.cashBalance(opening,income,expense,data.debtCash.received,data.debtCash.paid):null;
  const investments=data.investments.reduce((a,r)=>({p:a.p+r.principal,v:a.v+r.value}),{p:0,v:0});
  const d=new Date(today+'T12:00:00Z'),last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
  const strategy=now&&data.strategy?.month===month?{...data.strategy,confirmed:true}:{};
@@ -134,7 +134,7 @@ function compute(){
  const allocationRules=snapshot.allocation_rules||null;
  const shadow={strategy:snapshot.strategy||null,debts:snapshot.debts||[],kind:w.kind,allocation_rules:allocationRules,allocation_enabled:allocationEnabled,categories:prefs.categories,keywords:prefs.keywords,transactions:items,budgets:{[state.month]:budgets}};
  const summary=F.summary(shadow,state.month),debtCash=F.debtCash(shadow.debts,state.month);
- return {debtCash,debts:snapshot.debts||[],upcomingDebts:snapshot.upcoming_debts||[],items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),walletHistory:snapshot.wallet_history||[],wallets:F.walletMonth(shadow,state.month,Number(snapshot.savings_confirmed||0)),strategy:snapshot.strategy||null,savingsGoals:snapshot.savings_goals||[],investments:snapshot.investments||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
+ return {debtCash,bankSettlementEnabled:snapshot.bank_settlement_enabled===true,debts:snapshot.debts||[],upcomingDebts:snapshot.upcoming_debts||[],items,summary,allocationEnabled,allocationRules,savingsConfirmed:Number(snapshot.savings_confirmed||0),walletHistory:snapshot.wallet_history||[],wallets:F.walletMonth(shadow,state.month,Number(snapshot.savings_confirmed||0)),strategy:snapshot.strategy||null,savingsGoals:snapshot.savings_goals||[],investments:snapshot.investments||[],plan:F.salaryAllocation(shadow,state.month),w,prefs,closedAt:snapshot.closed_at||null,resetBackup:snapshot.reset_backup||null};
 }
 function noteStatus(text){
  $('sync-status').textContent=text||((state.connecting?'⏳ Serverga ulanmoqda…':state.online?'🟢 Telegram bilan ulangan':'🟠 Offline / ulanmagan')+
@@ -246,11 +246,11 @@ async function fetchLedger(){
  const wid=state.active,month=state.month;
  const workspace=state.workspaces.find(w=>w.id===wid);
  if(!workspace)return;
- const data=await request('/ledger?workspace='+encodeURIComponent(wid)+'&month='+encodeURIComponent(month));
+ const data=await request('/ledger?workspace='+encodeURIComponent(wid)+'&month='+encodeURIComponent(month)+'&ledger_version=2');
  // Pin an asynchronous response to the requested account and month, not the
  // account/month currently selected when it eventually arrives.
  if(data.workspace?.id!==wid||data.month!==month)throw Error('Serverdan boshqa oy yoki hisob kelgan');
- state.base[wid+'|'+month]={transactions:data.transactions,debts:data.debts||[],upcoming_debts:data.upcoming_debts||[],budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,wallet_history:data.wallet_history||[],strategy:data.strategy||null,savings_goals:data.savings_goals||[],investments:data.investments||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,opening_confirmation:data.opening_confirmation||null,
+ state.base[wid+'|'+month]={transactions:data.transactions,bank_settlement_enabled:data.bank_settlement_enabled===true,debts:data.debts||[],upcoming_debts:data.upcoming_debts||[],budgets:data.budgets,allocation_enabled:data.allocation_enabled,allocation_rules:data.allocation_rules||null,savings_confirmed:data.savings_confirmed||0,wallet_history:data.wallet_history||[],strategy:data.strategy||null,savings_goals:data.savings_goals||[],investments:data.investments||[],closed_at:data.closed_at||null,reset_backup:data.reset_backup||null,opening_balance:data.totals?.opening_balance??null,opening_confirmation:data.opening_confirmation||null,
   category_options:data.category_options||F.baseCategories(workspace),
   keywords:data.keywords||{income:{},expense:{}}};
  save();
@@ -457,11 +457,11 @@ function displayRows(target,items,limit=100,closedAt=false){
  }
  if(items.length>limit)dest.append(el('p','tiny','Faqat so‘nggi '+limit+' ta yozuv ko‘rsatildi.'));
 }
-function debtCorrectionRow(data,type,id,name,amount,detail){
+function debtCorrectionRow(data,type,id,name,amount,detail,settled=false){
  const row=el('div','line');row.append(line(name,money(amount),detail));
  const buttons=el('div','row');const edit=el('button','btn alt','Tahrirlash'),del=el('button','btn alt','Bekor qilish');
  const writable=state.online&&!data.closedAt&&state.month===F.today().slice(0,7);
- edit.type=del.type='button';edit.disabled=del.disabled=!writable;
+ edit.type=del.type='button';edit.disabled=!writable||settled;del.disabled=!writable;
  const run=async(mode)=>{
   const wid=data.w.id,month=state.month;
   let extra={month,target_id:id,target_type:type,mode};
@@ -473,7 +473,7 @@ function debtCorrectionRow(data,type,id,name,amount,detail){
   if(!confirm(mode==='delete'?'Faqat shu qarz amalini bekor qilasizmi? Balans va qarz qoldig‘i qayta hisoblanadi.':'Qarz amali va balansni yangilaysizmi?'))return;
   edit.disabled=del.disabled=true;
   try{await directAccountOp('debt_correct',wid,extra);alertMessage(mode==='delete'?'Qarz amali bekor qilindi.':'Qarz amali yangilandi.',true);}
-  catch(e){alertMessage(e.message);edit.disabled=del.disabled=!writable;}
+  catch(e){alertMessage(e.message);edit.disabled=!writable||settled;del.disabled=!writable;}
  };
  edit.onclick=()=>run('edit');del.onclick=()=>run('delete');buttons.append(edit,del);row.append(buttons);return row;
 }
@@ -489,7 +489,7 @@ function appendDebtHistory(data, isOpen=false){
  const active=[],paid=[];
  let total=0;
  for(const g of groups.values()){
-  const remaining=g.rows.reduce((s,x)=>s+Math.max(0,Number(x.principal)-Number(x.paid_before||0)-Number(x.paid_month||0)),0);
+  const remaining=g.rows.reduce((s,x)=>s+F.debtRemaining(x),0);
   const rows=g.rows.filter(x=>x.start_month===month||x.paid_month>0);
   if(!remaining&&!rows.length)continue;
   const row=el('div','debt-person line'),header=el('div','debt-person-head');
@@ -515,7 +515,7 @@ function appendDebtHistory(data, isOpen=false){
     if(kind!=='bank'){editor.append(debtCorrectionRow(data,'loan',x.id,x.name,Number(x.principal),label));count++;}
    }
    const payments=x.payments||[];
-   for(const p of payments){historyItem('Qarz qaytarildi',Number(p.amount),'−');editor.append(debtCorrectionRow(data,'payment',p.id,x.name,Number(p.amount),'Qarz qaytarildi'));count++;}
+   for(const p of payments){const title=p.settled?'Bank tasdiqlagan yopish to‘lovi':'Qarz qaytarildi';historyItem(title,Number(p.amount),'−');if(p.settled&&p.waived>0)historyItem('Jadvaldan bekor bo‘lgan majburiyat (pul harakati emas)',Number(p.waived),'');editor.append(debtCorrectionRow(data,'payment',p.id,x.name,Number(p.amount),title,!!p.settled));count++;}
    if(!payments.length&&Number(x.paid_month||0)>0)historyItem('Qarz qaytarildi',Number(x.paid_month),'−');
   }
   if(!shown)history.append(el('p','tiny','Bu oy qarz amali yo‘q.'));
@@ -564,7 +564,7 @@ function closeDebtPanel(wid){
 function renderDebtPanel(data,isOpen=false){
  const d=F.debtMonth(data.debts,state.month),panel=el('details','card');
  const upcoming=data.upcomingDebts||[],futureTotal=upcoming.reduce((s,x)=>s+x.principal,0);
- const active=d.active.filter(x=>x.remaining>0),paid=(data.debts||[]).filter(x=>x.start_month<=state.month&&Number(x.paid_before||0)+Number(x.paid_month||0)>=Number(x.principal));
+ const active=d.active.filter(x=>x.remaining>0),paid=(data.debts||[]).filter(x=>x.start_month<=state.month&&F.debtRemaining(x)===0);
  panel.dataset.debtPanelKey=key();panel.open=isOpen;
  panel.append(el('summary','strong',active.length||paid.length||upcoming.length?'💳 Qarzdorlik · '+money(active.reduce((s,x)=>s+x.remaining,0)+futureTotal)+' qoldi':'＋ Qarz oldim'));
  panel.append(el('p','tiny','Qarz daromad emas. Mavjud qarz balansga qo‘shilmaydi. Bank krediti uchun qolgan jami to‘lovni bank jadvalidan kiriting.'));
@@ -592,6 +592,20 @@ function renderDebtPanel(data,isOpen=false){
  for(const x of active){
   panel.append(line(x.name,money(x.remaining),'Reja: '+money(x.due)+' · to‘landi: '+money(x.paid)+' · qolgan oylik: '+money(x.outstanding)+(x.due_day?' · '+x.due_day+'-kun':'')+' · '+x.months+' oy'));
   if(x.remaining>0){const pay=el('button','btn alt','To‘lovni qayd etish');pay.type='button';pay.disabled=!writable;pay.onclick=async()=>{const raw=prompt('Haqiqiy to‘lov (so‘m)');if(raw===null)return;const n=Number(raw);if(!Number.isSafeInteger(n)||n<1||n>x.remaining){alertMessage('To‘lov summasi noto‘g‘ri');return;}if(!confirm('To‘lovni qayd etasizmi?'))return;pay.disabled=true;try{await directAccountOp('debt_payment',data.w.id,{month:state.month,debt_id:x.id,amount:n});closeDebtPanel(data.w.id);alertMessage('Qarz to‘lovi qayd etildi.',true);}catch(e){alertMessage(e.message);pay.disabled=false;}};panel.append(pay);}
+  if(data.bankSettlementEnabled&&x.debt_kind==='bank'&&x.remaining>0){
+   const settle=el('button','btn alt','🏦 Muddatidan oldin yopish');settle.type='button';settle.disabled=!writable;
+   const month=state.month,wid=data.w.id;
+   settle.onclick=async()=>{
+    const raw=prompt('Bank ilovasida tasdiqlangan to‘liq yopish summasi (so‘m). Bu faqat qayd; bot bankka pul o‘tkazmaydi.');
+    if(raw===null)return;const cash=Number(raw);
+    if(!Number.isSafeInteger(cash)||cash<1||cash>x.remaining){alertMessage('Yopish summasini va bank jadvalidagi qoldiqni tekshiring.');return;}
+    if(!confirm('Jadvaldagi qolgan majburiyat: '+money(x.remaining)+'\nHaqiqiy to‘langan: '+money(cash)+'\nJadvaldan bekor bo‘ladigan majburiyat: '+money(x.remaining-cash)+' (pul kirimi emas).\nBank kreditni to‘liq yopganini TASDIQLAYSIZMI?'))return;
+    if(state.active!==wid||state.month!==month){alertMessage('Hisob yoki oy o‘zgargan. Qayta oching.');return;}
+    settle.disabled=true;
+    try{await directAccountOp('debt_settle',wid,{month,debt_id:x.id,cash,expected_remaining:x.remaining,confirm:true});closeDebtPanel(wid);alertMessage('✅ Bank yopish amali qayd etildi. Faqat haqiqiy to‘lov pul qoldig‘idan ayirildi.',true);}
+    catch(e){alertMessage(e.message);settle.disabled=false;}
+   };panel.append(settle);
+  }
  }
  panel.append(line('Bu oy qolgan to‘lov',money(d.outstanding)));const gap=Math.max(0,d.outstanding-Math.max(0,(data.plan?.qarz||0)-d.paid));if(gap)panel.append(el('p','notice','⚠️ Oylik rejasidan qoplanmagan: '+money(gap)));
  if(upcoming.length){
@@ -605,7 +619,7 @@ function renderDebtPanel(data,isOpen=false){
  }
  if(paid.length){
   const history=el('details','line');history.append(el('summary','strong','🕘 Tarix · To‘langan qarzlar ('+paid.length+')'));
-  for(const x of paid)history.append(line(x.name,'✓ Yopilgan','Jami to‘landi: '+money(Number(x.paid_before||0)+Number(x.paid_month||0))+' · Bu oy: '+money(Number(x.paid_month||0))));
+  for(const x of paid)history.append(line(x.name,'✓ Yopilgan','Jami to‘landi: '+money(Number(x.paid_before||0)+Number(x.paid_month||0))+' · Bu oy: '+money(Number(x.paid_month||0))+((x.waived_before||x.waived_month)?' · Jadvaldan bekor: '+money(Number(x.waived_before||0)+Number(x.waived_month||0)):'')));
   panel.append(history);
  }
  return panel;
@@ -1157,7 +1171,7 @@ function refreshTrend(force=false){const host=$('qa-trend-bars');if(!host||state
 }
 async function loadBalanceTrend(){const host=$('qa-balance-chart'),btn=$('qa-balance-run'),wid=state.active,months=trendMonths();if(!host||!wid||balanceLoading)return;if(!state.online){host.textContent='Internetga ulang, so‘ng qayta urinib ko‘ring.';return;}
  const ticket=++balanceTicket;balanceLoading=true;btn.disabled=true;host.replaceChildren(el('p','tiny','Qoldiq ma’lumotlari yuklanmoqda…'));
- try{const rows=[];for(let i=0;i<months.length;i+=2){const batch=months.slice(i,i+2);const result=await Promise.allSettled(batch.map(month=>request('/ledger?workspace='+encodeURIComponent(wid)+'&month='+encodeURIComponent(month))));if(ticket!==balanceTicket||wid!==state.active||JSON.stringify(months)!==JSON.stringify(trendMonths()))return;for(let j=0;j<batch.length;j++){const v=result[j],m=batch[j],l=v.status==='fulfilled'?v.value:null;const n=l?.workspace?.id===wid&&l?.month===m&&typeof l?.totals?.closing_balance==='number'&&Number.isFinite(l.totals.closing_balance)?l.totals.closing_balance:null;rows.push({month:m,closing:n});}}
+ try{const rows=[];for(let i=0;i<months.length;i+=2){const batch=months.slice(i,i+2);const result=await Promise.allSettled(batch.map(month=>request('/ledger?workspace='+encodeURIComponent(wid)+'&month='+encodeURIComponent(month)+'&ledger_version=2')));if(ticket!==balanceTicket||wid!==state.active||JSON.stringify(months)!==JSON.stringify(trendMonths()))return;for(let j=0;j<batch.length;j++){const v=result[j],m=batch[j],l=v.status==='fulfilled'?v.value:null;const n=l?.workspace?.id===wid&&l?.month===m&&typeof l?.totals?.closing_balance==='number'&&Number.isFinite(l.totals.closing_balance)?l.totals.closing_balance:null;rows.push({month:m,closing:n});}}
  balanceRows=rows;drawBalance(rows);
  }catch(e){if(ticket===balanceTicket)host.textContent='Qoldiq grafigi olinmadi: '+e.message;}
  finally{if(ticket===balanceTicket){balanceLoading=false;btn.disabled=false;}}
@@ -1218,11 +1232,11 @@ function renderReport(data){
  const coachHost=$('coach-result'),coachKey=key();if(coachHost&&coachHost.dataset.coachKey!==coachKey){coachRequest++;coachHost.dataset.coachKey=coachKey;coachHost.replaceChildren();if($('coach-panel')?.open)openCoach();}
  renderComparison(data);
  const opening=cached()?.opening_balance;
- const known=typeof opening==='number'&&Number.isFinite(opening);
- const cashDelta=data.debtCash.received-data.debtCash.paid;
+ const closing=F.cashBalance(opening,data.summary.income,data.summary.expense,data.debtCash.received,data.debtCash.paid);
+ const known=closing!==null;
  const pending=state.queue.some(op=>op.workspace_id===state.active);
  $('report-opening').textContent=known?money(opening):'—';
- $('report-closing').textContent=known?money(opening+data.summary.net+cashDelta):'—';
+ $('report-closing').textContent=known?money(closing):'—';
  $('report-balance-note').textContent=(!state.online||pending?'Sinxronlashdan keyin qoldiq aniqlashtiriladi. ':'')+'Yozilgan kirim-chiqim va tasdiqlangan boshlang‘ich qoldiq bo‘yicha hisob, bank balansi emas. O‘tgan oy qoldig‘i yangi daromadga qo‘shilmaydi.';
  $('report-period').textContent=state.month+(data.closedAt?' · Yopilgan arxiv':state.month<F.today().slice(0,7)?' · O‘tgan oy arxivi':'');
  $('report-income').textContent=cached()?money(data.summary.income):'—';
@@ -1235,7 +1249,7 @@ function renderReport(data){
  }
  const entries=[...sums].sort((a,b)=>b[1]-a[1]);
  if(!cached()){host.append(el('p','tiny','Hisobot ma’lumotlari yuklanmagan.'));}
- else renderExpenseDonut(host,entries,known?opening+data.summary.net+cashDelta:null);
+ else renderExpenseDonut(host,entries,closing);
  if(cached()&&entries.length>8){
   const more=el('details','report-more');more.append(el('summary','','Barcha kategoriyalar'));
   for(const [category,value] of entries)more.append(compactReportRow(category,money(value)+' · '+(value/data.summary.expense*100).toFixed(1)+'%'));
@@ -1444,7 +1458,7 @@ function balanceSources(snapshot,data){
  if(!snapshot||!Number.isSafeInteger(snapshot.opening_balance))return null;
  const opening=snapshot.opening_balance,income=data.summary.income,expense=data.summary.expense,received=data.debtCash.received,paid=data.debtCash.paid;
  if(![income,expense,received,paid].every(v=>Number.isSafeInteger(v)&&v>=0))return null;
- const available=opening+income+received,closing=available-expense-paid;
+ const available=opening+income+received,closing=F.cashBalance(opening,income,expense,received,paid);
  if(!Number.isSafeInteger(available)||!Number.isSafeInteger(closing))return null;
  return {opening,income,expense,received,paid,available,closing,share:opening>=0&&available>0?received/available*100:null};
 }
@@ -1503,7 +1517,7 @@ function render(){
  // Never show a misleading zero balance before this account/month has loaded from Turso.
  const knownLedger=Boolean(cached());
  const openingCash=cached()?.opening_balance;
- $('net').textContent=knownLedger&&typeof openingCash==='number'?money(openingCash+data.summary.net+data.debtCash.received-data.debtCash.paid):'—';
+ $('net').textContent=knownLedger&&F.cashBalance(openingCash,data.summary.income,data.summary.expense,data.debtCash.received,data.debtCash.paid)!==null?money(F.cashBalance(openingCash,data.summary.income,data.summary.expense,data.debtCash.received,data.debtCash.paid)):'—';
  $('income').textContent=knownLedger?money(data.summary.income):'—';
  $('expense').textContent=knownLedger?money(data.summary.expense):'—';
  renderBalanceDetails(data,cached());
