@@ -9,8 +9,8 @@ test('ship is in existing home, after rapid entry, with all 4 original navigatio
  assert.ok(nav);assert.equal((nav.match(/data-view=/g)||[]).length,4);for(const v of ['home','records','budget','report'])assert.ok(nav.includes('data-view="'+v+'"'));
 });
 test('assets load with versioned app and cached shell, no offline API cache and no token in browser',()=>{
- for(const f of ['finance-ship.css?v=20261229-ship-window','finance-ship.js?v=20261229-ship-window','finance-unified.js?v=20261229-ship-window']){assert.ok(html.includes(f));assert.ok(sw.includes(f));}
- assert.ok(sw.includes('v34-ship-window'));assert.ok(unified.includes('state.online&&!pending&&snapshot'));assert.ok(!code.includes('BOT_TOKEN'));assert.ok(!code.includes('localStorage'));assert.ok(code.includes('pointercancel'));assert.ok(code.includes('dataset.shipSample'));assert.ok(code.includes('ticket!==seq'));
+ for(const f of ['finance-ship.css?v=20261229-ship-window','finance-ship.js?v=20261229-ship-window','finance-unified.js?v=20261230-ledger','finance-core.js?v=20261230-ledger']){assert.ok(html.includes(f));assert.ok(sw.includes(f));}
+ assert.ok(sw.includes('v35-ledger'));assert.ok(unified.includes('state.online&&!pending&&snapshot'));assert.ok(!code.includes('BOT_TOKEN'));assert.ok(!code.includes('localStorage'));assert.ok(code.includes('pointercancel'));assert.ok(code.includes('dataset.shipSample'));assert.ok(code.includes('ticket!==seq'));
 });
 // Simulate DOM interfaces used by this isolated module. Inject delayed signed API results
 // to prove a reply for a prior account cannot overwrite the current card.

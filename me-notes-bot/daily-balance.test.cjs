@@ -12,7 +12,7 @@ function client(){
   if(stmt.columns().length)return {rows:stmt.all(...args)};
   return {rows:[],rowsAffected:Number(stmt.run(...args).changes)};
  };
- return {execute,batch:async list=>{db.exec('BEGIN');try{const rs=[];for(const q of list)rs.push(await execute(q));db.exec('COMMIT');return rs;}catch(e){db.exec('ROLLBACK');throw e;}},close:()=>db.close()};
+ return {execute,transaction:async()=>{db.exec('BEGIN IMMEDIATE');return {execute,commit:async()=>db.exec('COMMIT'),rollback:async()=>db.exec('ROLLBACK'),close:()=>{}};},batch:async list=>{db.exec('BEGIN');try{const rs=[];for(const q of list)rs.push(await execute(q));db.exec('COMMIT');return rs;}catch(e){db.exec('ROLLBACK');throw e;}},close:()=>db.close()};
 }
 const day=F.today(),month=day.slice(0,7),first=month+'-01';
 const d=new Date(first+'T12:00:00Z');d.setUTCDate(0);const prior=d.toISOString().slice(0,10),pm=prior.slice(0,7);
@@ -20,6 +20,7 @@ async function fixture(){
  const db=client();
  await db.batch([
  'CREATE TABLE mn_workspaces(id TEXT PRIMARY KEY,uid TEXT)',
+ 'CREATE TABLE mn_processed_lists(update_id INTEGER PRIMARY KEY,uid TEXT,workspace_id TEXT,created TEXT)',
  'CREATE TABLE mn_workspace_archive(workspace_id TEXT)',
  'CREATE TABLE mn_closed_months(uid TEXT,workspace_id TEXT,month TEXT)',
  'CREATE TABLE mn_transactions(uid TEXT,workspace_id TEXT,kind TEXT,amount INTEGER,day TEXT)',
@@ -35,7 +36,7 @@ async function fixture(){
 test('daily snapshot includes previous month carry and debt cash, bank legacy is not income',async()=>{
  const db=await fixture();try{
  const r=await Daily.save(db,'u','w','920 000',101);
- assert.deepEqual(r,{day,actual:920000,expected:1400000,difference:-480000});
+ assert.deepEqual(r,{day,actual:920000,expected:1400000,difference:-480000,update_id:101,adjusted:false});
  assert.equal((await db.execute('SELECT COUNT(*) AS n FROM mn_transactions')).rows[0].n,4);
  assert.equal((await Savings.openingInfo(db,'u','w',month,true)).net,1400000);
  }finally{db.close();}
@@ -73,7 +74,7 @@ test('confirmed opening replaces older cash, but remains separate from ordinary 
 test('weekly window across month boundary, no cumulative double counting',async()=>{
  const db=await fixture();try{
  const cutoff='2026-12-03';const ago=n=>{const x=new Date(cutoff+'T12:00:00Z');x.setUTCDate(x.getUTCDate()-n);return x.toISOString().slice(0,10);};
- for(const n of [0,1,6,7])await db.execute({sql:"INSERT INTO mn_daily_balance_checks VALUES('u','w',?,900,1000,?)",args:[ago(n),100+n]});
+ for(const n of [0,1,6,7])await db.execute({sql:"INSERT INTO mn_daily_balance_checks(uid,workspace_id,day,actual,expected,update_id) VALUES('u','w',?,900,1000,?)",args:[ago(n),100+n]});
  const rows=await Daily.history(db,'u','w',cutoff);assert.equal(rows.length,3);assert.equal(rows[0].difference,-100);assert.equal(rows[2].day,ago(6));assert.match(Daily.weekly(rows),/Farqlar qo‘shilmaydi/);
  }finally{db.close();}
 });
@@ -88,4 +89,16 @@ test('variable 12-month average times 80%, no mandatory savings for low income',
  const plan=income=>F.salaryAllocation({...base,transactions:[{kind:'income',amount:income,date:day,category:'Maosh',note:'oylik'}]},month);
  const high=plan(7000000);assert.equal(high.budgetSalary,4000000);assert.equal(high.reservePlan.planned,3000000);assert.equal(high.salary,7000000);
  const low=plan(3000000);assert.equal(low.reservePlan.planned,0);assert.equal(low.budgetSalary,3000000);
+});
+
+test('legacy daily observations survive additive migration and repeated initialization',async()=>{
+ const db=client();
+ try{
+  await db.execute('CREATE TABLE mn_daily_balance_checks(uid TEXT NOT NULL,workspace_id TEXT NOT NULL,day TEXT NOT NULL,actual INTEGER NOT NULL CHECK(actual>=0),expected INTEGER NOT NULL,update_id INTEGER NOT NULL,PRIMARY KEY(uid,workspace_id,day))');
+  await db.execute({sql:"INSERT INTO mn_daily_balance_checks VALUES('u','w',?,750000,800000,123)",args:[day]});
+  await Daily.init(db);await Daily.init(db);
+  const row=(await db.execute('SELECT * FROM mn_daily_balance_checks')).rows[0];
+  assert.equal(row.actual,750000);assert.equal(row.expected,800000);assert.equal(row.update_id,123);
+  assert.equal(row.adjustment_id,null);assert.equal(row.adjustment_amount,null);assert.equal(row.classified,0);
+ }finally{db.close();}
 });

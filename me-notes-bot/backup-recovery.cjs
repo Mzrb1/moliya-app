@@ -20,19 +20,19 @@ async function restoreMissing(db,uid,day,body,{key}={}){
   ['mn_strategy_plans',['uid','workspace_id','month','settings']],
   ['mn_savings_confirmations',['uid','workspace_id','month','amount','update_id']],
   ['mn_month_opening',['uid','workspace_id','month','suggested','confirmed','update_id']],
-  ['mn_daily_balance_checks',['uid','workspace_id','day','actual','expected','update_id']],
+  ['mn_daily_balance_checks',['uid','workspace_id','day','actual','expected','update_id','adjustment_id','adjustment_amount','classified']],
   ['mn_investments',['uid','workspace_id','name','principal','value','update_id']],
   ['mn_savings_goals',['uid','workspace_id','name','target','saved','update_id']],
   ['mn_debts',['id','uid','workspace_id','name','principal','months','start_month','debt_kind','monthly_due','due_day','term_months']],
-  ['mn_debt_payments',['id','uid','workspace_id','debt_id','amount','month']],
+  ['mn_debt_payments',['id','uid','workspace_id','debt_id','amount','month','waived','settled']],
   ['mn_transactions',['id','uid','workspace_id','update_id','kind','category','amount','note','day','created']]
  ];
  const statements=[];
  for(const [table,cols] of layouts){
   const rows=tables[table]||[];
   if(!Array.isArray(rows))throw Error('Zaxira jadvali noto‘g‘ri');
-  for(const original of rows){
-   const row=table==='mn_debts'?{debt_kind:'new',monthly_due:null,due_day:null,term_months:null,...original}:original;
+  for(const original of (table==='mn_debt_payments'?[...rows].sort((a,b)=>Number(a.settled||0)-Number(b.settled||0)):rows)){
+   const row=table==='mn_debts'?{debt_kind:'new',monthly_due:null,due_day:null,term_months:null,...original}:table==='mn_debt_payments'?{waived:0,settled:0,...original}:table==='mn_daily_balance_checks'?{adjustment_id:null,adjustment_amount:null,classified:0,...original}:original;
    if(!allowed.has(String(row.workspace_id)))throw Error('Boshqa hisobga tiklash mumkin emas');
    if('uid' in row&&String(row.uid)!==String(uid))throw Error('Zaxira egasi mos kelmadi');
    if(cols.some(col=>row[col]===undefined))throw Error('Zaxira maydonlari yetishmayapti');

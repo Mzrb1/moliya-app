@@ -80,7 +80,7 @@ function validateStrategy(raw){
  if(raw.budget80===true&&essential<=0)throw Error('Bir oy yashash uchun kerakli pulni kiriting');
  return {mode,months,total,stable,emergency,essential,emergencyMonths,deadlines,...(raw.extraReserve!==undefined?{extraReserve,extraMonth:raw.extraMonth}:{}),...(raw.smallReserves!==undefined?{smallReserves}:{}),...(raw.reserveDestination!==undefined?{reserveDestination:raw.reserveDestination}:{}),...(raw.goalSources!==undefined?{goalSources}:{}),...(typeof raw.budget80==='boolean'?{budget80:raw.budget80}:{})};
 }
-function makeFinanceApi({db,botToken,ensure,sendShip=null,standardNew=process.env.ME_NOTES_STANDARD_NEW==='1'}){
+function makeFinanceApi({db,botToken,ensure,sendShip=null,standardNew=process.env.ME_NOTES_STANDARD_NEW==='1',bankSettlementEnabled=process.env.ME_NOTES_BANK_SETTLEMENT_ENABLED==='1'}){
  const sendCors={'access-control-allow-origin':ORIGIN,'vary':'Origin','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'Content-Type,X-Telegram-Init-Data','access-control-max-age':'600'};
  async function init(){
   await db.batch([
@@ -238,16 +238,18 @@ function makeFinanceApi({db,botToken,ensure,sendShip=null,standardNew=process.en
   const strategy=await strategyPlan(uid,wid,month);
   const shadow={kind:w.kind,allocation_enabled,allocation_rules,strategy,categories:prefs.categories,keywords:prefs.keywords,budgets:{[month]:budgets},transactions,debts};
   const summary=F.summary(shadow,month),debt_cash=F.debtCash(debts,month);
+  const closing=F.cashBalance(Number(prior.rows[0].net),summary.income,summary.expense,debt_cash.received,debt_cash.paid);
+  if(closing===null)throw Error('Qoldiq hisoblash chegarasidan oshgan');
   const closedAt=await closed(uid,wid,month);
   const plan=F.salaryAllocation(shadow,month);
   const wallet_history=await walletHistory(uid,wid,month);
-  return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,debts,upcoming_debts,debt_cash,more:false,opening_confirmation:{has_history:!!Number(prior.rows[0].has_history),confirmed:prior.rows[0].confirmed===null?null:Number(prior.rows[0].confirmed)},
-    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:Number(prior.rows[0].net)+summary.net+debt_cash.received-debt_cash.paid},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,strategy,allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
+  return {workspace:{id:w.id,kind:w.kind,name:w.name},month,closed_at:closedAt,reset_backup:await resetBackup(uid,wid,month),transactions,debts,upcoming_debts,debt_cash,bank_settlement_enabled:bankSettlementEnabled,more:false,opening_confirmation:{has_history:!!Number(prior.rows[0].has_history),confirmed:prior.rows[0].confirmed===null?null:Number(prior.rows[0].confirmed)},
+    totals:{income:summary.income,expense:summary.expense,net:summary.net,opening_balance:Number(prior.rows[0].net),closing_balance:closing},categories:summary.budgets,category_options:prefs.categories,keywords:prefs.keywords,budgets,plan,strategy,allocation_enabled,allocation_rules,savings_confirmed,wallet_history,investments:investmentRows,savings_goals:goalRows.map(g=>({name:String(g.name),target:Number(g.target),saved:Number(g.saved)}))};
  }
  async function execute(uid,body){
   let opId=body?.op_id;const wid=body?.workspace_id,action=body?.action;
   if(!validId(opId)||typeof wid!=='string'||wid.length>128)throw Error('Amal ID yoki hisob noto‘g‘ri');
-  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment','debt_quick','debt_import_bank','debt_correct','debt_convert_expense','strategy_save'].includes(action))throw Error('Amal turi noto‘g‘ri');
+  if(!['add','add_many','budget','delete','edit','switch','new_workspace','import','category_add','category_delete','keyword_add','keyword_delete','month_close','month_reopen','month_clear','month_unclear','workspace_rename','workspace_archive','workspace_restore','allocation_toggle','allocation_rules','savings_confirm','savings_goal','investment_save','opening_confirm','debt_create','debt_payment','debt_settle','debt_quick','debt_import_bank','debt_correct','debt_convert_expense','strategy_save'].includes(action))throw Error('Amal turi noto‘g‘ri');
   const bankBatch=action==='debt_import_bank'?BankImport.parseBankImport(body.text,F.today().slice(0,7)):null;
   if(bankBatch)opId='bank-import:'+createHash('sha256').update(JSON.stringify([uid,wid,BankImport.canonicalBankImport(bankBatch)])).digest('hex');
   const previous=await db.execute({sql:'SELECT uid FROM mn_api_ops WHERE id=?',args:[opId]});
@@ -290,6 +292,17 @@ function makeFinanceApi({db,botToken,ensure,sendShip=null,standardNew=process.en
    for(const payment of plan.payments)steps.push(Debt.payment(uid,wid,payment,month));
    steps.push({sql:'DELETE FROM mn_transactions WHERE id=? AND uid=? AND workspace_id=?',args:[id,uid,wid]});
    result={remaining:plan.remaining,paid:quick.amount};
+  }else if(action==='debt_settle'){
+   if(!bankSettlementEnabled)throw Error('Bank kreditini muddatidan oldin yopish hozircha sinov rejimida');
+   const month=F.today().slice(0,7);
+   if(body.month!==month||body.confirm!==true)throw Error('Faqat joriy oyda yopish amalini tasdiqlang');
+   await assertMonthWritable(uid,wid,month);
+   const q=await Debt.settlementQuote(db,{uid,wid,id:body.debt_id,cash:body.cash,month});
+   if(q.remaining!==body.expected_remaining)throw Error('Jadval qoldig‘i o‘zgargan. Bank bilan qayta tekshiring.');
+   // Owner/month protection and quote-dependent trigger execute atomically.
+   steps.push({sql:"INSERT INTO mn_api_ops(id,uid,workspace_id,kind,created) VALUES(?,?,?,CASE WHEN EXISTS(SELECT 1 FROM mn_workspaces WHERE uid=? AND id=? AND NOT EXISTS(SELECT 1 FROM mn_workspace_archive WHERE workspace_id=?)) AND NOT EXISTS(SELECT 1 FROM mn_closed_months WHERE uid=? AND workspace_id=? AND month=?) THEN ? ELSE NULL END,?)",args:[opId,uid,wid,uid,wid,wid,uid,wid,month,action,now]});
+   steps.push(Debt.settlement(uid,wid,body,month));
+   result={paid:q.cash,waived:q.saving,remaining:0};
   }else if(action==='debt_correct'){
    const month=F.today().slice(0,7);
    if(body.month!==month)throw Error('Qarz amali faqat joriy oyda tahrirlanadi');
@@ -719,6 +732,9 @@ function makeFinanceApi({db,botToken,ensure,sendShip=null,standardNew=process.en
    if(req.method==='GET'&&req.url?.startsWith('/api/v1/ledger?')){
     const u=new URL(req.url,'https://localhost');
     const data=await ledger(uid,u.searchParams.get('workspace'),u.searchParams.get('month'));
+    // Old cached shells cannot interpret contractual waiver fields. Refuse a
+    // misleading debt view instead of silently converting waiver into cash.
+    if(u.searchParams.get('ledger_version')!=='2'&&data.debts.some(d=>d.waived_before>0||d.waived_month>0))throw forbidden('Yangi hisob formati. Mini App’ni to‘liq yopib, Telegramdan qayta oching.',409);
     json(res,200,{ok:true,...data},headers);return true;
    }
    if(req.method==='GET'&&req.url?.startsWith('/api/v1/months?')){
@@ -733,7 +749,7 @@ function makeFinanceApi({db,botToken,ensure,sendShip=null,standardNew=process.en
     const data=await readJson(req);
     const result=await execute(uid,data);
     json(res,200,{ok:true,...result},headers);
-    if(sendShip&&['savings_confirm','savings_goal','strategy_save','opening_confirm','debt_payment','debt_quick','add','add_many','edit','delete'].includes(data.action))Ship.observe(db,{ledger,calendar},uid,data.workspace_id,sendShip).catch(()=>console.error('Ship observation failed'));
+    if(sendShip&&['savings_confirm','savings_goal','strategy_save','opening_confirm','debt_payment','debt_settle','debt_quick','add','add_many','edit','delete'].includes(data.action))Ship.observe(db,{ledger,calendar},uid,data.workspace_id,sendShip).catch(()=>console.error('Ship observation failed'));
     return true;
    }
    json(res,404,{ok:false,error:'API topilmadi'},headers);return true;

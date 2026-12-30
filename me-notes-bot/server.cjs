@@ -446,15 +446,40 @@ async function handleMessage(update){
   }catch(e){await send(chat_id,'⚠️ Kreditlar saqlanmadi. '+(/UNIQUE|NOT NULL|constraint/i.test(String(e.message))?'Takroriy kredit nomi yoki yozuv. Ro‘yxatni tekshiring.':String(e.message).slice(0,220)));}
   return;
  }
+ if(command==='/farq'||command==='/tuzat'){
+  if(!w)return;
+  if(Daily.messageDay(m.date)!==today()){await send(chat_id,'Eski kunning xabari. Bugun qayta yuboring.');return;}
+  try{
+   if(command==='/farq'){
+    const q=text.match(/^\/farq(?:@[\w]+)?\s+(\d+)\s+(\d+)\s+TASDIQ$/i);
+    if(!q)throw Error('/kunlik javobidagi aynan tasdiq matnini yuboring');
+    const r=await Daily.confirmExpense(db,uid,w.id,{observationId:Number(q[1]),missing:Number(q[2]),updateId:update.update_id});
+    await send(chat_id,r.already?'Bu tasdiq avval saqlangan. Takrorlanmadi.':'✅ '+F.money(r.amount)+' tasniflanmagan xarajat sifatida yozildi. Qoldiq moslashtirildi. /haftalik orqali taqsimlashingiz mumkin.');
+    if(!r.already)Ship.observe(db,financeApi,uid,w.id,sendShip).catch(()=>console.error('Ship observation failed'));
+   }else{
+    const q=text.match(/^\/tuzat(?:@[\w]+)?\s+(\d{4}-\d{2}-\d{2})\s+TASDIQ\s*\|\s*(.+)$/i);
+    if(!q)throw Error('Masalan: /tuzat YYYY-MM-DD TASDIQ | Transport: 30000 | Oziq-ovqat: 50000');
+    const p=await financeApi.preferences(w),parts=Daily.parseParts(q[2],p.categories.expense);
+    if(!parts)throw Error('Kategoriyalar va summalarni tekshiring');
+    const r=await Daily.reclassify(db,uid,w.id,{day:q[1],parts,updateId:update.update_id});
+    await send(chat_id,r.already?'Bu tuzatish avval saqlangan.':'✅ '+F.money(r.amount)+' '+r.count+' bo‘limga taqsimlandi. Jami xarajat va qoldiq o‘zgarmadi.');
+   }
+  }catch(e){await send(chat_id,'⚠️ '+String(e.message).slice(0,300));}
+  return;
+ }
  if(command==='/kunlik'||command==='/haftalik'){
   if(!w)return;
-  if(command==='/haftalik'){await send(chat_id,Daily.weekly(await Daily.history(db,uid,w.id)));return;}
+  if(command==='/haftalik'){
+   const h=Daily.weekly(await Daily.history(db,uid,w.id)),pending=await Daily.corrections(db,uid,w.id);
+   const tip=pending.length?'\n\nTasniflanmagan yozuvlar (qoldiqdan avval ayirilgan):\n'+pending.map(x=>x.day+' · '+F.money(x.amount)).join('\n')+'\nMasalan: /tuzat '+pending[0].day+' TASDIQ | Transport: '+pending[0].amount+'\nBir nechta toifa uchun | bilan ajrating. Jami summa o‘zgarmasin.':'';
+   await send(chat_id,h+tip);return;
+  }
   const raw=text.split(/\s+/).slice(1).join(' ');
   if(!raw){await send(chat_id,'💰 Bugun ushbu hisobdagi naqd va karta pulining jami qancha? Masalan: /kunlik 920000\nFaol hisob: '+w.name);return;}
   if(Daily.parseActual(raw)===null){await send(chat_id,'Qoldiqni butun, manfiy bo‘lmagan so‘mda yozing: /kunlik 920000');return;}
   if(Daily.messageDay(m.date)!==today()){await send(chat_id,'Bu eski kunning xabari. Bugungi qoldiqni qayta yuboring.');return;}
   const result=await Daily.save(db,uid,w.id,raw,update.update_id);
-  await send(chat_id,result?Daily.receipt(result):'Qoldiq saqlanmadi: eski xabar, yopilgan oy yoki hisob.');
+  await send(chat_id,result?Daily.receipt(result):'Qoldiq saqlanmadi: eski xabar, yopilgan oy yoki hisob.',Daily.confirmButton(result));
   if(result?.difference===0)Ship.observe(db,financeApi,uid,w.id,sendShip).catch(()=>console.error('Ship observation failed'));return;
  }
  if(command==='/qoldiq'){
@@ -851,6 +876,17 @@ async function handleCallback(update){
   return;
  }
  await api('answerCallbackQuery',{callback_query_id:cb.id});
+ if(cmd.startsWith('mn:gap:')){
+  const q=cmd.match(/^mn:gap:(\d+):(\d+)$/),w=await active(uid);
+  if(!q||!w){await send(cb.message.chat.id,'Avval /kunlik orqali tekshiring.');return;}
+  try{
+   const r=await Daily.confirmExpense(db,uid,w.id,{observationId:Number(q[1]),missing:Number(q[2]),updateId:update.update_id});
+   await send(cb.message.chat.id,r.already?'Bu tasdiq avval saqlangan. Takrorlanmadi.':'✅ '+F.money(r.amount)+' tasniflanmagan xarajat sifatida yozildi. Qoldiq moslashtirildi. /haftalik orqali taqsimlashingiz mumkin.');
+   try{await api('editMessageReplyMarkup',{chat_id:cb.message.chat.id,message_id:cb.message.message_id,reply_markup:{inline_keyboard:[]}});}catch(e){console.error('Daily confirmation button cleanup failed');}
+   if(!r.already)Ship.observe(db,financeApi,uid,w.id,sendShip).catch(()=>console.error('Ship observation failed'));
+  }catch(e){await send(cb.message.chat.id,'⚠️ '+String(e.message).slice(0,300));}
+  return;
+ }
  if(cmd.startsWith('carry:')){
   const [,action,wid,month]=cmd.split(':');
   if(month!==thisMonth()||!['y','e','l'].includes(action)){await send(cb.message.chat.id,'Bu eski oy tugmasi. /qoldiq orqali joriy oyni tekshiring.');return;}

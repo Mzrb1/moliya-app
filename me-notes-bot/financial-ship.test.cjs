@@ -133,7 +133,7 @@ test('real ledger read and reconciliation, savings rows and plans travel to asse
  await db.batch([
   "INSERT INTO mn_transactions VALUES('test-in','111','ws-a',1,'income','Maosh',5000000,'test','2026-11-01','2026-11-01')",
   "INSERT INTO mn_transactions VALUES('test-out','111','ws-a',2,'expense','Transport',3000000,'test','2026-11-20','2026-11-20')",
-  "INSERT INTO mn_daily_balance_checks VALUES('111','ws-a','2026-11-29',2000000,2000000,12)",
+  "INSERT INTO mn_daily_balance_checks(uid,workspace_id,day,actual,expected,update_id) VALUES('111','ws-a','2026-11-29',2000000,2000000,12)",
   "INSERT INTO mn_savings_confirmations VALUES('111','ws-a','2026-11',500000,3)",
   {sql:"INSERT INTO mn_strategy_plans VALUES('111','ws-a','2026-11',?)",args:[JSON.stringify({mode:'fixed',months:12,total:0,stable:0,emergency:9000000,essential:3000000,emergencyMonths:3,deadlines:{}})]}
  ],'write');
